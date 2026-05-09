@@ -60,9 +60,9 @@ assets/
 └── CREDITS.md
 ```
 
-`assets/data/` (TOML / YAML / JSON for static reference data) lives
-alongside but is not an art surface — see `docs/roadmap.md` →
-Persistence.
+`assets/data/` (JSON files for static reference data — Godot-native
+format) lives alongside but is not an art surface — see
+`docs/roadmap.md` → Persistence.
 
 ---
 

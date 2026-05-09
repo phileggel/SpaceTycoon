@@ -1,0 +1,311 @@
+# Repo layout — V0
+
+> Backend follows the **gold layout** proposed in
+> [`phileggel/claude-kit#18`](https://github.com/phileggel/claude-kit/issues/18),
+> with error semantics from
+> [`#16`](https://github.com/phileggel/claude-kit/issues/16) (rejection-layer
+> rule) and
+> [`#17`](https://github.com/phileggel/claude-kit/issues/17) (anemic-domain
+> rule), plus the Shared Kernel concept from
+> [`#19`](https://github.com/phileggel/claude-kit/issues/19). These are not
+> yet shipped in `backend-rules.md`/`ddd-reference.md`; this project adopts
+> them ahead of merge. Frontend follows kit F1 unchanged.
+
+---
+
+## Top-level tree
+
+```
+SpaceTycoon/
+├── src-tauri/             # Rust + Tauri shell
+├── src/                   # React + PixiJS frontend
+├── assets/                # static art + data (loaded at boot)
+│   ├── icons/
+│   ├── sprites/
+│   ├── shaders/
+│   ├── data/              # JSON reference data (Godot-native)
+│   └── CREDITS.md
+├── docs/                  # project docs (roadmap, asset-pipeline, repo-layout, kit conventions)
+├── scripts/               # kit-managed
+├── .claude/               # kit-managed
+├── .githooks/             # kit-managed
+├── tests-e2e/             # WebDriverIO E2E (deferred past V0)
+├── CLAUDE.md
+├── common.just            # kit-managed
+├── justfile               # imports common.just
+├── package.json
+├── tsconfig.json
+└── vite.config.ts
+```
+
+---
+
+## Backend — `src-tauri/src/`
+
+```
+src-tauri/src/
+├── shared/                                # cross-cutting (kit issue #18 — was: core/)
+│   ├── application/
+│   │   └── error.rs                       # shared InfrastructureError catch-all
+│   ├── domain/                            # Shared Kernel (kit issue #19) — empty in V0
+│   └── infrastructure/
+│       ├── event_bus/
+│       │   ├── bus.rs
+│       │   ├── event.rs
+│       │   └── mod.rs
+│       ├── logger.rs                      # tracing facade + BACKEND const
+│       ├── specta_types.rs
+│       ├── specta_builder.rs              # ONLY place commands are registered (kit B3)
+│       ├── persistence.rs                 # serde_json file primitives (used by save/load use cases)
+│       └── scheduler.rs                   # timer that drives tick_world::orchestrator
+├── context/
+│   ├── cartography/
+│   │   ├── api.rs                         # Tauri commands for this BC (kit B16)
+│   │   ├── application/
+│   │   │   ├── error.rs                   # CartographyApplicationError + ServiceError composite
+│   │   │   ├── service.rs                 # CartographyApplicationService
+│   │   │   └── mod.rs
+│   │   ├── domain/
+│   │   │   ├── body.rs                    # CelestialBody aggregate root + rules
+│   │   │   ├── repository.rs              # CelestialBodyRepository trait
+│   │   │   ├── error.rs                   # BodyDomainError
+│   │   │   └── mod.rs
+│   │   ├── infrastructure/
+│   │   │   ├── body.rs                    # InMemoryBodyRepository (impl)
+│   │   │   └── mod.rs
+│   │   └── mod.rs                         # BC public surface (kit B14)
+│   ├── fleet/                             # same shape — ship aggregate
+│   ├── logistics/                         # same shape — route aggregate
+│   └── economy/                           # same shape — market aggregate
+├── use_cases/
+│   ├── save_game/
+│   │   ├── api.rs
+│   │   ├── orchestrator.rs
+│   │   ├── error.rs
+│   │   └── mod.rs
+│   ├── load_game/                         # same shape
+│   └── tick_world/                        # same shape
+├── lib.rs                                 # app wiring
+└── main.rs                                # Tauri entry point
+```
+
+### Conventions (per kit issue #18)
+
+1. **Three layer folders** (`application/`, `domain/`, `infrastructure/`)
+   appear everywhere DDD layering applies — inside each BC and inside
+   `shared/`. Symmetric.
+2. **`api.rs` is a single file** at each boundary (BC root, use-case
+   root). No `presentation/` folder.
+3. **`infrastructure/` not `repository/`** — repository is *one kind*
+   of infra. Renaming reserves the folder for future cache/HTTP/MQ
+   adapters as siblings.
+4. **Flat first** inside `infrastructure/` — files named after the
+   aggregate they back. Nest only if count grows enough to warrant it.
+5. **`shared/` not `core/`** — `core` overpromises; `shared` is direct.
+6. **Layer folders kept even when empty/small** — `shared/domain/` is
+   empty in V0; the folder documents the layering and reserves the spot
+   for Shared Kernel content (kit issue #19).
+
+### Project-specific tightenings
+
+**T1 — Domain purity (Godot portability rule).**
+The entire `context/{ctx}/domain/` subtree, plus `shared/domain/`, MUST
+NOT import:
+
+- `tauri`, `tokio`, `sqlx`, `serde_json`, anything I/O.
+- `serde` derives are allowed (declarative, no runtime).
+- `anyhow` is allowed for error returns.
+
+This keeps the `domain/` folders mechanically extractable into a future
+`crates/domain/` workspace if a Godot/GDExtension migration lands. No
+crate split today — discipline first.
+
+**T2 — Aggregates own their state-dependent invariants** (kit issue #17).
+Service-layer state-dependent pre-checks are an anemic-domain
+anti-pattern.
+
+- State-mutating: `aggregate.action_from(self, …) -> Result<Self, *DomainError>`
+  consumes `self`, enforces invariants, returns the new state for the
+  caller to persist.
+- Pre-conditions for non-state-producing actions (e.g. delete):
+  `aggregate.ensure_<predicate>(&self) -> Result<(), *DomainError>`.
+
+Service-layer checks are reserved for cross-aggregate invariants
+(uniqueness across the BC) and application concerns (NotFound,
+cross-BC preconditions).
+
+**T3 — Rejection-layer rule for errors** (kit issue #16).
+
+- `*DomainError` (in `domain/error.rs`) — IFF raised by an aggregate
+  method or value-object constructor enforcing an invariant on its own
+  state or input.
+- `*ApplicationError` (in `application/error.rs`) — service / use-case
+  rejections: `NotFound`, uniqueness, cross-BC preconditions, translated
+  infra failures.
+- `*ServiceError` composite (in `application/error.rs`) — the variant
+  enum the BC's `api.rs` returns to Tauri; wraps `*DomainError` and
+  `*ApplicationError`.
+- Use-case-specific errors live in `use_cases/{flow}/error.rs`.
+- Shared opaque infra catch-all lives in `shared/application/error.rs`.
+
+**T4 — Repositories are in-memory for V0.**
+`infrastructure/{aggregate}.rs` implements the trait declared in
+`domain/repository.rs`, backed by `HashMap<Id, Aggregate>` held by the
+application layer. Kit rule **B27** (sqlx macros) does not apply — no
+DB exists. New impls (SQLite, etc.) drop in alongside if/when justified.
+
+**T5 — Save / load are use cases.**
+`use_cases/save_game/` and `use_cases/load_game/` orchestrate the World
+snapshot. The `serde_json` + tempfile-rename machinery lives in
+`shared/infrastructure/persistence.rs`. Aggregates do not own save/load
+logic.
+
+**T6 — `shared/infrastructure/scheduler.rs` drives ticks.**
+Owns the real-time timer; calls `use_cases::tick_world::orchestrator`
+each tick. The orchestrator iterates application services and emits
+collected events on the bus.
+
+### Multi-aggregate scaling (no V0 case)
+
+Per kit issue #18, when a BC has multiple aggregates, files in each
+layer gain aggregate prefixes; structure stays flat:
+
+```
+context/fleet/
+├── api.rs
+├── application/
+│   ├── error.rs
+│   ├── ship_service.rs
+│   ├── crew_service.rs
+│   └── mod.rs
+├── domain/
+│   ├── ship.rs
+│   ├── crew.rs
+│   ├── ship_repository.rs                 # or repository/{ship,crew}.rs if it grows
+│   ├── crew_repository.rs
+│   ├── error.rs
+│   └── mod.rs
+├── infrastructure/
+│   ├── ship.rs
+│   ├── crew.rs
+│   └── mod.rs
+└── mod.rs
+```
+
+### What's skipped for V0
+
+- `shared/infrastructure/db.rs`, `shared/infrastructure/uow.rs` (kit B0) — no DB.
+- `migrations/` — no DB.
+- `sqlx prepare` — no DB.
+- `reviewer-sql` agent — has nothing to review.
+
+---
+
+## Frontend — `src/`
+
+Per kit F1, one folder per V0 feature. Features map to UI surfaces, not
+1:1 to backend bounded contexts.
+
+```
+src/
+├── features/
+│   ├── space_view/        # PixiJS canvas: bodies, ship, route line
+│   │   ├── canvas/
+│   │   ├── shared/        # presenter, view-model types
+│   │   ├── gateway.ts     # listens to backend tick events
+│   │   ├── store.ts       # Zustand: render-state cache
+│   │   └── index.ts
+│   ├── simulation/        # top bar: pause/play, save/load
+│   │   ├── controls/
+│   │   ├── shared/
+│   │   ├── gateway.ts     # invoke pause / save_game / load_game
+│   │   └── index.ts
+│   ├── routes/            # sidebar: pick body→body, assign ship
+│   │   ├── route_picker/
+│   │   ├── shared/
+│   │   ├── gateway.ts
+│   │   └── index.ts
+│   └── ledger/            # credits + cargo readout
+│       ├── readout/
+│       ├── shared/
+│       ├── gateway.ts
+│       └── index.ts
+├── shell/
+│   ├── app.tsx            # router wiring
+│   └── router.tsx         # cross-feature navigation (F23)
+├── ui/
+│   ├── components/        # generic M3 widgets (button, panel, …)
+│   ├── icons/             # facade re-exporting from assets/icons/ui
+│   └── theme.ts           # palette tokens — deep + accent
+├── lib/
+│   ├── logger.ts          # F15 — replaces console.*
+│   └── i18n/              # F16 — translation keys
+├── bindings.ts            # generated by specta — DO NOT EDIT
+└── main.tsx
+```
+
+### Notes
+
+- **One feature = one gateway.** V0 keeps gateways thin.
+- **PixiJS lives only in `space_view/canvas/`** — keeps the renderer
+  swap (D4) contained.
+- **Theme palette** imported from `ui/theme.ts`; shaders read it via a
+  generated GLSL constants file or runtime uniform.
+
+---
+
+## Tests layout
+
+```
+src-tauri/
+├── src/.../{module}.rs    # inline #[cfg(test)] for unit tests (kit B34)
+└── tests/
+    ├── tick_world.rs      # integration: full tick cycle
+    └── save_load.rs       # integration: roundtrip a World
+
+src/features/{feat}/{subfeat}/use{Subfeat}.test.ts  # vitest unit + RTL
+```
+
+E2E (`tests-e2e/`) deferred past V0.
+
+---
+
+## Static reference data
+
+```
+assets/data/
+├── bodies.json            # Earth, Moon definitions
+├── ships.json             # ship class catalog (V0 has one entry)
+└── resources.json         # resource catalog (V0 has one entry)
+```
+
+Loaded once at app boot via `shared/infrastructure/persistence.rs` (or
+a sibling `shared/infrastructure/reference_data.rs` if it grows).
+
+**Format = JSON.** Godot reads JSON natively (`JSON.parse()`); same
+`serde_json` crate handles save state.
+
+---
+
+## Build artifacts (gitignored)
+
+```
+src-tauri/target/
+src-tauri/.local/         # reserved for future, empty in V0
+node_modules/
+dist/
+```
+
+---
+
+## Open sub-decisions before scaffolding
+
+- **Workspace or single crate?** Single crate (`src-tauri/`) for V0;
+  revisit only if T1 discipline becomes hard to enforce.
+- **Repository trait location** — `domain/repository.rs` (BC-level) for
+  V0 single-aggregate contexts; switch to per-aggregate
+  `domain/{aggregate}_repository.rs` when a BC adds a second aggregate.
+- **Specta builder location** — `shared/infrastructure/specta_builder.rs`,
+  no project-specific divergence (kit B3 still applies).
+- **Zustand vs other state** — assumed per kit F1; switching costs
+  nothing now.

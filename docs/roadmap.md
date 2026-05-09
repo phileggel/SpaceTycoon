@@ -71,9 +71,10 @@ to make before V0 implementation.
 - **Save / load:** `serde_json` snapshot of `World` + `version: u32`.
   Atomic write (tempfile + rename) to Tauri's `app_data_dir()`.
   One file per save slot.
-- **Static reference data** (resource definitions, etc.): TOML / YAML /
-  JSON files in `assets/data/`, loaded at boot. Format choice is
-  per-file, low-stakes.
+- **Static reference data** (resource definitions, etc.): JSON files
+  in `assets/data/`, loaded at boot. JSON chosen for Godot/GDExtension
+  parity — Godot reads it natively. Same crate (`serde_json`) handles
+  save state and reference data.
 - **SQLite is not adopted.** The kit's SQL recipes
   (`just migrate`, `just prepare-sqlx`, `just clean-db`,
   `reviewer-sql`) stay dormant. Revisit only if event sourcing or

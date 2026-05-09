@@ -1,0 +1,25 @@
+[package]
+name = "spacetycoon"
+version = "0.0.0"
+description = "SpaceTycoon — interplanetary transport tycoon"
+authors = ["phil"]
+edition = "2021"
+
+[lib]
+name = "spacetycoon_lib"
+crate-type = ["staticlib", "cdylib", "rlib"]
+
+[build-dependencies]
+tauri-build = { version = "2", features = [] }
+
+[dependencies]
+tauri = { version = "2", features = [] }
+serde = { version = "1", features = ["derive"] }
+serde_json = "1"
+tracing = "0.1"
+tracing-subscriber = { version = "0.3", features = ["env-filter"] }
+anyhow = "1"
+thiserror = "2"
+
+[lints.rust]
+unsafe_code = "forbid"

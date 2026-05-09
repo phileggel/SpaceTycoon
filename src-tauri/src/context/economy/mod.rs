@@ -1,0 +1,2 @@
+//! Economy bounded context — markets, prices, resource flows. V0
+//! scope: one resource, two prices, naive equilibrium.

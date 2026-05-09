@@ -21,14 +21,16 @@ becomes a one-line summary of the running loop.
 
 Surfaced here for orientation; rationale lives in `docs/roadmap.md`.
 
-- **Time model** — discrete tick. Application-layer scheduler;
-  aggregates expose `advance(dt) -> Vec<Event>`. No event sourcing.
+- **Time model** — discrete tick at **10 Hz logical, render-decoupled**.
+  Application-layer scheduler; aggregates expose
+  `advance(dt) -> Vec<Event>`. No event sourcing.
 - **Persistence** — `serde_json` snapshots for save state, JSON files
   in `assets/data/` for static reference data. **No SQLite.** Kit's
   SQL recipes (`just migrate`, `just prepare-sqlx`, `reviewer-sql`)
   stay dormant.
 - **Art** — vector-first duotone (Lucide + game-icons + procedural
-  shaders). Operating manual in `docs/asset-pipeline.md`.
+  shaders). Palette: `deep #0A1628` + `accent #FF8C42`. Operating
+  manual in `docs/asset-pipeline.md`.
 - **Domain crate stays pure** — no `tauri`, no `tokio`, no I/O, no
   async, no `serde_json` inside `domain/` folders. Reserves a
   mechanical path to `crates/domain/` for a possible Godot /

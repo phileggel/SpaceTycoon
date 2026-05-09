@@ -61,8 +61,9 @@ what these really are.
 
 Application-layer scheduler advances aggregates each tick. Aggregates
 expose `advance(dt) -> Vec<Event>`. Save = aggregate snapshot + tick
-counter. Tick rate (1 Hz vs 10 Hz vs render-coupled) is a sub-decision
-to make before V0 implementation.
+counter. **Tick rate locked: 10 Hz logical, render-decoupled** — the
+world advances every 100 ms; the render layer interpolates between
+snapshots.
 
 ### Persistence — JSON, no database
 
@@ -90,8 +91,8 @@ to make before V0 implementation.
   body added later).
 - **Background:** simple gradient for V0; procedural nebula deferred.
 - **No portraits, no station art, no animation in V0.**
-- Palette locked in code as `theme.palette.{deep, accent}` — exact
-  colors picked before first shader work.
+- Palette locked: `deep = #0A1628` (navy) + `accent = #FF8C42` (warm
+  orange). See `docs/asset-pipeline.md` § Palette.
 
 Operating details: `docs/asset-pipeline.md`.
 
@@ -113,16 +114,17 @@ changes. Every decision above is compatible with this constraint:
 
 ## Pre-V0 deliverables
 
-1. ~~Time-model decision~~ ✅ tick (above).
-2. ~~Asset strategy~~ ✅ vector-first duotone (above).
-3. ~~Persistence strategy~~ ✅ JSON, no DB (above).
-4. **Repo layout proposal** — Rust crates + frontend structure.
-5. **Project `CLAUDE.md`** — codify the stack, contexts, conventions
-   for future sessions.
-6. **Palette pick** — exact `deep` + `accent` hex values.
-7. **Tick rate pick** — 1 Hz / 10 Hz / render-coupled.
+1. ~~Time-model decision~~ ✅ tick.
+2. ~~Asset strategy~~ ✅ vector-first duotone.
+3. ~~Persistence strategy~~ ✅ JSON, no DB.
+4. ~~Repo layout proposal~~ ✅ `docs/repo-layout.md`.
+5. ~~Project `CLAUDE.md`~~ ✅ updated.
+6. ~~Palette pick~~ ✅ `#0A1628` / `#FF8C42`.
+7. ~~Tick rate pick~~ ✅ 10 Hz, render-decoupled.
 
-No gameplay code until 4 and 5 land.
+**All pre-V0 deliverables resolved.** Next: scaffold the workspace
+(`package.json`, `src-tauri/`, `shared/` + `context/` skeleton, theme
+tokens) per `docs/repo-layout.md`.
 
 ---
 

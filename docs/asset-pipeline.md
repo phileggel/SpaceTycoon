@@ -35,9 +35,11 @@ CC-BY 3.0 attributions go in `assets/CREDITS.md`.
 
 ## Palette
 
-Locked in code as `theme.palette.{deep, accent}` — both hex values
-picked before any shader work. Two colors only; everything in V0
-respects them:
+Locked: **`deep = #0A1628`** (navy) + **`accent = #FF8C42`** (warm
+orange). Sci-fi propaganda-poster vibe; warm-on-cold contrast pairs
+cleanly with vector silhouettes. Both land in code as
+`theme.palette.deep` / `theme.palette.accent`. Two colors only;
+everything in V0 respects them:
 
 - Icons recolor via CSS `currentColor` for React, or tinted Pixi
   sprites for the space view.

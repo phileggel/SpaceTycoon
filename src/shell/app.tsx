@@ -1,4 +1,4 @@
-import { logger } from "@/lib/logger";
+import { logger } from "@/infra/logger";
 import { palette } from "@/ui/theme";
 import { useEffect } from "react";
 

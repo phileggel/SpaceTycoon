@@ -8,7 +8,7 @@
     "build": "tsc --noEmit && vite build",
     "preview": "vite preview",
     "tauri": "tauri",
-    "test": "vitest",
+    "test": "vitest --passWithNoTests",
     "lint": "oxlint .",
     "format": "biome check .",
     "format:fix": "biome check --write .",

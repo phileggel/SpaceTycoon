@@ -4,3 +4,6 @@ dist/
 *.log
 .env
 .env.local
+
+# Kit-managed ephemeral reports (scripts/report-path.sh)
+tmp/

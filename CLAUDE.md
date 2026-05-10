@@ -40,17 +40,16 @@ Surfaced here for orientation; rationale lives in `docs/roadmap.md`.
 
 ## Layout
 
-Backend follows the **gold layout** proposed in claude-kit issues
+Backend follows the **gold layout** (claude-kit issues
 [#16](https://github.com/phileggel/claude-kit/issues/16),
 [#17](https://github.com/phileggel/claude-kit/issues/17),
 [#18](https://github.com/phileggel/claude-kit/issues/18),
-[#19](https://github.com/phileggel/claude-kit/issues/19) — adopted
-ahead of upstream merge. **Do not anchor to `docs/backend-rules.md` B0
-alone** — its flat per-aggregate folder shape is replaced by explicit
-`shared/` + per-BC `domain/` / `application/` / `infrastructure/`
-folders.
+[#19](https://github.com/phileggel/claude-kit/issues/19); landed
+upstream as `docs/backend-rules.md` B0 in v4.4): `shared/` + per-BC
+`domain/` / `application/` / `infrastructure/` folders.
 
-`docs/repo-layout.md` is the canonical spec. Frontend follows
+`docs/repo-layout.md` remains the canonical spec for project-specific
+tightening (e.g. pure domain crate). Frontend follows
 `docs/frontend-rules.md` F1 unchanged.
 
 ---
@@ -89,7 +88,7 @@ Documentation language is **English**.
 
 ```bash
 just sync-kit            # latest release
-just sync-kit v4.2.0     # pin to a tag
+just sync-kit v4.4.0     # pin to a tag
 ```
 
 The bootstrap (`scripts/sync-config.sh`) is intentionally stable and

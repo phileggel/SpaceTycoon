@@ -60,6 +60,7 @@ tightening (e.g. pure domain crate). Frontend follows
 | ---------------------------- | -------------------------- |
 | What's V0 / what's deferred? | `docs/roadmap.md`          |
 | Where does this code live?   | `docs/repo-layout.md`      |
+| What is each entity?         | `docs/codex/`              |
 | How do I make a sprite?      | `docs/asset-pipeline.md`   |
 | What does the kit ship?      | `.claude/kit-tools.md`     |
 | What kit version are we on?  | `.claude/kit-version.md`   |

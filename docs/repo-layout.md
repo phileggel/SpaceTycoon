@@ -28,7 +28,8 @@ SpaceTycoon/
 │   ├── shaders/
 │   ├── data/              # JSON reference data (Godot-native)
 │   └── CREDITS.md
-├── docs/                  # project docs (roadmap, asset-pipeline, repo-layout, kit conventions)
+├── docs/                  # project docs (roadmap, asset-pipeline, repo-layout, codex, kit conventions)
+│   └── codex/             # cross-linked entity reference — see docs/codex/README.md
 ├── scripts/               # kit-managed
 ├── .claude/               # kit-managed
 ├── .githooks/             # kit-managed

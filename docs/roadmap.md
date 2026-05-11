@@ -48,7 +48,7 @@ what these really are.
 
 - **Backend:** Rust in Tauri 2, DDD architecture.
 - **Bridge:** `specta` for typed Rust ↔ TS commands.
-- **Frontend:** React + PixiJS (space view + dense UI).
+- **Frontend:** Svelte 5 + Tailwind v4 + PixiJS (space view + dense UI).
 - **Front/back transport:** _Intentional_ Tauri commands (no CRUD), plus
   `app.emit` for tick updates.
 - **Domain:** pure — zero Tauri, zero I/O, zero tokio.

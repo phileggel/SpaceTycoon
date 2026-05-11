@@ -1,0 +1,15 @@
+@import "tailwindcss";
+
+@theme {
+  --color-deep: #0a1628;
+  --color-accent: #ff8c42;
+
+  --font-sans: system-ui, sans-serif;
+}
+
+@layer base {
+  body {
+    @apply bg-deep text-accent min-h-screen m-0;
+    color-scheme: dark;
+  }
+}

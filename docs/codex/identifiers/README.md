@@ -8,12 +8,12 @@ entities live inside the BC that owns them.
 
 ## Identifiers
 
-| ID                                  | Owner BC      | Cross-BC consumers              | Status |
-| ----------------------------------- | ------------- | ------------------------------- | ------ |
-| [`BodyId`](body-id.md)              | `cartography` | `economy`, `fleet`              | ✓      |
-| [`ShipId`](ship-id.md)              | `fleet`       | `logistics`                     | _TBD_  |
-| [`RouteId`](route-id.md)            | `cartography` | `logistics`                     | _TBD_  |
-| [`ResourceId`](resource-id.md)      | `economy`     | `fleet` (cargo manifest)        | _TBD_  |
+| ID                             | Owner BC      | Cross-BC consumers       | Status |
+| ------------------------------ | ------------- | ------------------------ | ------ |
+| [`BodyId`](body-id.md)         | `cartography` | `economy`, `fleet`       | ✓      |
+| [`ShipId`](ship-id.md)         | `fleet`       | `logistics`              | _TBD_  |
+| [`RouteId`](route-id.md)       | `cartography` | `logistics`              | _TBD_  |
+| [`ResourceId`](resource-id.md) | `economy`     | `fleet` (cargo manifest) | _TBD_  |
 
 ## Why these are Shared Kernel
 

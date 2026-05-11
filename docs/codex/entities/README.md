@@ -8,12 +8,12 @@ pure VO/entity in its BC's `domain/` — the loader maps DTO → VO.
 
 ## Entities
 
-| Entity                              | Owner BC      | JSON                                | Status |
-| ----------------------------------- | ------------- | ----------------------------------- | ------ |
-| [`Body`](body.md)                   | `cartography` | `assets/data/bodies.json`           | ✓      |
-| [`Route`](route.md)                 | `cartography` | `assets/data/routes.json`           | _TBD_  |
-| [`Resource`](resource.md)           | `economy`     | `assets/data/resources.json`        | _TBD_  |
-| [`ShipClass`](ship-class.md)        | `fleet`       | `assets/data/ship_classes.json`     | _TBD_  |
+| Entity                       | Owner BC      | JSON                            | Status |
+| ---------------------------- | ------------- | ------------------------------- | ------ |
+| [`Body`](body.md)            | `cartography` | `assets/data/bodies.json`       | ✓      |
+| [`Route`](route.md)          | `cartography` | `assets/data/routes.json`       | _TBD_  |
+| [`Resource`](resource.md)    | `economy`     | `assets/data/resources.json`    | _TBD_  |
+| [`ShipClass`](ship-class.md) | `fleet`       | `assets/data/ship_classes.json` | _TBD_  |
 
 ## DTO → VO discipline
 

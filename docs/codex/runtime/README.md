@@ -7,12 +7,12 @@ Mutable aggregates. Advanced by the tick loop, persisted via
 
 ## Aggregates
 
-| Aggregate                                       | Owner BC      | Status |
-| ----------------------------------------------- | ------------- | ------ |
-| [`Ship`](ship.md)                               | `fleet`       | _TBD_  |
-| [`Stockpile`](stockpile.md)                     | `economy`     | _TBD_  |
-| [`Price`](price.md)                             | `economy`     | _TBD_  |
-| [`RouteAssignment`](route-assignment.md)        | `logistics`   | _TBD_  |
+| Aggregate                                | Owner BC    | Status |
+| ---------------------------------------- | ----------- | ------ |
+| [`Ship`](ship.md)                        | `fleet`     | _TBD_  |
+| [`Stockpile`](stockpile.md)              | `economy`   | _TBD_  |
+| [`Price`](price.md)                      | `economy`   | _TBD_  |
+| [`RouteAssignment`](route-assignment.md) | `logistics` | _TBD_  |
 
 ## Persistence
 

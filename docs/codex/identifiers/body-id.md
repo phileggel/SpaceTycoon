@@ -16,20 +16,20 @@ Shared Kernel because three BCs reference it.
 
 ## V0 values
 
-| ID        | Display name | Position    |
-| --------- | ------------ | ----------- |
-| `"earth"` | Earth        | `[0, 0]`    |
-| `"moon"`  | Moon         | `[100, 0]`  |
+| ID        | Display name | Position   |
+| --------- | ------------ | ---------- |
+| `"earth"` | Earth        | `[0, 0]`   |
+| `"moon"`  | Moon         | `[100, 0]` |
 
 See [`entities/body.md`](../entities/body.md) for the full schema.
 
 ## Used by
 
-| BC            | Role                                                      |
-| ------------- | --------------------------------------------------------- |
-| `cartography` | Owns. `Body.id`, `Route.from`, `Route.to`                 |
-| `economy`     | Stockpile key, market key                                 |
-| `fleet`       | `Ship` destination — `state = InTransit { to: BodyId }`   |
+| BC            | Role                                                    |
+| ------------- | ------------------------------------------------------- |
+| `cartography` | Owns. `Body.id`, `Route.from`, `Route.to`               |
+| `economy`     | Stockpile key, market key                               |
+| `fleet`       | `Ship` destination — `state = InTransit { to: BodyId }` |
 
 ## Related
 

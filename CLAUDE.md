@@ -1,7 +1,8 @@
 # SpaceTycoon
 
-2D interplanetary transport tycoon. Tauri 2 + React 19 + PixiJS + Rust,
-scaffolded with [claude-kit](https://github.com/phileggel/claude-kit).
+2D interplanetary transport tycoon. Tauri 2 + Svelte 5 + PixiJS + Rust,
+scaffolded with [claude-kit](https://github.com/phileggel/claude-kit) —
+Svelte branch, pinned via `.claude/kit.config.json`.
 
 > **This is a game project, not a CRUD app.** Several kit defaults are
 > tightened — read `docs/roadmap.md` and `docs/repo-layout.md` before
@@ -50,20 +51,22 @@ upstream as `docs/backend-rules.md` B0 in v4.4): `shared/` + per-BC
 
 `docs/repo-layout.md` remains the canonical spec for project-specific
 tightening (e.g. pure domain crate). Frontend follows
-`docs/frontend-rules.md` F1 unchanged.
+`docs/frontend-rules.md` F1, plus the top-level `src/` buckets
+(`features/`, `shell/`, `ui/`, `infra/`) — see `docs/repo-layout.md`
+for the project-specific layout.
 
 ---
 
 ## Source of truth
 
-| Question                     | Answer in                  |
-| ---------------------------- | -------------------------- |
-| What's V0 / what's deferred? | `docs/roadmap.md`          |
-| Where does this code live?   | `docs/repo-layout.md`      |
-| What is each entity?         | `docs/codex/`              |
-| How do I make a sprite?      | `docs/asset-pipeline.md`   |
-| What does the kit ship?      | `.claude/kit-tools.md`     |
-| What kit version are we on?  | `.claude/kit-version.md`   |
+| Question                     | Answer in                |
+| ---------------------------- | ------------------------ |
+| What's V0 / what's deferred? | `docs/roadmap.md`        |
+| Where does this code live?   | `docs/repo-layout.md`    |
+| What is each entity?         | `docs/codex/`            |
+| How do I make a sprite?      | `docs/asset-pipeline.md` |
+| What does the kit ship?      | `.claude/kit-tools.md`   |
+| What kit version are we on?  | `.claude/kit-version.md` |
 
 Kit-shipped convention docs (`docs/backend-rules.md`,
 `docs/frontend-rules.md`, `docs/ddd-reference.md`, `docs/i18n-rules.md`,
@@ -88,9 +91,10 @@ Documentation language is **English**.
 ## Updating the kit
 
 ```bash
-just sync-kit            # latest release
-just sync-kit v4.4.0     # pin to a tag
+just sync-kit                          # latest release on the pinned stream
+just sync-kit svelte-v0.1.1+4.5.2      # pin to a specific tag (Svelte stream)
 ```
 
-The bootstrap (`scripts/sync-config.sh`) is intentionally stable and
-never overwritten by a sync.
+`.claude/kit.config.json` selects the tag stream (`svelte-v*` vs `v*`).
+The bootstrap (`scripts/sync-config.sh`) self-updates from the kit when
+upstream changes; review the diff after each sync.

@@ -2,7 +2,7 @@
 
 > ⚠️ **AI AGENT MUST NEVER UPDATE THIS DOCUMENT**
 
-Any change that touches a `.tsx`, `.css`, or visual asset file **MUST** include committed
+Any change that touches a `.svelte`, `.css`, or visual asset file **MUST** include committed
 screenshots in `screenshots/` before merging. Screenshots must always cover both **light and
 dark mode**. Use `/visual-proof` to automate the full capture workflow.
 
@@ -72,46 +72,53 @@ Create two temporary files (delete them before the final commit):
   </head>
   <body>
     <div id="root"></div>
-    <script type="module" src="/src/__preview__/main.tsx"></script>
+    <script type="module" src="/src/__preview__/main.ts"></script>
   </body>
 </html>
 ```
 
-**`src/__preview__/main.tsx`** — renders the component in every relevant state with hardcoded
-mock data. No Tauri `invoke()` calls; the gateway pattern keeps components decoupled from the IPC
-layer.
+**`src/__preview__/main.ts`** — bootstraps the preview by mounting a `Preview.svelte` wrapper
+that renders the component in every relevant state with hardcoded mock data. No Tauri `invoke()`
+calls; the gateway pattern keeps components decoupled from the IPC layer.
 
 Import the real i18n initializer and global CSS using paths relative to `src/__preview__/` (strip
 the leading `src/`, prefix with `../`):
 
-```tsx
+```ts
 import "../index.css"; // {global_css_import} with src/ → ../
 import { setupI18n } from "../i18n/i18n"; // {i18n_import} with src/ → ../
-import { MyComponent } from "../features/domain/MyComponent";
+import { mount } from "svelte";
+import Preview from "./Preview.svelte";
 
 setupI18n();
 
-ReactDOM.createRoot(document.getElementById("root")!).render(
-  <React.StrictMode>
-    <div id="state-idle" style={{ padding: 24 }}>
-      <MyComponent
-        isLoading={false}
-        error={null}
-        items={[{ id: 1, name: "Example" }]}
-      />
-    </div>
-    <div id="state-loading" style={{ padding: 24 }}>
-      <MyComponent isLoading={true} error={null} items={[]} />
-    </div>
-    <div id="state-error" style={{ padding: 24 }}>
-      <MyComponent isLoading={false} error="Something went wrong" items={[]} />
-    </div>
-  </React.StrictMode>,
-);
+mount(Preview, { target: document.getElementById("root")! });
 ```
 
-Each state is wrapped in `<div id="state-{name}">` so Playwright can target it for a per-element
-screenshot.
+**`src/__preview__/Preview.svelte`** — wraps each state in a `<div id="state-{name}">` so
+Playwright can target it for a per-element screenshot:
+
+```svelte
+<script lang="ts">
+  import MyComponent from "../features/domain/MyComponent.svelte";
+</script>
+
+<div id="state-idle" style="padding: 24px">
+  <MyComponent
+    isLoading={false}
+    error={null}
+    items={[{ id: 1, name: "Example" }]}
+  />
+</div>
+
+<div id="state-loading" style="padding: 24px">
+  <MyComponent isLoading={true} error={null} items={[]} />
+</div>
+
+<div id="state-error" style="padding: 24px">
+  <MyComponent isLoading={false} error="Something went wrong" items={[]} />
+</div>
+```
 
 #### Modal components — panel-only pattern
 
@@ -126,18 +133,19 @@ skip the modal container. Visual proof verifies the component, not the shell —
 Playwright captures the `#state-{name}` element, dropping the full-viewport scrim makes the
 screenshot panel-sized rather than viewport-sized, which is easier to scan in PR review.
 
-```tsx
-function PreviewModalPanel({ title, children, footer }) {
-  return (
-    <div
-      role="dialog"
-      aria-modal="true"
-      className="relative bg-{surface-container-lowest} rounded-[28px] shadow-elevation-4 w-full max-w-2xl overflow-hidden flex flex-col"
-    >
-      {/* same header / content / footer chrome as the real modal */}
-    </div>
-  );
-}
+```svelte
+<!-- PreviewModalPanel.svelte -->
+<script lang="ts">
+  let { title, children, footer } = $props();
+</script>
+
+<div
+  role="dialog"
+  aria-modal="true"
+  class="relative bg-{surface-container-lowest} rounded-[28px] shadow-elevation-4 w-full max-w-2xl overflow-hidden flex flex-col"
+>
+  <!-- same header / content / footer chrome as the real modal -->
+</div>
 ```
 
 Wrap it in a `min-h-screen bg-{surface-container}` outer container so the dark-mode tone
@@ -180,7 +188,7 @@ for (const scheme of ["light", "dark"]) {
 ```
 
 Use `domcontentloaded` + `waitForSelector` instead of `networkidle` — more reliable for
-React hydration, and `networkidle` is officially discouraged in Playwright.
+Svelte mount + reactive updates, and `networkidle` is officially discouraged in Playwright.
 
 For interaction clips, use video recording:
 

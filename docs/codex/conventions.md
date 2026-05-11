@@ -31,10 +31,10 @@ V0 has no orbital mechanics — bodies are static.
 
 Visual fields use palette tokens, never hex codes. Locked palette:
 
-| Token      | Hex        | Use                              |
-| ---------- | ---------- | -------------------------------- |
-| `"deep"`   | `#0A1628`  | Background, planets              |
-| `"accent"` | `#FF8C42`  | Highlight, moon, UI focus        |
+| Token      | Hex       | Use                       |
+| ---------- | --------- | ------------------------- |
+| `"deep"`   | `#0A1628` | Background, planets       |
+| `"accent"` | `#FF8C42` | Highlight, moon, UI focus |
 
 Source of truth for the hex values: `src/ui/theme.ts`. Adding a token
 means adding it in three places: `theme.ts`, this table, and any
@@ -44,10 +44,10 @@ JSON schema that accepts the new token.
 
 ## Time units
 
-| Type     | Unit                                  | Source                                  |
-| -------- | ------------------------------------- | --------------------------------------- |
-| `Tick`   | One logical step at 10 Hz (100 ms)    | Locked in [`../roadmap.md`](../roadmap.md) |
-| Real time | not used in domain                    | renderer-only                           |
+| Type      | Unit                               | Source                                     |
+| --------- | ---------------------------------- | ------------------------------------------ |
+| `Tick`    | One logical step at 10 Hz (100 ms) | Locked in [`../roadmap.md`](../roadmap.md) |
+| Real time | not used in domain                 | renderer-only                              |
 
 The domain only knows ticks. Anything wall-clock lives in the
 infrastructure or frontend layers.
@@ -56,10 +56,10 @@ infrastructure or frontend layers.
 
 ## Currency and mass
 
-| Type      | Backing      | Notes                                       |
-| --------- | ------------ | ------------------------------------------- |
-| `Credits` | `i64` micro  | 1 credit = 1_000_000 micro-credits          |
-| `Tonnage` | `u64` kg     | Cargo and fuel both use this                |
+| Type      | Backing     | Notes                              |
+| --------- | ----------- | ---------------------------------- |
+| `Credits` | `i64` micro | 1 credit = 1_000_000 micro-credits |
+| `Tonnage` | `u64` kg    | Cargo and fuel both use this       |
 
 Both are domain newtypes (no serde). Conversion to/from JSON happens
 at the infrastructure boundary.

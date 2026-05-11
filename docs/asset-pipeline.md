@@ -21,13 +21,13 @@ particle effects.
 
 ## Sources
 
-| Need          | Source                          | License   |
-| ------------- | ------------------------------- | --------- |
-| UI icons      | Lucide                          | MIT/ISC   |
-| Resource icon | game-icons.net                  | CC-BY 3.0 |
+| Need          | Source                               | License   |
+| ------------- | ------------------------------------ | --------- |
+| UI icons      | Lucide                               | MIT/ISC   |
+| Resource icon | game-icons.net                       | CC-BY 3.0 |
 | Ship sprite   | game-icons.net (top-down silhouette) | CC-BY 3.0 |
-| Earth + Moon  | Procedural GLSL shader (custom) | n/a       |
-| Background    | CSS / Pixi gradient (custom)    | n/a       |
+| Earth + Moon  | Procedural GLSL shader (custom)      | n/a       |
+| Background    | CSS / Pixi gradient (custom)         | n/a       |
 
 CC-BY 3.0 attributions go in `assets/CREDITS.md`.
 

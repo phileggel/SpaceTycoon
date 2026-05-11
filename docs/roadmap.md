@@ -15,16 +15,16 @@ economic loop.
 
 ## V0 scope
 
-| In                                  | Out (deferred)                     |
-| ----------------------------------- | ---------------------------------- |
-| Earth ↔ Moon, two bodies            | Solar / interstellar               |
-| One ship                            | Fleet, ship classes                |
-| One resource                        | Multiple resources                 |
-| One route, manual assign            | Automation, contracts              |
-| Closed economic loop (price ↔ flow) | Markets, supply/demand simulation  |
-| Raw UI (functional, ugly OK)        | Polish, art passes, animations     |
-| Save / load                         | Multi-slot UX, cloud sync          |
-| Pause / play                        | Variable speed                     |
+| In                                  | Out (deferred)                    |
+| ----------------------------------- | --------------------------------- |
+| Earth ↔ Moon, two bodies            | Solar / interstellar              |
+| One ship                            | Fleet, ship classes               |
+| One resource                        | Multiple resources                |
+| One route, manual assign            | Automation, contracts             |
+| Closed economic loop (price ↔ flow) | Markets, supply/demand simulation |
+| Raw UI (functional, ugly OK)        | Polish, art passes, animations    |
+| Save / load                         | Multi-slot UX, cloud sync         |
+| Pause / play                        | Variable speed                    |
 
 V0 is "the loop runs and you can save it". Nothing else.
 
@@ -32,12 +32,12 @@ V0 is "the loop runs and you can save it". Nothing else.
 
 ## Bounded contexts (V0)
 
-| Context       | Scope                                              |
-| ------------- | -------------------------------------------------- |
-| `cartography` | Two bodies, one route                              |
-| `fleet`       | One ship, basic state machine (idle / in transit)  |
-| `logistics`   | Manual route assignment                            |
-| `economy`     | One resource, two prices, naive equilibrium        |
+| Context       | Scope                                             |
+| ------------- | ------------------------------------------------- |
+| `cartography` | Two bodies, one route                             |
+| `fleet`       | One ship, basic state machine (idle / in transit) |
+| `logistics`   | Manual route assignment                           |
+| `economy`     | One resource, two prices, naive equilibrium       |
 
 Slicing is provisional — merge / split / rename as modeling reveals
 what these really are.

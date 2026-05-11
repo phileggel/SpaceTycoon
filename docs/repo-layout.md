@@ -10,9 +10,9 @@
 > domain crate, no SQLite, etc).
 >
 > Frontend follows kit F1 plus the top-level `src/` layout from
-> [`#23`](https://github.com/phileggel/claude-kit/issues/23) — `lib/` is
-> renamed to `infra/` with sharpened mandates per bucket. Adopted ahead
-> of upstream merge while the FE surface is still small.
+> [`#23`](https://github.com/phileggel/claude-kit/issues/23) — `lib/`
+> renamed to `infra/` with sharpened mandates per bucket. Landed
+> upstream in `frontend-rules.md` (F28) on the Svelte branch.
 
 ---
 
@@ -100,7 +100,7 @@ src-tauri/src/
    `shared/`. Symmetric.
 2. **`api.rs` is a single file** at each boundary (BC root, use-case
    root). No `presentation/` folder.
-3. **`infrastructure/` not `repository/`** — repository is *one kind*
+3. **`infrastructure/` not `repository/`** — repository is _one kind_
    of infra. Renaming reserves the folder for future cache/HTTP/MQ
    adapters as siblings.
 4. **Flat first** inside `infrastructure/` — files named after the

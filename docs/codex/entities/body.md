@@ -8,12 +8,12 @@ A static place in the world. V0 has two: Earth and Moon.
 
 ## Where it lives
 
-| Layer                | Path                                                                                |
-| -------------------- | ----------------------------------------------------------------------------------- |
-| JSON                 | `assets/data/bodies.json`                                                           |
-| Loader (DTO + map)   | `src-tauri/src/context/cartography/infrastructure/bodies_loader.rs`                 |
-| Domain VO            | `src-tauri/src/context/cartography/domain/body.rs`                                  |
-| Identifier           | [`BodyId`](../identifiers/body-id.md) — Shared Kernel                               |
+| Layer              | Path                                                                |
+| ------------------ | ------------------------------------------------------------------- |
+| JSON               | `assets/data/bodies.json`                                           |
+| Loader (DTO + map) | `src-tauri/src/context/cartography/infrastructure/bodies_loader.rs` |
+| Domain VO          | `src-tauri/src/context/cartography/domain/body.rs`                  |
+| Identifier         | [`BodyId`](../identifiers/body-id.md) — Shared Kernel               |
 
 _Source files land with the cartography spec — paths are reserved._
 
@@ -21,14 +21,14 @@ _Source files land with the cartography spec — paths are reserved._
 
 ## Fields
 
-| Field           | JSON type   | In domain? | Description                                                                              | V0 example   |
-| --------------- | ----------- | ---------- | ---------------------------------------------------------------------------------------- | ------------ |
-| `id`            | string      | ✓          | [`BodyId`](../identifiers/body-id.md)                                                    | `"earth"`    |
-| `name`          | string      | ✓          | Display name (not localised in V0)                                                       | `"Earth"`    |
-| `kind`          | enum string | ✗ (FE only)| Procedural-shader hint: `"planet"` / `"moon"` / `"asteroid"`                             | `"planet"`   |
-| `position`      | `[x, y]`    | ✓          | 2D world units — see [conventions § World units](../conventions.md#world-units)          | `[0, 0]`     |
-| `visual.radius` | number      | ✗ (FE only)| Render radius in world units                                                             | `32`         |
-| `visual.tint`   | enum string | ✗ (FE only)| Palette token — see [conventions § Palette tokens](../conventions.md#palette-tokens)     | `"deep"`     |
+| Field           | JSON type   | In domain?  | Description                                                                          | V0 example |
+| --------------- | ----------- | ----------- | ------------------------------------------------------------------------------------ | ---------- |
+| `id`            | string      | ✓           | [`BodyId`](../identifiers/body-id.md)                                                | `"earth"`  |
+| `name`          | string      | ✓           | Display name (not localised in V0)                                                   | `"Earth"`  |
+| `kind`          | enum string | ✗ (FE only) | Procedural-shader hint: `"planet"` / `"moon"` / `"asteroid"`                         | `"planet"` |
+| `position`      | `[x, y]`    | ✓           | 2D world units — see [conventions § World units](../conventions.md#world-units)      | `[0, 0]`   |
+| `visual.radius` | number      | ✗ (FE only) | Render radius in world units                                                         | `32`       |
+| `visual.tint`   | enum string | ✗ (FE only) | Palette token — see [conventions § Palette tokens](../conventions.md#palette-tokens) | `"deep"`   |
 
 The `visual.*` subobject is dropped by the domain mapper — only the
 frontend (`src/features/space_view/`) reads it via a Tauri command.

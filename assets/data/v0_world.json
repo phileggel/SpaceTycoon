@@ -1,0 +1,32 @@
+{
+  "tick": 0,
+  "bodies": [
+    {
+      "id": "earth",
+      "name": "Earth"
+    },
+    {
+      "id": "moon",
+      "name": "Moon"
+    }
+  ],
+  "routes": [
+    {
+      "id": "earth-moon",
+      "name": "Earth -> Moon",
+      "from_body_id": "earth",
+      "to_body_id": "moon",
+      "duration_ticks": 5
+    }
+  ],
+  "ships": [
+    {
+      "id": "ship1",
+      "name": "Ship 1",
+      "state": {
+        "kind": "IdleAtBody",
+        "body_id": "earth"
+      }
+    }
+  ]
+}

@@ -1,4 +1,4 @@
-use anyhow::{bail, Result};
+use anyhow::{bail, Context, Result};
 use serde::{Deserialize, Serialize};
 
 /// Capability tiers, ordered low → high.
@@ -65,8 +65,8 @@ pub struct World {
 
 impl World {
     pub fn from_seed_json(seed: &str) -> Result<Self> {
-        let world: Self = serde_json::from_str(seed)?;
-        world.validate()?;
+        let world: Self = serde_json::from_str(seed).context("parsing V0 world seed JSON")?;
+        world.validate().context("validating V0 world seed")?;
         Ok(world)
     }
 

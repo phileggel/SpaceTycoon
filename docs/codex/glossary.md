@@ -8,35 +8,43 @@ needs a single agreed meaning.
 
 ---
 
-## A–F
+## Ship capability tiers
 
-_TBD — populate as terms emerge._
+Ships have a **class** that maps to a **tier**. Routes have a
+**`min_tier`**. A ship can use a route iff its class tier rank ≥ the
+route's `min_tier` rank. Tier order (low → high):
 
-## G–L
+| Tier            | Operating envelope                                | Setting flavor                                        |
+| --------------- | ------------------------------------------------- | ----------------------------------------------------- |
+| `ferry`         | Atmospheric ↔ low-Earth orbit                     | Chemical rockets, atmosphere-capable                  |
+| `lunar`         | Earth orbit ↔ Moon orbit                          | High-thrust vacuum-only craft                         |
+| `planetar`      | Inner / outer solar-system transfers              | Long-range interplanetary, weeks of transit          |
+| `system`        | Inter-stellar (within a galactic neighbourhood)    | Late-game speculative tech                            |
+| `intergalactic` | Inter-galaxy                                       | Endgame                                              |
 
-_TBD._
-
-## M–R
-
-_TBD._
-
-## S–Z
-
-_TBD._
+Lower tiers cannot use higher-tier routes — that's the V0 progression
+hook (you need a `lunar` ferry to reach the Moon from the station).
 
 ---
 
-## Seed candidates (to write first when V0 specs land)
+## Game vocabulary
 
-- **Tick** — one logical step of the world clock; locked at 10 Hz. See
+- **Tick** — one logical step of the world clock; locked at 10 Hz
+  (V0 prototype: user-driven). See
   [conventions § Time units](conventions.md#time-units).
-- **Body** — a static place in the world. V0: Earth, Moon. See
-  [`entities/body.md`](entities/body.md).
-- **Stockpile** — quantity of a resource held at a body. See
-  [`runtime/stockpile.md`](runtime/stockpile.md).
-- **Transit** — ship state while moving between two bodies. See
+- **Body** — a static place in the world. V0: Earth, Earth Space
+  Station, Moon. See [`entities/body.md`](entities/body.md).
+- **Route** — a directed `from_body → to_body` traversal with a
+  `duration_ticks` and a `min_tier` capability requirement.
+  See [`entities/route.md`](entities/route.md).
+- **Ship** — a runtime aggregate that moves along routes. Has a
+  `class` (tier) that gates which routes it can use. See
   [`runtime/ship.md`](runtime/ship.md).
-- **Route** — directed pair of bodies a ship can travel between. See
-  [`entities/route.md`](entities/route.md).
-- **Tycoon loop** — the closed price ↔ flow cycle that V0 must
-  exhibit; defined in [`../roadmap.md`](../roadmap.md).
+- **Loading** — 1-tick dwell at the origin body after assignment,
+  before transit begins. Represents passenger / cargo embarkation.
+- **Transit** — the moving phase between origin and destination.
+  Duration is the route's `duration_ticks`.
+- **Stockpile** — quantity of a resource held at a body. (Deferred.)
+  See [`runtime/stockpile.md`](runtime/stockpile.md).
+- **Tycoon loop** — the closed price ↔ flow cycle V0 must exhibit;
+  defined in [`../roadmap.md`](../roadmap.md).

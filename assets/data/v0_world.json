@@ -6,23 +6,53 @@
       "name": "Earth"
     },
     {
+      "id": "earth-station",
+      "name": "Earth Space Station"
+    },
+    {
       "id": "moon",
       "name": "Moon"
     }
   ],
   "routes": [
     {
-      "id": "earth-moon",
-      "name": "Earth -> Moon",
+      "id": "earth-to-station",
+      "name": "Earth -> Station",
       "from_body_id": "earth",
+      "to_body_id": "earth-station",
+      "duration_ticks": 5,
+      "min_tier": "ferry"
+    },
+    {
+      "id": "station-to-earth",
+      "name": "Station -> Earth",
+      "from_body_id": "earth-station",
+      "to_body_id": "earth",
+      "duration_ticks": 5,
+      "min_tier": "ferry"
+    },
+    {
+      "id": "station-to-moon",
+      "name": "Station -> Moon",
+      "from_body_id": "earth-station",
       "to_body_id": "moon",
-      "duration_ticks": 5
+      "duration_ticks": 15,
+      "min_tier": "lunar"
+    },
+    {
+      "id": "moon-to-station",
+      "name": "Moon -> Station",
+      "from_body_id": "moon",
+      "to_body_id": "earth-station",
+      "duration_ticks": 15,
+      "min_tier": "lunar"
     }
   ],
   "ships": [
     {
       "id": "ship1",
       "name": "Ship 1",
+      "class": "ferry",
       "state": {
         "kind": "IdleAtBody",
         "body_id": "earth"

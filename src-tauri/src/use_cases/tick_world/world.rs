@@ -1,6 +1,17 @@
 use anyhow::{bail, Result};
 use serde::{Deserialize, Serialize};
 
+/// Capability tiers, ordered low → high.
+/// A ship of tier N can use any route whose `min_tier` rank ≤ N.
+const TIERS: &[&str] = &["ferry", "lunar", "planetar", "system", "intergalactic"];
+
+fn tier_rank(tier: &str) -> Option<u8> {
+    TIERS
+        .iter()
+        .position(|candidate| *candidate == tier)
+        .map(|rank| rank as u8)
+}
+
 #[derive(Debug, Clone, Deserialize, Serialize, PartialEq, Eq)]
 pub struct Body {
     pub id: String,
@@ -14,12 +25,14 @@ pub struct Route {
     pub from_body_id: String,
     pub to_body_id: String,
     pub duration_ticks: u32,
+    pub min_tier: String,
 }
 
 #[derive(Debug, Clone, Deserialize, Serialize, PartialEq, Eq)]
 pub struct Ship {
     pub id: String,
     pub name: String,
+    pub class: String,
     pub state: ShipState,
 }
 
@@ -27,6 +40,10 @@ pub struct Ship {
 #[serde(tag = "kind")]
 pub enum ShipState {
     IdleAtBody {
+        body_id: String,
+    },
+    Loading {
+        route_id: String,
         body_id: String,
     },
     InTransit {
@@ -67,14 +84,27 @@ impl World {
             .find(|ship| ship.id == ship_id)
             .ok_or_else(|| anyhow::anyhow!("ship not found: {ship_id}"))?;
 
+        let ship_rank = tier_rank(&ship.class)
+            .ok_or_else(|| anyhow::anyhow!("ship {ship_id} has unknown class '{}'", ship.class))?;
+        let route_rank = tier_rank(&route.min_tier).ok_or_else(|| {
+            anyhow::anyhow!(
+                "route {route_id} requires unknown tier '{}'",
+                route.min_tier
+            )
+        })?;
+        if ship_rank < route_rank {
+            bail!(
+                "ship class '{}' cannot use route requiring tier '{}'",
+                ship.class,
+                route.min_tier
+            );
+        }
+
         match &ship.state {
             ShipState::IdleAtBody { body_id } if body_id == &route.from_body_id => {
-                ship.state = ShipState::InTransit {
+                ship.state = ShipState::Loading {
                     route_id: route.id,
-                    from_body_id: route.from_body_id,
-                    to_body_id: route.to_body_id,
-                    progress_ticks: 0,
-                    duration_ticks: route.duration_ticks,
+                    body_id: route.from_body_id,
                 };
                 Ok(())
             }
@@ -84,6 +114,7 @@ impl World {
                     route.from_body_id
                 )
             }
+            ShipState::Loading { .. } => bail!("ship {ship_id} is already loading"),
             ShipState::InTransit { .. } => bail!("ship {ship_id} is already in transit"),
         }
     }
@@ -91,24 +122,48 @@ impl World {
     pub fn advance_tick(&mut self) {
         self.tick += 1;
 
+        // Pass 1 — InTransit ships advance and may arrive. Runs before the
+        // Loading pass so a ship freshly promoted from Loading on this tick
+        // does NOT also have its progress incremented.
         for ship in &mut self.ships {
-            let ShipState::InTransit {
-                route_id: _,
-                from_body_id: _,
+            if let ShipState::InTransit {
                 to_body_id,
                 progress_ticks,
                 duration_ticks,
+                ..
             } = &mut ship.state
-            else {
-                continue;
-            };
-
-            *progress_ticks += 1;
-            if progress_ticks >= duration_ticks {
-                ship.state = ShipState::IdleAtBody {
-                    body_id: to_body_id.clone(),
-                };
+            {
+                *progress_ticks += 1;
+                if progress_ticks >= duration_ticks {
+                    ship.state = ShipState::IdleAtBody {
+                        body_id: to_body_id.clone(),
+                    };
+                }
             }
+        }
+
+        // Pass 2 — Loading ships transition to InTransit. Needs an immutable
+        // borrow of `self.routes`, so we iterate by index to avoid holding a
+        // mutable borrow of `self.ships` across the route lookup.
+        for index in 0..self.ships.len() {
+            let (route_id, from_body_id) = match &self.ships[index].state {
+                ShipState::Loading { route_id, body_id } => (route_id.clone(), body_id.clone()),
+                _ => continue,
+            };
+            let route = self
+                .routes
+                .iter()
+                .find(|route| route.id == route_id)
+                .expect("Loading ship references a route validated at boot");
+            let to_body_id = route.to_body_id.clone();
+            let duration_ticks = route.duration_ticks;
+            self.ships[index].state = ShipState::InTransit {
+                route_id,
+                from_body_id,
+                to_body_id,
+                progress_ticks: 0,
+                duration_ticks,
+            };
         }
     }
 
@@ -116,6 +171,14 @@ impl World {
         for route in &self.routes {
             if route.duration_ticks == 0 {
                 bail!("route {} must have a positive duration", route.id);
+            }
+
+            if tier_rank(&route.min_tier).is_none() {
+                bail!(
+                    "route {} declares unknown min_tier '{}'",
+                    route.id,
+                    route.min_tier
+                );
             }
 
             if !self.bodies.iter().any(|body| body.id == route.from_body_id) {
@@ -136,8 +199,20 @@ impl World {
         }
 
         for ship in &self.ships {
+            if tier_rank(&ship.class).is_none() {
+                bail!("ship {} has unknown class '{}'", ship.id, ship.class);
+            }
+
             match &ship.state {
                 ShipState::IdleAtBody { body_id } => {
+                    if !self.bodies.iter().any(|body| body.id == *body_id) {
+                        bail!("ship {} references unknown body {body_id}", ship.id);
+                    }
+                }
+                ShipState::Loading { route_id, body_id } => {
+                    if !self.routes.iter().any(|route| route.id == *route_id) {
+                        bail!("ship {} references unknown route {route_id}", ship.id);
+                    }
                     if !self.bodies.iter().any(|body| body.id == *body_id) {
                         bail!("ship {} references unknown body {body_id}", ship.id);
                     }
@@ -183,25 +258,72 @@ mod tests {
         let world = World::from_seed_json(SEED).expect("seed world should be valid");
 
         assert_eq!(world.tick, 0);
-        assert_eq!(world.bodies.len(), 2);
-        assert_eq!(world.routes.len(), 1);
+        assert_eq!(world.bodies.len(), 3);
+        assert_eq!(world.routes.len(), 4);
         assert_eq!(world.ships.len(), 1);
     }
 
     #[test]
-    fn test_assign_ship_to_route_idle_at_route_origin_starts_transit() {
+    fn test_assign_ship_to_ferry_route_enters_loading_at_origin() {
         let mut world = World::from_seed_json(SEED).expect("seed world should be valid");
 
         world
-            .assign_ship_to_route("ship1", "earth-moon")
-            .expect("ship should be assignable from Earth");
+            .assign_ship_to_route("ship1", "earth-to-station")
+            .expect("ferry ship at Earth should accept earth-to-station route");
 
         assert_eq!(
             world.ships[0].state,
+            ShipState::Loading {
+                route_id: "earth-to-station".to_string(),
+                body_id: "earth".to_string(),
+            }
+        );
+    }
+
+    #[test]
+    fn test_assign_ferry_to_lunar_route_is_rejected_by_tier() {
+        let mut world = World::from_seed_json(SEED).expect("seed world should be valid");
+        // Move the ferry to the station so the origin check passes; then the tier check should fail.
+        world
+            .assign_ship_to_route("ship1", "earth-to-station")
+            .expect("ferry ship at Earth should accept earth-to-station route");
+        for _ in 0..6 {
+            world.advance_tick();
+        }
+        assert_eq!(
+            world.ships[0].state,
+            ShipState::IdleAtBody {
+                body_id: "earth-station".to_string()
+            }
+        );
+
+        let error = world
+            .assign_ship_to_route("ship1", "station-to-moon")
+            .expect_err("ferry tier cannot satisfy lunar tier route");
+        assert!(
+            error
+                .to_string()
+                .contains("cannot use route requiring tier"),
+            "unexpected error: {error}"
+        );
+    }
+
+    #[test]
+    fn test_advance_tick_loading_transitions_to_in_transit_progress_zero() {
+        let mut world = World::from_seed_json(SEED).expect("seed world should be valid");
+        world
+            .assign_ship_to_route("ship1", "earth-to-station")
+            .expect("assignment should succeed");
+
+        world.advance_tick();
+
+        assert_eq!(world.tick, 1);
+        assert_eq!(
+            world.ships[0].state,
             ShipState::InTransit {
-                route_id: "earth-moon".to_string(),
+                route_id: "earth-to-station".to_string(),
                 from_body_id: "earth".to_string(),
-                to_body_id: "moon".to_string(),
+                to_body_id: "earth-station".to_string(),
                 progress_ticks: 0,
                 duration_ticks: 5,
             }
@@ -209,22 +331,54 @@ mod tests {
     }
 
     #[test]
-    fn test_advance_tick_increments_progress_and_arrives_at_destination() {
+    fn test_full_journey_earth_to_station_is_six_ticks() {
         let mut world = World::from_seed_json(SEED).expect("seed world should be valid");
         world
-            .assign_ship_to_route("ship1", "earth-moon")
-            .expect("ship should be assignable from Earth");
+            .assign_ship_to_route("ship1", "earth-to-station")
+            .expect("assignment should succeed");
 
-        for _ in 0..5 {
+        // Tick 1: Loading → InTransit progress 0
+        // Tick 2-5: InTransit progress 1-4
+        // Tick 6: InTransit progress 5 (= duration), arrives → IdleAtBody at station
+        for _ in 0..6 {
             world.advance_tick();
         }
 
-        assert_eq!(world.tick, 5);
+        assert_eq!(world.tick, 6);
         assert_eq!(
             world.ships[0].state,
             ShipState::IdleAtBody {
-                body_id: "moon".to_string()
+                body_id: "earth-station".to_string()
             }
+        );
+    }
+
+    #[test]
+    fn test_assign_to_route_not_at_origin_is_rejected() {
+        let mut world = World::from_seed_json(SEED).expect("seed world should be valid");
+
+        let error = world
+            .assign_ship_to_route("ship1", "station-to-earth")
+            .expect_err("ship at Earth cannot start a route from the station");
+        assert!(
+            error.to_string().contains("but route"),
+            "unexpected error: {error}"
+        );
+    }
+
+    #[test]
+    fn test_assign_while_loading_is_rejected() {
+        let mut world = World::from_seed_json(SEED).expect("seed world should be valid");
+        world
+            .assign_ship_to_route("ship1", "earth-to-station")
+            .expect("first assignment should succeed");
+
+        let error = world
+            .assign_ship_to_route("ship1", "earth-to-station")
+            .expect_err("ship already loading cannot be re-assigned");
+        assert!(
+            error.to_string().contains("already loading"),
+            "unexpected error: {error}"
         );
     }
 }

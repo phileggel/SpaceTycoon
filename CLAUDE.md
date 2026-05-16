@@ -92,7 +92,7 @@ Documentation language is **English**.
 
 ```bash
 just sync-kit                          # latest release on the pinned stream
-just sync-kit svelte-v0.1.1+4.5.2      # pin to a specific tag (Svelte stream)
+just sync-kit svelte-v0.2.0+4.7.2      # pin to a specific tag (Svelte stream)
 ```
 
 `.claude/kit.config.json` selects the tag stream (`svelte-v*` vs `v*`).

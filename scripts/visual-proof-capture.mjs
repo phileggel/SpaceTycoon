@@ -1,4 +1,5 @@
 #!/usr/bin/env node
+
 /**
  * Playwright capture script for the /visual-proof skill.
  *

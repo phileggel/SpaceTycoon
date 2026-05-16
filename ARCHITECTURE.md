@@ -1,0 +1,250 @@
+# Architecture — current state
+
+Snapshot of the **shipped code** as of 2026-05-16. Describes what the
+codebase **actually is right now**, not what it will be. For target
+layout and gold standard, see [`docs/repo-layout.md`](docs/repo-layout.md)
+and [`docs/backend-rules.md`](docs/backend-rules.md). For locked
+decisions, see [`docs/roadmap.md`](docs/roadmap.md).
+
+This document is updated whenever a new module / file / data-flow
+boundary lands. Doc-only edits (refining wording without changing the
+code state) do not require an entry.
+
+---
+
+## Status
+
+**Pre-V0 — manual-tick prototype running.** A user-driven "next tick"
+button advances a static world (Earth + Moon + one route + one ship)
+through `Idle → InTransit → Idle`. Three Tauri commands wired. No
+persistence, no real-time scheduler, no bounded-context split yet.
+
+What works end-to-end:
+- Boot loads `assets/data/v0_world.json` into in-memory state
+- FE calls `get_world_snapshot` on mount, renders bodies + ship state
+- FE calls `assign_ship_to_route` to send the ship to the Moon
+- FE calls `advance_tick` to step the world one tick at a time
+- Ship reaches Moon at progress = duration_ticks, flips to `IdleAtBody`
+
+What's missing for V0: real-time tick scheduler, save/load, economy
+(stockpiles + prices + closed loop), proper BC split per gold layout.
+
+---
+
+## Backend — `src-tauri/src/`
+
+### Module layout (actual)
+
+```
+src-tauri/src/
+├── lib.rs                              # Tauri Builder wiring + state seed
+├── main.rs                             # entry point
+├── shared/
+│   ├── application/mod.rs              # empty (placeholder)
+│   ├── domain/mod.rs                   # empty (Shared Kernel reserved)
+│   ├── infrastructure/mod.rs           # empty
+│   └── mod.rs
+├── context/
+│   ├── cartography/mod.rs              # empty BC stub
+│   ├── economy/mod.rs                  # empty BC stub
+│   ├── fleet/mod.rs                    # empty BC stub
+│   ├── logistics/mod.rs                # empty BC stub
+│   └── mod.rs
+└── use_cases/
+    ├── load_game/mod.rs                # empty stub
+    ├── save_game/mod.rs                # empty stub
+    ├── tick_world/                     # ★ the one populated path
+    │   ├── api.rs                      # 3 Tauri commands + TickWorldState
+    │   ├── orchestrator.rs             # thin: delegates to World methods
+    │   ├── world.rs                    # World aggregate + Body/Route/Ship/ShipState
+    │   └── mod.rs
+    └── mod.rs
+```
+
+### Where domain types currently live (the deviation)
+
+All V0 domain types — `Body`, `Route`, `Ship`, `ShipState`, `World` —
+live in `src-tauri/src/use_cases/tick_world/world.rs`. **This is
+intentional prototype-stage scaffolding**, not the target shape.
+
+The target (per gold layout + `docs/codex/`):
+
+| Type      | Current location                              | Target BC      | Target file                                       |
+| --------- | --------------------------------------------- | -------------- | ------------------------------------------------- |
+| `Body`    | `use_cases/tick_world/world.rs`               | `cartography`  | `context/cartography/domain/body.rs`              |
+| `Route`   | `use_cases/tick_world/world.rs`               | `cartography`  | `context/cartography/domain/route.rs`             |
+| `Ship`    | `use_cases/tick_world/world.rs`               | `fleet`        | `context/fleet/domain/ship.rs`                    |
+| `ShipState` | `use_cases/tick_world/world.rs`             | `fleet`        | `context/fleet/domain/ship_state.rs`              |
+| `World`   | `use_cases/tick_world/world.rs`               | use case       | stays in `use_cases/` (cross-BC aggregator)       |
+
+**Migration trigger**: when the cartography spec runs (`/spec-writer
+cartography`), `Body` + `Route` move out into the BC. Same when
+`fleet` is spec'd. `World` becomes a cross-BC orchestrator that holds
+IDs only, not full types. Per kit B5 (ubiquitous language), domain
+names get re-validated by the user during the spec — they may change.
+
+### Tauri command surface
+
+Registered in `lib.rs` via `invoke_handler![…]` (kit B3 says
+`shared/infrastructure/specta_builder.rs` is the canonical home —
+currently inlined in `lib.rs` because Specta isn't wired yet; ports
+when bindings generation lands):
+
+| Command                  | Arguments                              | Returns               | Purpose                              |
+| ------------------------ | -------------------------------------- | --------------------- | ------------------------------------ |
+| `get_world_snapshot`     | —                                      | `World`               | Read current state                   |
+| `assign_ship_to_route`   | `ship_id: String`, `route_id: String`  | `World`               | Put ship in transit on a route       |
+| `advance_tick`           | —                                      | `World`               | Step the world one logical tick      |
+
+State is held in `TickWorldState { world: Mutex<World> }`, registered
+via `tauri::Builder::manage`. Mutex is a placeholder — proper
+concurrency primitives land when the real-time scheduler does.
+
+### Backend dependencies
+
+- `anyhow` for error returns (gold says typed errors per BC — current
+  prototype uses `anyhow` until the first BC spec defines its
+  `*DomainError`)
+- `serde` + `serde_json` for the world snapshot (returned to FE as JSON)
+- `tauri` 2 for the command shell
+- `tracing-subscriber` for logging
+- No tokio, no sqlx, no async — locked decision
+
+---
+
+## Frontend — `src/`
+
+### Module layout (actual)
+
+```
+src/
+├── main.ts                             # Svelte 5 mount(App, …)
+├── app.html → index.html               # standard Vite entry
+├── shell/
+│   └── App.svelte                      # ★ the manual-tick UI (148 lines)
+├── features/
+│   ├── simulation/
+│   │   ├── gateway.ts                  # 3 invoke() wrappers + types
+│   │   └── index.ts                    # empty re-export stub
+│   ├── ledger/                         # empty stubs
+│   ├── routes/                         # empty stubs
+│   └── space_view/                     # empty stubs (PixiJS canvas will land here)
+├── ui/
+│   └── theme.ts                        # palette mirror (hex consts)
+├── infra/
+│   └── logger.ts                       # console facade
+└── styles/
+    └── index.css                       # Tailwind v4 entry + @theme tokens
+```
+
+### Active code paths
+
+- **`App.svelte`** — single-component manual-tick UI: renders bodies,
+  ship state, "Next tick" / "Assign to Moon" / "Assign to Earth"
+  buttons. Calls gateway directly (no presenter or store yet — F1
+  layout's `shared/presenter.ts` and `store.svelte.ts` are reserved
+  for when the spec drives them).
+- **`simulation/gateway.ts`** — typed wrappers around the three Tauri
+  commands. Defines TS shape for `Body`, `Route`, `Ship`, `ShipState`,
+  `World` (mirrors `world.rs` by hand — will switch to Specta-generated
+  `bindings.ts` when wired).
+- **`infra/logger.ts`** — `logger.info` etc. with `console.*` sink
+  (replaces direct `console.log` per F15).
+- **`ui/theme.ts`** — exports `palette.deep` / `palette.accent` hex
+  constants; mirrors the `@theme` tokens in `styles/index.css` for
+  any code that can't read CSS vars (future PixiJS shaders).
+
+### FE dependencies
+
+- `svelte` ^5, `@sveltejs/vite-plugin-svelte` ^5
+- `tailwindcss` ^4 via `@tailwindcss/vite`
+- `@tauri-apps/api` for the `invoke` bridge
+- `vitest` ^2 (no tests yet; `--passWithNoTests` flag in `package.json`)
+- `svelte-check` ^4 for type checking
+- `oxlint` + `@biomejs/biome` for lint/format
+- No state library (no Zustand, no nanostores) — Svelte 5 runes only,
+  added when a real cross-component reactive boundary appears
+
+### Data flow
+
+```
+┌─────────────────┐
+│  App.svelte     │  ← user clicks "Next tick"
+│  (event)        │
+└────────┬────────┘
+         │
+         ▼
+┌─────────────────────┐
+│  gateway.ts         │  ← features/simulation/gateway.ts
+│  advanceTick()      │     wraps invoke('advance_tick')
+└────────┬────────────┘
+         │
+         ▼ (Tauri IPC)
+┌─────────────────────┐
+│  api.rs             │  ← #[tauri::command] advance_tick
+│  (locks mutex)      │     reads TickWorldState
+└────────┬────────────┘
+         │
+         ▼
+┌─────────────────────┐
+│  orchestrator.rs    │  ← thin delegation
+│  advance_tick(&mut) │
+└────────┬────────────┘
+         │
+         ▼
+┌─────────────────────┐
+│  world.rs           │  ← World::advance_tick
+│  (mutates state)    │     returns new World snapshot
+└─────────────────────┘
+         │
+         ▼ (serde_json over IPC)
+┌─────────────────┐
+│  App.svelte     │  ← receives World, renders updated state
+└─────────────────┘
+```
+
+---
+
+## Static data — `assets/data/`
+
+| File              | Loaded by                                       | Purpose                                                |
+| ----------------- | ----------------------------------------------- | ------------------------------------------------------ |
+| `v0_world.json`   | `use_cases::tick_world::load_initial_world` via `include_str!` | Earth + Moon, one route (5 ticks), one ship at Earth |
+
+`include_str!` bakes the seed at compile time. When persistence
+lands, the runtime save format diverges from this seed (seed = factory
+default; saves = mutated state).
+
+---
+
+## Convention deviations from gold (today)
+
+These are **knowingly off-gold** and tracked here so future sessions
+don't try to "fix" them piecemeal. They land properly when the
+matching spec runs.
+
+| Deviation                                             | Gold target                                              | Trigger to fix                       |
+| ----------------------------------------------------- | -------------------------------------------------------- | ------------------------------------ |
+| Domain types in `use_cases/tick_world/world.rs`       | `context/{cartography,fleet}/domain/`                    | First BC spec via `/spec-writer`     |
+| `anyhow` errors, not per-BC `*DomainError`            | Typed errors per kit T3 + ddd-reference                  | First BC spec                        |
+| No `shared/infrastructure/specta_builder.rs`          | Commands register only there (kit B3)                    | When Specta bindings generation lands |
+| `App.svelte` calls gateway directly (no presenter)    | Component → reactive module → presenter → gateway (F1/F27) | First feature with non-trivial UX  |
+| No tests (`vitest --passWithNoTests`)                 | Vitest + testing-library/svelte coverage                 | First spec → contract → plan → test-first cycle |
+| Hand-written FE types in `gateway.ts`                 | Generated `src/bindings.ts` via Specta                   | Specta wiring                        |
+| BC `mod.rs` files empty                               | Each BC owns its layered subtree                         | First BC spec lands                  |
+
+Each item is intentional **scaffolding**, not technical debt — the
+prototype proved the loop runs end-to-end and unblocked design
+conversations. The migration happens **with** the spec workflow, not
+ahead of it.
+
+---
+
+## What lives where (one-liner index)
+
+- **Game rules / locked decisions** → `docs/roadmap.md`
+- **Code layout target** → `docs/repo-layout.md`
+- **Per-entity reference (target shape, fields, owner BC)** → `docs/codex/`
+- **Current code state** (this file) → `ARCHITECTURE.md`
+- **Kit-shipped conventions** → `docs/backend-rules.md`, `docs/frontend-rules.md`, etc.
+- **Active prototype code** → `src-tauri/src/use_cases/tick_world/`, `src/shell/App.svelte`

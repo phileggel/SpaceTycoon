@@ -23,6 +23,7 @@ Assignment is rejected when the ship's class tier rank < route's
 bounded-context split yet.
 
 What works end-to-end:
+
 - Boot loads `assets/data/v0_world.json` into in-memory state
 - FE calls `get_world_snapshot` on mount, renders bodies + ship +
   per-route assign buttons (disabled with reason when ineligible)
@@ -81,13 +82,13 @@ intentional prototype-stage scaffolding**, not the target shape.
 
 The target (per gold layout + `docs/codex/`):
 
-| Type      | Current location                              | Target BC      | Target file                                       |
-| --------- | --------------------------------------------- | -------------- | ------------------------------------------------- |
-| `Body`    | `use_cases/tick_world/world.rs`               | `cartography`  | `context/cartography/domain/body.rs`              |
-| `Route`   | `use_cases/tick_world/world.rs`               | `cartography`  | `context/cartography/domain/route.rs`             |
-| `Ship`    | `use_cases/tick_world/world.rs`               | `fleet`        | `context/fleet/domain/ship.rs`                    |
-| `ShipState` | `use_cases/tick_world/world.rs`             | `fleet`        | `context/fleet/domain/ship_state.rs`              |
-| `World`   | `use_cases/tick_world/world.rs`               | use case       | stays in `use_cases/` (cross-BC aggregator)       |
+| Type        | Current location                | Target BC     | Target file                                 |
+| ----------- | ------------------------------- | ------------- | ------------------------------------------- |
+| `Body`      | `use_cases/tick_world/world.rs` | `cartography` | `context/cartography/domain/body.rs`        |
+| `Route`     | `use_cases/tick_world/world.rs` | `cartography` | `context/cartography/domain/route.rs`       |
+| `Ship`      | `use_cases/tick_world/world.rs` | `fleet`       | `context/fleet/domain/ship.rs`              |
+| `ShipState` | `use_cases/tick_world/world.rs` | `fleet`       | `context/fleet/domain/ship_state.rs`        |
+| `World`     | `use_cases/tick_world/world.rs` | use case      | stays in `use_cases/` (cross-BC aggregator) |
 
 **Migration trigger**: when the cartography spec runs (`/spec-writer
 cartography`), `Body` + `Route` move out into the BC. Same when
@@ -97,16 +98,20 @@ names get re-validated by the user during the spec — they may change.
 
 ### Tauri command surface
 
-Registered in `lib.rs` via `invoke_handler![…]` (kit B3 says
-`shared/infrastructure/specta_builder.rs` is the canonical home —
-currently inlined in `lib.rs` because Specta isn't wired yet; ports
-when bindings generation lands):
+Registered in `lib.rs` via `tauri_specta::Builder` returned by
+`shared/infrastructure/specta_builder.rs::create_specta_builder()` —
+single source of truth for the typed BE↔FE bridge (kit B3). The
+builder is consumed by the live Tauri runtime
+(`builder.invoke_handler()`) and by the standalone dev binary at
+`src-tauri/dev/generate_bindings.rs` (invoked via `just generate-types`,
+producing `src/bindings.ts`). Debug builds auto-export bindings on
+startup so `just dev` keeps types fresh.
 
-| Command                  | Arguments                              | Returns               | Purpose                              |
-| ------------------------ | -------------------------------------- | --------------------- | ------------------------------------ |
-| `get_world_snapshot`     | —                                      | `World`               | Read current state                   |
-| `assign_ship_to_route`   | `ship_id: String`, `route_id: String`  | `World` / `Err(String)` | Enter `Loading` at origin. Rejects on origin mismatch, tier mismatch, or non-Idle state. |
-| `advance_tick`           | —                                      | `World`               | Step the world one logical tick (advances InTransit, then promotes Loading) |
+| Command                | Arguments                             | Returns                 | Purpose                                                                                  |
+| ---------------------- | ------------------------------------- | ----------------------- | ---------------------------------------------------------------------------------------- |
+| `get_world_snapshot`   | —                                     | `World`                 | Read current state                                                                       |
+| `assign_ship_to_route` | `ship_id: String`, `route_id: String` | `World` / `Err(String)` | Enter `Loading` at origin. Rejects on origin mismatch, tier mismatch, or non-Idle state. |
+| `advance_tick`         | —                                     | `World`                 | Step the world one logical tick (advances InTransit, then promotes Loading)              |
 
 State is held in `TickWorldState { world: Mutex<World> }`, registered
 via `tauri::Builder::manage`. Mutex is a placeholder — proper
@@ -136,8 +141,9 @@ src/
 │   └── App.svelte                      # ★ the manual-tick UI (148 lines)
 ├── features/
 │   ├── simulation/
-│   │   ├── gateway.ts                  # 3 invoke() wrappers + types
+│   │   ├── gateway.ts                  # thin façade over @/bindings (unwraps Result, throws on error)
 │   │   └── index.ts                    # empty re-export stub
+├── bindings.ts                         # ★ generated by Specta — do not edit by hand
 │   ├── ledger/                         # empty stubs
 │   ├── routes/                         # empty stubs
 │   └── space_view/                     # empty stubs (PixiJS canvas will land here)
@@ -160,11 +166,14 @@ src/
   reserved for when the spec drives them). Mirrors the BE tier
   ladder as a local `TIERS` const + `tierRank()` for the
   client-side disable check.
-- **`simulation/gateway.ts`** — typed wrappers around the three Tauri
-  commands. Defines TS shape for `Body`, `Route` (incl. `min_tier`),
-  `Ship` (incl. `class`), `ShipState` (`IdleAtBody | Loading |
-  InTransit`), `World` (mirrors `world.rs` by hand — will switch to
-  Specta-generated `bindings.ts` when wired).
+- **`simulation/gateway.ts`** — thin façade. Imports types and the
+  `commands` object from `@/bindings` (Specta-generated). Unwraps the
+  `Result<T, string>` shape into `Promise<T>` that throws on error,
+  preserving the original ergonomic contract for `App.svelte`. Source
+  of truth for types now lives in BE annotations + `bindings.ts`.
+- **`bindings.ts`** — Specta-generated TypeScript output (committed).
+  Regenerated via `just generate-types`; debug builds also auto-export
+  on startup. Edit BE types and re-run to refresh.
 - **`infra/logger.ts`** — `logger.info` etc. with `console.*` sink
   (replaces direct `console.log` per F15).
 - **`ui/theme.ts`** — exports `palette.deep` / `palette.accent` hex
@@ -224,9 +233,9 @@ src/
 
 ## Static data — `assets/data/`
 
-| File              | Loaded by                                       | Purpose                                                |
-| ----------------- | ----------------------------------------------- | ------------------------------------------------------ |
-| `v0_world.json`   | `use_cases::tick_world::load_initial_world` via `include_str!` | Earth + Earth Space Station + Moon, 4 routes (Earth↔Station ferry, Station↔Moon lunar), one ferry ship at Earth |
+| File            | Loaded by                                                      | Purpose                                                                                                         |
+| --------------- | -------------------------------------------------------------- | --------------------------------------------------------------------------------------------------------------- |
+| `v0_world.json` | `use_cases::tick_world::load_initial_world` via `include_str!` | Earth + Earth Space Station + Moon, 4 routes (Earth↔Station ferry, Station↔Moon lunar), one ferry ship at Earth |
 
 `include_str!` bakes the seed at compile time. When persistence
 lands, the runtime save format diverges from this seed (seed = factory
@@ -240,17 +249,15 @@ These are **knowingly off-gold** and tracked here so future sessions
 don't try to "fix" them piecemeal. They land properly when the
 matching spec runs.
 
-| Deviation                                             | Gold target                                              | Trigger to fix                       |
-| ----------------------------------------------------- | -------------------------------------------------------- | ------------------------------------ |
-| Domain types in `use_cases/tick_world/world.rs`       | `context/{cartography,fleet}/domain/`                    | First BC spec via `/spec-writer`     |
-| `anyhow` errors, not per-BC `*DomainError`            | Typed errors per kit T3 + ddd-reference                  | First BC spec                        |
-| No `shared/infrastructure/specta_builder.rs`          | Commands register only there (kit B3)                    | When Specta bindings generation lands |
-| `App.svelte` calls gateway directly (no presenter)    | Component → reactive module → presenter → gateway (F1/F27) | First feature with non-trivial UX  |
-| No tests (`vitest --passWithNoTests`)                 | Vitest + testing-library/svelte coverage                 | First spec → contract → plan → test-first cycle |
-| Hand-written FE types in `gateway.ts`                 | Generated `src/bindings.ts` via Specta                   | Specta wiring                        |
-| BC `mod.rs` files empty                               | Each BC owns its layered subtree                         | First BC spec lands                  |
-| Tier strings (`"ferry"` etc.) instead of an enum      | Rust `enum Tier { Ferry, Lunar, … }` with `Ord`          | First BC spec lands (`fleet` likely) |
-| `ship.class` = tier string (one-to-one)               | Distinct `ShipClass` (`ferry_mk1`) with `tier` attribute | When a second class lands (`ferry_mk2`, `lunar_mk1`, …) |
+| Deviation                                          | Gold target                                                | Trigger to fix                                          |
+| -------------------------------------------------- | ---------------------------------------------------------- | ------------------------------------------------------- |
+| Domain types in `use_cases/tick_world/world.rs`    | `context/{cartography,fleet}/domain/`                      | First BC spec via `/spec-writer`                        |
+| `anyhow` errors, not per-BC `*DomainError`         | Typed errors per kit T3 + ddd-reference                    | First BC spec                                           |
+| `App.svelte` calls gateway directly (no presenter) | Component → reactive module → presenter → gateway (F1/F27) | First feature with non-trivial UX                       |
+| No tests (`vitest --passWithNoTests`)              | Vitest + testing-library/svelte coverage                   | First spec → contract → plan → test-first cycle         |
+| BC `mod.rs` files empty                            | Each BC owns its layered subtree                           | First BC spec lands                                     |
+| Tier strings (`"ferry"` etc.) instead of an enum   | Rust `enum Tier { Ferry, Lunar, … }` with `Ord`            | First BC spec lands (`fleet` likely)                    |
+| `ship.class` = tier string (one-to-one)            | Distinct `ShipClass` (`ferry_mk1`) with `tier` attribute   | When a second class lands (`ferry_mk2`, `lunar_mk1`, …) |
 
 Each item is intentional **scaffolding**, not technical debt — the
 prototype proved the loop runs end-to-end and unblocked design

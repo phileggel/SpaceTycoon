@@ -4,10 +4,19 @@ version = "0.0.0"
 description = "SpaceTycoon — interplanetary transport tycoon"
 authors = ["phil"]
 edition = "2021"
+default-run = "spacetycoon"
 
 [lib]
 name = "spacetycoon_lib"
 crate-type = ["staticlib", "cdylib", "rlib"]
+
+[[bin]]
+name = "spacetycoon"
+path = "src/main.rs"
+
+[[bin]]
+name = "generate_bindings"
+path = "dev/generate_bindings.rs"
 
 [build-dependencies]
 tauri-build = { version = "2", features = [] }
@@ -20,6 +29,14 @@ tracing = "0.1"
 tracing-subscriber = { version = "0.3", features = ["env-filter"] }
 anyhow = "1"
 thiserror = "2"
+specta = { version = "2.0.0-rc.22", features = ["derive"] }
+specta-typescript = "0.0.9"
+tauri-specta = { version = "2.0.0-rc.21", features = ["javascript", "typescript", "derive"] }
+
+[features]
+# Marker feature passed by `just generate-types` (parity with PatientManager).
+# Gates nothing today; reserved for future specta-only toggles.
+generate-bindings = []
 
 [lints.rust]
 unsafe_code = "forbid"

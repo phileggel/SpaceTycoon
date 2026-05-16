@@ -12,13 +12,13 @@ fn tier_rank(tier: &str) -> Option<u8> {
         .map(|rank| rank as u8)
 }
 
-#[derive(Debug, Clone, Deserialize, Serialize, PartialEq, Eq)]
+#[derive(Debug, Clone, Deserialize, Serialize, PartialEq, Eq, specta::Type)]
 pub struct Body {
     pub id: String,
     pub name: String,
 }
 
-#[derive(Debug, Clone, Deserialize, Serialize, PartialEq, Eq)]
+#[derive(Debug, Clone, Deserialize, Serialize, PartialEq, Eq, specta::Type)]
 pub struct Route {
     pub id: String,
     pub name: String,
@@ -28,7 +28,7 @@ pub struct Route {
     pub min_tier: String,
 }
 
-#[derive(Debug, Clone, Deserialize, Serialize, PartialEq, Eq)]
+#[derive(Debug, Clone, Deserialize, Serialize, PartialEq, Eq, specta::Type)]
 pub struct Ship {
     pub id: String,
     pub name: String,
@@ -36,7 +36,7 @@ pub struct Ship {
     pub state: ShipState,
 }
 
-#[derive(Debug, Clone, Deserialize, Serialize, PartialEq, Eq)]
+#[derive(Debug, Clone, Deserialize, Serialize, PartialEq, Eq, specta::Type)]
 #[serde(tag = "kind")]
 pub enum ShipState {
     IdleAtBody {
@@ -55,7 +55,7 @@ pub enum ShipState {
     },
 }
 
-#[derive(Debug, Clone, Deserialize, Serialize, PartialEq, Eq)]
+#[derive(Debug, Clone, Deserialize, Serialize, PartialEq, Eq, specta::Type)]
 pub struct World {
     pub tick: u64,
     pub bodies: Vec<Body>,

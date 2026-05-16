@@ -1,63 +1,23 @@
-import { invoke } from "@tauri-apps/api/core";
+import { type Body, type Route, type Ship, type ShipState, type World, commands } from "@/bindings";
 
-export type Body = {
-  id: string;
-  name: string;
-};
+export type { Body, Route, Ship, ShipState };
+export type WorldSnapshot = World;
 
-export type Route = {
-  id: string;
-  name: string;
-  from_body_id: string;
-  to_body_id: string;
-  duration_ticks: number;
-  min_tier: string;
-};
-
-export type ShipState =
-  | {
-      kind: "IdleAtBody";
-      body_id: string;
-    }
-  | {
-      kind: "Loading";
-      route_id: string;
-      body_id: string;
-    }
-  | {
-      kind: "InTransit";
-      route_id: string;
-      from_body_id: string;
-      to_body_id: string;
-      progress_ticks: number;
-      duration_ticks: number;
-    };
-
-export type Ship = {
-  id: string;
-  name: string;
-  class: string;
-  state: ShipState;
-};
-
-export type WorldSnapshot = {
-  tick: number;
-  bodies: Body[];
-  routes: Route[];
-  ships: Ship[];
-};
+async function unwrap<T>(
+  result: { status: "ok"; data: T } | { status: "error"; error: string },
+): Promise<T> {
+  if (result.status === "ok") return result.data;
+  throw new Error(result.error);
+}
 
 export function getWorldSnapshot(): Promise<WorldSnapshot> {
-  return invoke<WorldSnapshot>("get_world_snapshot");
+  return commands.getWorldSnapshot().then(unwrap);
 }
 
 export function assignShipToRoute(shipId: string, routeId: string): Promise<WorldSnapshot> {
-  return invoke<WorldSnapshot>("assign_ship_to_route", {
-    shipId,
-    routeId,
-  });
+  return commands.assignShipToRoute(shipId, routeId).then(unwrap);
 }
 
 export function advanceTick(): Promise<WorldSnapshot> {
-  return invoke<WorldSnapshot>("advance_tick");
+  return commands.advanceTick().then(unwrap);
 }

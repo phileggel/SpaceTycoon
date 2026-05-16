@@ -17,6 +17,7 @@ impl TickWorldState {
 }
 
 #[tauri::command]
+#[specta::specta]
 pub fn get_world_snapshot(state: State<'_, TickWorldState>) -> Result<World, String> {
     let world = state
         .world
@@ -27,6 +28,7 @@ pub fn get_world_snapshot(state: State<'_, TickWorldState>) -> Result<World, Str
 }
 
 #[tauri::command]
+#[specta::specta]
 pub fn assign_ship_to_route(
     state: State<'_, TickWorldState>,
     ship_id: String,
@@ -42,6 +44,7 @@ pub fn assign_ship_to_route(
 }
 
 #[tauri::command]
+#[specta::specta]
 pub fn advance_tick(state: State<'_, TickWorldState>) -> Result<World, String> {
     let mut world = state
         .world

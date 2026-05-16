@@ -1,5 +1,6 @@
+use crate::context::cartography::{Body, Route};
 use crate::use_cases::tick_world::{
-    self, Body, EligibilityBlocker, Route, RouteEligibility, Ship, ShipState, World, WorldSnapshot,
+    self, EligibilityBlocker, RouteEligibility, Ship, ShipState, World, WorldSnapshot,
 };
 
 /// Create the Specta builder shared by the live Tauri runtime and the

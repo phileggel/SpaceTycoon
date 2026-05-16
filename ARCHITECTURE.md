@@ -58,9 +58,14 @@ src-tauri/src/
 │   ├── infrastructure/mod.rs           # empty
 │   └── mod.rs
 ├── context/
-│   ├── cartography/mod.rs              # empty BC stub
+│   ├── cartography/                    # ★ first populated BC
+│   │   ├── domain/
+│   │   │   ├── body.rs                 # Body aggregate (id, name)
+│   │   │   ├── route.rs                # Route aggregate (from/to/duration/min_tier)
+│   │   │   └── mod.rs
+│   │   └── mod.rs                      # re-exports Body, Route
 │   ├── economy/mod.rs                  # empty BC stub
-│   ├── fleet/mod.rs                    # empty BC stub
+│   ├── fleet/mod.rs                    # empty BC stub (Ship, ShipState still in use_cases/)
 │   ├── logistics/mod.rs                # empty BC stub
 │   └── mod.rs
 └── use_cases/
@@ -74,27 +79,25 @@ src-tauri/src/
     └── mod.rs
 ```
 
-### Where domain types currently live (the deviation)
+### Where domain types currently live
 
-All V0 domain types — `Body`, `Route`, `Ship`, `ShipState`, `World` —
-live in `src-tauri/src/use_cases/tick_world/world.rs`. **This is
-intentional prototype-stage scaffolding**, not the target shape.
+Cartography is migrated (Body + Route in `context/cartography/domain/`).
+Fleet types still live in `tick_world/world.rs` as pre-V0 scaffolding;
+`World` stays in `use_cases/` as the cross-BC aggregator. The remaining
+deviation is the **fleet types**, not the whole world.
 
-The target (per gold layout + `docs/codex/`):
+| Type        | Current location                       | Target BC     | Target file                                 |
+| ----------- | -------------------------------------- | ------------- | ------------------------------------------- |
+| `Body`      | ✅ `context/cartography/domain/body.rs` | `cartography` | (migrated)                                  |
+| `Route`     | ✅ `context/cartography/domain/route.rs`| `cartography` | (migrated)                                  |
+| `Ship`      | `use_cases/tick_world/world.rs`        | `fleet`       | `context/fleet/domain/ship.rs`              |
+| `ShipState` | `use_cases/tick_world/world.rs`        | `fleet`       | `context/fleet/domain/ship_state.rs`        |
+| `World`     | `use_cases/tick_world/world.rs`        | use case      | stays in `use_cases/` (cross-BC aggregator) |
 
-| Type        | Current location                | Target BC     | Target file                                 |
-| ----------- | ------------------------------- | ------------- | ------------------------------------------- |
-| `Body`      | `use_cases/tick_world/world.rs` | `cartography` | `context/cartography/domain/body.rs`        |
-| `Route`     | `use_cases/tick_world/world.rs` | `cartography` | `context/cartography/domain/route.rs`       |
-| `Ship`      | `use_cases/tick_world/world.rs` | `fleet`       | `context/fleet/domain/ship.rs`              |
-| `ShipState` | `use_cases/tick_world/world.rs` | `fleet`       | `context/fleet/domain/ship_state.rs`        |
-| `World`     | `use_cases/tick_world/world.rs` | use case      | stays in `use_cases/` (cross-BC aggregator) |
-
-**Migration trigger**: when the cartography spec runs (`/spec-writer
-cartography`), `Body` + `Route` move out into the BC. Same when
-`fleet` is spec'd. `World` becomes a cross-BC orchestrator that holds
-IDs only, not full types. Per kit B5 (ubiquitous language), domain
-names get re-validated by the user during the spec — they may change.
+The cartography migration was mechanical (move types, no rules touched).
+The fleet migration is deferred to its own PR — likely paired with the
+first fleet spec, which is when `ShipClass`/`Tier` value-object work
+should land.
 
 ### Tauri command surface
 
@@ -148,7 +151,8 @@ src/
 │   │   └── Shell.svelte                # layout wrapper (one content slot via $props children)
 │   ├── main/
 │   │   ├── Main.svelte                 # ★ the manual-tick page UI (dumb-ish — reads from MainState)
-│   │   └── main.svelte.ts              # class MainState — reactive viewmodel + display helpers
+│   │   ├── main.svelte.ts              # class MainState — reactive viewmodel + display helpers
+│   │   └── main.svelte.test.ts         # ★ first FE suite (18 tests covering display helpers + actions)
 │   ├── ledger/                         # empty stubs
 │   ├── routes/                         # empty stubs
 │   └── space_view/                     # empty stubs (PixiJS canvas will land here)
@@ -280,12 +284,12 @@ matching spec runs.
 
 | Deviation                                                        | Gold target                                              | Trigger to fix                                               |
 | ---------------------------------------------------------------- | -------------------------------------------------------- | ------------------------------------------------------------ |
-| Domain types in `use_cases/tick_world/world.rs`                  | `context/{cartography,fleet}/domain/`                    | First BC spec via `/spec-writer`                             |
+| Fleet types (`Ship`, `ShipState`) still in `use_cases/tick_world/world.rs` | `context/fleet/domain/`                                  | First fleet spec via `/spec-writer`                          |
 | `anyhow` errors, not per-BC `*DomainError`                       | Typed errors per kit T3 + ddd-reference                  | First BC spec                                                |
 | Display helpers live on `MainState` (no separate `presenter.ts`) | Pure `presenter.ts` for error/i18n mapping (kit F27)     | First cross-page presenter need (e.g. shared error pipeline) |
-| No tests (`vitest --passWithNoTests`)                            | Vitest + testing-library/svelte coverage                 | First spec → contract → plan → test-first cycle              |
-| BC `mod.rs` files empty                                          | Each BC owns its layered subtree                         | First BC spec lands                                          |
-| Tier strings (`"ferry"` etc.) instead of an enum                 | Rust `enum Tier { Ferry, Lunar, … }` with `Ord`          | First BC spec lands (`fleet` likely)                         |
+| FE test coverage limited to `MainState` (18 tests, no component) | Vitest + testing-library/svelte component coverage       | First Main.svelte feature with non-trivial DOM behavior      |
+| Empty BC stubs (`economy`, `fleet`, `logistics`) — only `cartography` populated | Each BC owns its layered subtree                  | First spec for each BC                                       |
+| Tier strings (`"ferry"` etc.) instead of an enum                 | Rust `enum Tier { Ferry, Lunar, … }` with `Ord`          | First fleet spec                                             |
 | `ship.class` = tier string (one-to-one)                          | Distinct `ShipClass` (`ferry_mk1`) with `tier` attribute | When a second class lands (`ferry_mk2`, `lunar_mk1`, …)      |
 
 Each item is intentional **scaffolding**, not technical debt — the

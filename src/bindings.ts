@@ -44,6 +44,9 @@ async advanceTick() : Promise<Result<WorldSnapshot, string>> {
 
 /** user-defined types **/
 
+/**
+ * A celestial location ships can be at or transit between.
+ */
 export type Body = { id: string; name: string }
 /**
  * Reason a ship cannot use a given route. Mirrors the rejection
@@ -52,6 +55,12 @@ export type Body = { id: string; name: string }
  * reasons that match the error a click would have produced.
  */
 export type EligibilityBlocker = { kind: "tier-too-low"; ship_class: string; route_min_tier: string } | { kind: "ship-busy" } | { kind: "wrong-origin"; ship_body_id: string }
+/**
+ * A directed traversal between two bodies, with a transit duration
+ * and a minimum capability tier the ship's class must meet or
+ * exceed. Tier validation lives in the world validator (kit B5
+ * rules will move this into a dedicated value object later).
+ */
 export type Route = { id: string; name: string; from_body_id: string; to_body_id: string; duration_ticks: number; min_tier: string }
 export type RouteEligibility = { route_id: string; eligible: boolean; blocker: EligibilityBlocker | null }
 export type Ship = { id: string; name: string; class: string; state: ShipState }

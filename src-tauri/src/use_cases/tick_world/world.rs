@@ -1,6 +1,8 @@
 use anyhow::{bail, Context, Result};
 use serde::{Deserialize, Serialize};
 
+use crate::context::cartography::{Body, Route};
+
 /// Capability tiers, ordered low → high.
 /// A ship of tier N can use any route whose `min_tier` rank ≤ N.
 const TIERS: &[&str] = &["ferry", "lunar", "planetar", "system", "intergalactic"];
@@ -10,22 +12,6 @@ fn tier_rank(tier: &str) -> Option<u8> {
         .iter()
         .position(|candidate| *candidate == tier)
         .map(|rank| rank as u8)
-}
-
-#[derive(Debug, Clone, Deserialize, Serialize, PartialEq, Eq, specta::Type)]
-pub struct Body {
-    pub id: String,
-    pub name: String,
-}
-
-#[derive(Debug, Clone, Deserialize, Serialize, PartialEq, Eq, specta::Type)]
-pub struct Route {
-    pub id: String,
-    pub name: String,
-    pub from_body_id: String,
-    pub to_body_id: String,
-    pub duration_ticks: u32,
-    pub min_tier: String,
 }
 
 #[derive(Debug, Clone, Deserialize, Serialize, PartialEq, Eq, specta::Type)]

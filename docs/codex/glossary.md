@@ -14,13 +14,13 @@ Ships have a **class** that maps to a **tier**. Routes have a
 **`min_tier`**. A ship can use a route iff its class tier rank ≥ the
 route's `min_tier` rank. Tier order (low → high):
 
-| Tier            | Operating envelope                                | Setting flavor                                        |
-| --------------- | ------------------------------------------------- | ----------------------------------------------------- |
-| `ferry`         | Atmospheric ↔ low-Earth orbit                     | Chemical rockets, atmosphere-capable                  |
-| `lunar`         | Earth orbit ↔ Moon orbit                          | High-thrust vacuum-only craft                         |
-| `planetar`      | Inner / outer solar-system transfers              | Long-range interplanetary, weeks of transit          |
-| `system`        | Inter-stellar (within a galactic neighbourhood)    | Late-game speculative tech                            |
-| `intergalactic` | Inter-galaxy                                       | Endgame                                              |
+| Tier            | Operating envelope                              | Setting flavor                              |
+| --------------- | ----------------------------------------------- | ------------------------------------------- |
+| `ferry`         | Atmospheric ↔ low-Earth orbit                   | Chemical rockets, atmosphere-capable        |
+| `lunar`         | Earth orbit ↔ Moon orbit                        | High-thrust vacuum-only craft               |
+| `planetar`      | Inner / outer solar-system transfers            | Long-range interplanetary, weeks of transit |
+| `system`        | Inter-stellar (within a galactic neighbourhood) | Late-game speculative tech                  |
+| `intergalactic` | Inter-galaxy                                    | Endgame                                     |
 
 Lower tiers cannot use higher-tier routes — that's the V0 progression
 hook (you need a `lunar` ferry to reach the Moon from the station).

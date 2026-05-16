@@ -1,4 +1,6 @@
-use crate::use_cases::tick_world::{self, Body, Route, Ship, ShipState, World};
+use crate::use_cases::tick_world::{
+    self, Body, EligibilityBlocker, Route, RouteEligibility, Ship, ShipState, World, WorldSnapshot,
+};
 
 /// Create the Specta builder shared by the live Tauri runtime and the
 /// `generate_bindings` dev binary. Single source of truth for the
@@ -10,6 +12,9 @@ pub fn create_specta_builder() -> tauri_specta::Builder<tauri::Wry> {
         .typ::<Ship>()
         .typ::<ShipState>()
         .typ::<World>()
+        .typ::<EligibilityBlocker>()
+        .typ::<RouteEligibility>()
+        .typ::<WorldSnapshot>()
         .commands(tauri_specta::collect_commands![
             tick_world::api::get_world_snapshot,
             tick_world::api::assign_ship_to_route,

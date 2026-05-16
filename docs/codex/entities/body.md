@@ -42,11 +42,11 @@ Bodies in V0 are minimal: `{ id, name }`. The richer schema below
 (positions, visuals, `kind`) is the **target** for when the
 cartography spec lands — current bodies omit those fields until then.
 
-| ID                | Display name           | Notes                                |
-| ----------------- | ---------------------- | ------------------------------------ |
-| `earth`           | Earth                  | Ferry origin                         |
-| `earth-station`   | Earth Space Station    | Tier transfer node (ferry ↔ lunar)   |
-| `moon`            | Moon                   | Lunar destination                    |
+| ID              | Display name        | Notes                              |
+| --------------- | ------------------- | ---------------------------------- |
+| `earth`         | Earth               | Ferry origin                       |
+| `earth-station` | Earth Space Station | Tier transfer node (ferry ↔ lunar) |
+| `moon`          | Moon                | Lunar destination                  |
 
 ## JSON example (target shape)
 

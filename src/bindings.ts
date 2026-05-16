@@ -8,7 +8,7 @@
 
 
 export const commands = {
-async getWorldSnapshot() : Promise<Result<World, string>> {
+async getWorldSnapshot() : Promise<Result<WorldSnapshot, string>> {
     try {
     return { status: "ok", data: await TAURI_INVOKE("get_world_snapshot") };
 } catch (e) {
@@ -16,7 +16,7 @@ async getWorldSnapshot() : Promise<Result<World, string>> {
     else return { status: "error", error: e  as any };
 }
 },
-async assignShipToRoute(shipId: string, routeId: string) : Promise<Result<World, string>> {
+async assignShipToRoute(shipId: string, routeId: string) : Promise<Result<WorldSnapshot, string>> {
     try {
     return { status: "ok", data: await TAURI_INVOKE("assign_ship_to_route", { shipId, routeId }) };
 } catch (e) {
@@ -24,7 +24,7 @@ async assignShipToRoute(shipId: string, routeId: string) : Promise<Result<World,
     else return { status: "error", error: e  as any };
 }
 },
-async advanceTick() : Promise<Result<World, string>> {
+async advanceTick() : Promise<Result<WorldSnapshot, string>> {
     try {
     return { status: "ok", data: await TAURI_INVOKE("advance_tick") };
 } catch (e) {
@@ -45,10 +45,24 @@ async advanceTick() : Promise<Result<World, string>> {
 /** user-defined types **/
 
 export type Body = { id: string; name: string }
+/**
+ * Reason a ship cannot use a given route. Mirrors the rejection
+ * branches of `assign_ship_to_route` in the same priority order
+ * (tier → busy → wrong-origin), so the FE can render disabled-state
+ * reasons that match the error a click would have produced.
+ */
+export type EligibilityBlocker = { kind: "tier-too-low"; ship_class: string; route_min_tier: string } | { kind: "ship-busy" } | { kind: "wrong-origin"; ship_body_id: string }
 export type Route = { id: string; name: string; from_body_id: string; to_body_id: string; duration_ticks: number; min_tier: string }
+export type RouteEligibility = { route_id: string; eligible: boolean; blocker: EligibilityBlocker | null }
 export type Ship = { id: string; name: string; class: string; state: ShipState }
 export type ShipState = { kind: "IdleAtBody"; body_id: string } | { kind: "Loading"; route_id: string; body_id: string } | { kind: "InTransit"; route_id: string; from_body_id: string; to_body_id: string; progress_ticks: number; duration_ticks: number }
 export type World = { tick: number; bodies: Body[]; routes: Route[]; ships: Ship[] }
+/**
+ * World plus precomputed per-route eligibility for a single ship.
+ * V0 hardcodes `ship1`; expands to per-ship eligibility when fleet
+ * management lands.
+ */
+export type WorldSnapshot = { tick: number; bodies: Body[]; routes: Route[]; ships: Ship[]; route_eligibilities: RouteEligibility[] }
 
 /** tauri-specta globals **/
 

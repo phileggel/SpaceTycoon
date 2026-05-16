@@ -1,0 +1,19 @@
+{
+  "shell.app.title": "SpaceTycoon",
+  "shell.app.subtitle": "Manual tick world",
+  "main.world.loading": "Loading world...",
+  "main.tick.label": "Tick",
+  "main.body.label": "Body",
+  "main.ship.label": "Ship",
+  "main.ship.idle-at": "Idle at {bodyName}",
+  "main.ship.loading-at": "Loading at {bodyName} — preparing {routeName}",
+  "main.ship.in-transit": "In transit {fromName} → {toName}",
+  "main.ship.advance-tick": "Advance Tick",
+  "main.ship.progress": "Progress",
+  "main.routes.label": "Routes",
+  "main.routes.duration": "{ticks} ticks · min tier",
+  "main.routes.assign": "Assign",
+  "main.blocker.wrong-origin": "Ship is at {bodyName}",
+  "main.blocker.tier-too-low": "Requires {tier} class",
+  "main.blocker.ship-busy": "Ship is unavailable"
+}

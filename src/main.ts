@@ -1,4 +1,4 @@
-import App from "@/shell/App.svelte";
+import App from "@/App.svelte";
 import "./styles/index.css";
 import { mount } from "svelte";
 

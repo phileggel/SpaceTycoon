@@ -63,6 +63,42 @@ pub struct World {
     pub ships: Vec<Ship>,
 }
 
+/// Reason a ship cannot use a given route. Mirrors the rejection
+/// branches of `assign_ship_to_route` in the same priority order
+/// (tier → busy → wrong-origin), so the FE can render disabled-state
+/// reasons that match the error a click would have produced.
+#[derive(Debug, Clone, Deserialize, Serialize, PartialEq, Eq, specta::Type)]
+#[serde(tag = "kind", rename_all = "kebab-case")]
+pub enum EligibilityBlocker {
+    TierTooLow {
+        ship_class: String,
+        route_min_tier: String,
+    },
+    ShipBusy,
+    WrongOrigin {
+        ship_body_id: String,
+    },
+}
+
+#[derive(Debug, Clone, Deserialize, Serialize, PartialEq, Eq, specta::Type)]
+pub struct RouteEligibility {
+    pub route_id: String,
+    pub eligible: bool,
+    pub blocker: Option<EligibilityBlocker>,
+}
+
+/// World plus precomputed per-route eligibility for a single ship.
+/// V0 hardcodes `ship1`; expands to per-ship eligibility when fleet
+/// management lands.
+#[derive(Debug, Clone, Deserialize, Serialize, PartialEq, Eq, specta::Type)]
+pub struct WorldSnapshot {
+    pub tick: u64,
+    pub bodies: Vec<Body>,
+    pub routes: Vec<Route>,
+    pub ships: Vec<Ship>,
+    pub route_eligibilities: Vec<RouteEligibility>,
+}
+
 impl World {
     pub fn from_seed_json(seed: &str) -> Result<Self> {
         let world: Self = serde_json::from_str(seed).context("parsing V0 world seed JSON")?;
@@ -167,6 +203,63 @@ impl World {
         }
     }
 
+    /// Returns the world plus per-route eligibility for the given ship.
+    /// Eligibility precedence (tier → busy → wrong-origin) matches
+    /// the rejection order in `assign_ship_to_route` so the FE's
+    /// disabled-state reason always agrees with the error a click
+    /// would have produced.
+    pub fn snapshot_for_ship(&self, ship_id: &str) -> Result<WorldSnapshot> {
+        let ship = self
+            .ships
+            .iter()
+            .find(|ship| ship.id == ship_id)
+            .ok_or_else(|| anyhow::anyhow!("ship not found: {ship_id}"))?;
+
+        let route_eligibilities = self
+            .routes
+            .iter()
+            .map(|route| {
+                let blocker = Self::eligibility_for(ship, route);
+                RouteEligibility {
+                    route_id: route.id.clone(),
+                    eligible: blocker.is_none(),
+                    blocker,
+                }
+            })
+            .collect();
+
+        Ok(WorldSnapshot {
+            tick: self.tick,
+            bodies: self.bodies.clone(),
+            routes: self.routes.clone(),
+            ships: self.ships.clone(),
+            route_eligibilities,
+        })
+    }
+
+    fn eligibility_for(ship: &Ship, route: &Route) -> Option<EligibilityBlocker> {
+        // Ranks are validated at world load; unwrap is safe.
+        let ship_rank = tier_rank(&ship.class).expect("ship class validated at boot");
+        let route_rank = tier_rank(&route.min_tier).expect("route tier validated at boot");
+        if ship_rank < route_rank {
+            return Some(EligibilityBlocker::TierTooLow {
+                ship_class: ship.class.clone(),
+                route_min_tier: route.min_tier.clone(),
+            });
+        }
+        match &ship.state {
+            ShipState::Loading { .. } | ShipState::InTransit { .. } => {
+                Some(EligibilityBlocker::ShipBusy)
+            }
+            ShipState::IdleAtBody { body_id } if body_id != &route.from_body_id => {
+                Some(EligibilityBlocker::WrongOrigin {
+                    ship_body_id: body_id.clone(),
+                })
+            }
+            ShipState::IdleAtBody { .. } => None,
+        }
+    }
+
     fn validate(&self) -> Result<()> {
         for route in &self.routes {
             if route.duration_ticks == 0 {
@@ -249,7 +342,7 @@ impl World {
 
 #[cfg(test)]
 mod tests {
-    use super::{ShipState, World};
+    use super::{EligibilityBlocker, ShipState, World};
 
     const SEED: &str = include_str!("../../../../assets/data/v0_world.json");
 
@@ -380,5 +473,114 @@ mod tests {
             error.to_string().contains("already loading"),
             "unexpected error: {error}"
         );
+    }
+
+    #[test]
+    fn test_snapshot_for_ship_returns_eligibility_for_every_route() {
+        let world = World::from_seed_json(SEED).expect("seed world should be valid");
+
+        let snapshot = world
+            .snapshot_for_ship("ship1")
+            .expect("ship1 exists in seed");
+
+        assert_eq!(snapshot.route_eligibilities.len(), world.routes.len());
+    }
+
+    #[test]
+    fn test_eligibility_ferry_at_earth_can_use_earth_to_station() {
+        let world = World::from_seed_json(SEED).expect("seed world should be valid");
+
+        let snapshot = world.snapshot_for_ship("ship1").unwrap();
+        let elig = snapshot
+            .route_eligibilities
+            .iter()
+            .find(|elig| elig.route_id == "earth-to-station")
+            .expect("earth-to-station route eligibility should be present");
+
+        assert!(
+            elig.eligible,
+            "ferry at Earth on ferry route should be eligible"
+        );
+        assert_eq!(elig.blocker, None);
+    }
+
+    #[test]
+    fn test_eligibility_ferry_cannot_use_lunar_route_due_to_tier() {
+        let world = World::from_seed_json(SEED).expect("seed world should be valid");
+
+        let snapshot = world.snapshot_for_ship("ship1").unwrap();
+        let elig = snapshot
+            .route_eligibilities
+            .iter()
+            .find(|elig| elig.route_id == "station-to-moon")
+            .expect("station-to-moon route eligibility should be present");
+
+        assert!(!elig.eligible);
+        assert_eq!(
+            elig.blocker,
+            Some(EligibilityBlocker::TierTooLow {
+                ship_class: "ferry".to_string(),
+                route_min_tier: "lunar".to_string(),
+            })
+        );
+    }
+
+    #[test]
+    fn test_eligibility_wrong_origin_when_route_starts_elsewhere() {
+        let world = World::from_seed_json(SEED).expect("seed world should be valid");
+
+        let snapshot = world.snapshot_for_ship("ship1").unwrap();
+        let elig = snapshot
+            .route_eligibilities
+            .iter()
+            .find(|elig| elig.route_id == "station-to-earth")
+            .expect("station-to-earth route eligibility should be present");
+
+        assert!(!elig.eligible);
+        assert_eq!(
+            elig.blocker,
+            Some(EligibilityBlocker::WrongOrigin {
+                ship_body_id: "earth".to_string(),
+            })
+        );
+    }
+
+    #[test]
+    fn test_eligibility_busy_ship_blocks_tier_compatible_routes_as_busy() {
+        // Loading the ferry; precedence is tier → busy → wrong-origin, so
+        // ferry-compatible routes report ShipBusy while lunar routes keep
+        // reporting TierTooLow (the more fundamental block).
+        let mut world = World::from_seed_json(SEED).expect("seed world should be valid");
+        world
+            .assign_ship_to_route("ship1", "earth-to-station")
+            .expect("assignment should succeed");
+
+        let snapshot = world.snapshot_for_ship("ship1").unwrap();
+        let earth_to_station = snapshot
+            .route_eligibilities
+            .iter()
+            .find(|elig| elig.route_id == "earth-to-station")
+            .unwrap();
+        assert_eq!(earth_to_station.blocker, Some(EligibilityBlocker::ShipBusy));
+
+        let station_to_moon = snapshot
+            .route_eligibilities
+            .iter()
+            .find(|elig| elig.route_id == "station-to-moon")
+            .unwrap();
+        assert!(matches!(
+            station_to_moon.blocker,
+            Some(EligibilityBlocker::TierTooLow { .. })
+        ));
+    }
+
+    #[test]
+    fn test_snapshot_for_unknown_ship_errors() {
+        let world = World::from_seed_json(SEED).expect("seed world should be valid");
+
+        let error = world
+            .snapshot_for_ship("ghost-ship")
+            .expect_err("unknown ship should error");
+        assert!(error.to_string().contains("ship not found"));
     }
 }

@@ -8,4 +8,6 @@ mod world;
 
 pub use api::TickWorldState;
 pub use orchestrator::load_initial_world;
-pub use world::{Body, Route, Ship, ShipState, World};
+pub use world::{
+    Body, EligibilityBlocker, Route, RouteEligibility, Ship, ShipState, World, WorldSnapshot,
+};

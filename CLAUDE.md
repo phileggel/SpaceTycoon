@@ -98,13 +98,13 @@ See `.claude/kit-readme.md` for the workflow guide and
 
 ### Mandatory pre-read by task type
 
-| Touching                | Read                                                                              |
-| ----------------------- | --------------------------------------------------------------------------------- |
-| Backend                 | `backend-rules.md` + `ddd-reference.md`                                           |
-| Frontend                | `frontend-rules.md` + `i18n-rules.md` + `frontend-visual-proof.md` (+ `/visual-proof` after) |
-| E2E                     | `e2e-rules.md`                                                                    |
-| Any test                | `test_convention.md`                                                              |
-| Domain modeling         | `docs/codex/` + `docs/repo-layout.md`                                             |
+| Touching        | Read                                                                                         |
+| --------------- | -------------------------------------------------------------------------------------------- |
+| Backend         | `backend-rules.md` + `ddd-reference.md`                                                      |
+| Frontend        | `frontend-rules.md` + `i18n-rules.md` + `frontend-visual-proof.md` (+ `/visual-proof` after) |
+| E2E             | `e2e-rules.md`                                                                               |
+| Any test        | `test_convention.md`                                                                         |
+| Domain modeling | `docs/codex/` + `docs/repo-layout.md`                                                        |
 
 ### After completion — update the source doc
 
@@ -200,15 +200,15 @@ tightenings (pure domain crate, JSON persistence) in
 
 ## Source of truth
 
-| Question                             | Answer in                |
-| ------------------------------------ | ------------------------ |
-| What's V0 / what's deferred?         | `docs/roadmap.md`        |
-| What does the code look like *now*?  | `ARCHITECTURE.md`        |
-| Where does this code live (target)?  | `docs/repo-layout.md`    |
-| What is each entity?                 | `docs/codex/`            |
-| How do I make a sprite?              | `docs/asset-pipeline.md` |
-| What does the kit ship?              | `.claude/kit-tools.md`   |
-| What kit version are we on?          | `.claude/kit-version.md` |
+| Question                            | Answer in                |
+| ----------------------------------- | ------------------------ |
+| What's V0 / what's deferred?        | `docs/roadmap.md`        |
+| What does the code look like _now_? | `ARCHITECTURE.md`        |
+| Where does this code live (target)? | `docs/repo-layout.md`    |
+| What is each entity?                | `docs/codex/`            |
+| How do I make a sprite?             | `docs/asset-pipeline.md` |
+| What does the kit ship?             | `.claude/kit-tools.md`   |
+| What kit version are we on?         | `.claude/kit-version.md` |
 
 Kit convention docs (`backend-rules.md`, `frontend-rules.md`,
 `ddd-reference.md`, `i18n-rules.md`, `test_convention.md`,

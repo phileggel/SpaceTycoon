@@ -2,7 +2,10 @@ use std::sync::Mutex;
 
 use tauri::State;
 
-use super::{orchestrator, world::World};
+use super::{
+    orchestrator,
+    world::{World, WorldSnapshot},
+};
 
 pub struct TickWorldState {
     world: Mutex<World>,
@@ -18,13 +21,13 @@ impl TickWorldState {
 
 #[tauri::command]
 #[specta::specta]
-pub fn get_world_snapshot(state: State<'_, TickWorldState>) -> Result<World, String> {
+pub fn get_world_snapshot(state: State<'_, TickWorldState>) -> Result<WorldSnapshot, String> {
     let world = state
         .world
         .lock()
         .map_err(|_| "world state lock poisoned".to_string())?;
 
-    Ok(world.clone())
+    orchestrator::snapshot(&world).map_err(|error| error.to_string())
 }
 
 #[tauri::command]
@@ -33,7 +36,7 @@ pub fn assign_ship_to_route(
     state: State<'_, TickWorldState>,
     ship_id: String,
     route_id: String,
-) -> Result<World, String> {
+) -> Result<WorldSnapshot, String> {
     let mut world = state
         .world
         .lock()
@@ -45,11 +48,11 @@ pub fn assign_ship_to_route(
 
 #[tauri::command]
 #[specta::specta]
-pub fn advance_tick(state: State<'_, TickWorldState>) -> Result<World, String> {
+pub fn advance_tick(state: State<'_, TickWorldState>) -> Result<WorldSnapshot, String> {
     let mut world = state
         .world
         .lock()
         .map_err(|_| "world state lock poisoned".to_string())?;
 
-    Ok(orchestrator::advance_tick(&mut world))
+    orchestrator::advance_tick(&mut world).map_err(|error| error.to_string())
 }

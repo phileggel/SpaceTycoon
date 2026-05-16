@@ -9,22 +9,22 @@ V0 has one: `ship1`, a ferry-class shuttle.
 
 ## Where it lives
 
-| Layer    | Path                                                          |
-| -------- | ------------------------------------------------------------- |
-| Domain   | `src-tauri/src/use_cases/tick_world/world.rs` (pre-V0 location — see [ARCHITECTURE.md](../../../ARCHITECTURE.md)) |
-| Target   | `src-tauri/src/context/fleet/domain/ship.rs`                  |
-| Identifier | `ShipId` — see [`identifiers/ship-id.md`](../identifiers/ship-id.md) |
+| Layer      | Path                                                                                                              |
+| ---------- | ----------------------------------------------------------------------------------------------------------------- |
+| Domain     | `src-tauri/src/use_cases/tick_world/world.rs` (pre-V0 location — see [ARCHITECTURE.md](../../../ARCHITECTURE.md)) |
+| Target     | `src-tauri/src/context/fleet/domain/ship.rs`                                                                      |
+| Identifier | `ShipId` — see [`identifiers/ship-id.md`](../identifiers/ship-id.md)                                              |
 
 ---
 
 ## Fields
 
-| Field   | Type                        | Description                                     |
-| ------- | --------------------------- | ----------------------------------------------- |
-| `id`    | `ShipId` (string)           | Stable identifier                               |
-| `name`  | string                      | Display name                                    |
-| `class` | string (tier)               | Capability tier; see [`ShipClass`](../entities/ship-class.md) |
-| `state` | `ShipState` (tagged union)  | See state machine below                         |
+| Field   | Type                       | Description                                                   |
+| ------- | -------------------------- | ------------------------------------------------------------- |
+| `id`    | `ShipId` (string)          | Stable identifier                                             |
+| `name`  | string                     | Display name                                                  |
+| `class` | string (tier)              | Capability tier; see [`ShipClass`](../entities/ship-class.md) |
+| `state` | `ShipState` (tagged union) | See state machine below                                       |
 
 ---
 
@@ -61,12 +61,12 @@ when cargo / passenger systems need a felt offload time.
 
 `assign_ship_to_route` returns an error when any of:
 
-| Condition                                       | Error message contains          |
-| ----------------------------------------------- | ------------------------------- |
-| Ship's `body_id` ≠ route's `from_body_id`       | `"but route ... starts at"`     |
+| Condition                                          | Error message contains              |
+| -------------------------------------------------- | ----------------------------------- |
+| Ship's `body_id` ≠ route's `from_body_id`          | `"but route ... starts at"`         |
 | Ship's `class` tier rank < route's `min_tier` rank | `"cannot use route requiring tier"` |
-| Ship is already `Loading`                       | `"already loading"`             |
-| Ship is already `InTransit`                     | `"already in transit"`          |
+| Ship is already `Loading`                          | `"already loading"`                 |
+| Ship is already `InTransit`                        | `"already in transit"`              |
 
 All checks run before any state mutation.
 

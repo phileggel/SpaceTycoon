@@ -11,6 +11,14 @@
 V0 proves one ship moving one resource between two bodies on a closed
 economic loop.
 
+**Setting**: near-future. Chemical shuttles handle the gravity well
+(surface ↔ low orbit). High-thrust ferries handle deep-space legs
+(orbit ↔ Moon ↔ planets …). The **Earth Space Station** is the
+transfer node between the two regimes — atmospheric craft can't reach
+the Moon, vacuum-only ferries can't land on Earth. Ship **classes**
+are tiered: `ferry < lunar < planetar < system < intergalactic`;
+progression = unlocking the next tier.
+
 ---
 
 ## V0 scope

@@ -14,20 +14,32 @@ code state) do not require an entry.
 
 ## Status
 
-**Pre-V0 — manual-tick prototype running.** A user-driven "next tick"
-button advances a static world (Earth + Moon + one route + one ship)
-through `Idle → InTransit → Idle`. Three Tauri commands wired. No
-persistence, no real-time scheduler, no bounded-context split yet.
+**Pre-V0 — manual-tick prototype running with tier-gated routes.** A
+user-driven "advance tick" button advances a static world (Earth +
+Earth Space Station + Moon, 4 routes, 1 ferry-class ship) through
+`Idle → Loading → InTransit → Idle`. Three Tauri commands wired.
+Assignment is rejected when the ship's class tier rank < route's
+`min_tier` rank. No persistence, no real-time scheduler, no
+bounded-context split yet.
 
 What works end-to-end:
 - Boot loads `assets/data/v0_world.json` into in-memory state
-- FE calls `get_world_snapshot` on mount, renders bodies + ship state
-- FE calls `assign_ship_to_route` to send the ship to the Moon
-- FE calls `advance_tick` to step the world one tick at a time
-- Ship reaches Moon at progress = duration_ticks, flips to `IdleAtBody`
+- FE calls `get_world_snapshot` on mount, renders bodies + ship +
+  per-route assign buttons (disabled with reason when ineligible)
+- FE calls `assign_ship_to_route` — enters `Loading` at origin
+- FE calls `advance_tick`:
+  - Ships in `InTransit` advance one tick; arrive at destination when
+    `progress_ticks == duration_ticks`
+  - Ships in `Loading` transition to `InTransit { progress: 0 }`
+  - The two passes run in this order so a freshly-promoted ship does
+    NOT also get its progress incremented in the same tick
+- Tier ladder: `ferry < lunar < planetar < system < intergalactic`.
+  V0 only `ferry` and `lunar` routes ship; the higher tiers are
+  reserved in the validator for future content.
 
 What's missing for V0: real-time tick scheduler, save/load, economy
-(stockpiles + prices + closed loop), proper BC split per gold layout.
+(stockpiles + prices + closed loop), proper BC split per gold layout,
+multi-class ship fleet (currently only ferry).
 
 ---
 
@@ -93,8 +105,8 @@ when bindings generation lands):
 | Command                  | Arguments                              | Returns               | Purpose                              |
 | ------------------------ | -------------------------------------- | --------------------- | ------------------------------------ |
 | `get_world_snapshot`     | —                                      | `World`               | Read current state                   |
-| `assign_ship_to_route`   | `ship_id: String`, `route_id: String`  | `World`               | Put ship in transit on a route       |
-| `advance_tick`           | —                                      | `World`               | Step the world one logical tick      |
+| `assign_ship_to_route`   | `ship_id: String`, `route_id: String`  | `World` / `Err(String)` | Enter `Loading` at origin. Rejects on origin mismatch, tier mismatch, or non-Idle state. |
+| `advance_tick`           | —                                      | `World`               | Step the world one logical tick (advances InTransit, then promotes Loading) |
 
 State is held in `TickWorldState { world: Mutex<World> }`, registered
 via `tauri::Builder::manage`. Mutex is a placeholder — proper
@@ -140,14 +152,19 @@ src/
 ### Active code paths
 
 - **`App.svelte`** — single-component manual-tick UI: renders bodies,
-  ship state, "Next tick" / "Assign to Moon" / "Assign to Earth"
-  buttons. Calls gateway directly (no presenter or store yet — F1
-  layout's `shared/presenter.ts` and `store.svelte.ts` are reserved
-  for when the spec drives them).
+  ship (with class badge + state), per-route Assign buttons (disabled
+  with reason when ineligible — origin mismatch / tier mismatch /
+  loading / in-transit), single Advance Tick button, InTransit
+  progress bar. Calls gateway directly (no presenter or store yet —
+  F1 layout's `shared/presenter.ts` and `store.svelte.ts` are
+  reserved for when the spec drives them). Mirrors the BE tier
+  ladder as a local `TIERS` const + `tierRank()` for the
+  client-side disable check.
 - **`simulation/gateway.ts`** — typed wrappers around the three Tauri
-  commands. Defines TS shape for `Body`, `Route`, `Ship`, `ShipState`,
-  `World` (mirrors `world.rs` by hand — will switch to Specta-generated
-  `bindings.ts` when wired).
+  commands. Defines TS shape for `Body`, `Route` (incl. `min_tier`),
+  `Ship` (incl. `class`), `ShipState` (`IdleAtBody | Loading |
+  InTransit`), `World` (mirrors `world.rs` by hand — will switch to
+  Specta-generated `bindings.ts` when wired).
 - **`infra/logger.ts`** — `logger.info` etc. with `console.*` sink
   (replaces direct `console.log` per F15).
 - **`ui/theme.ts`** — exports `palette.deep` / `palette.accent` hex
@@ -209,7 +226,7 @@ src/
 
 | File              | Loaded by                                       | Purpose                                                |
 | ----------------- | ----------------------------------------------- | ------------------------------------------------------ |
-| `v0_world.json`   | `use_cases::tick_world::load_initial_world` via `include_str!` | Earth + Moon, one route (5 ticks), one ship at Earth |
+| `v0_world.json`   | `use_cases::tick_world::load_initial_world` via `include_str!` | Earth + Earth Space Station + Moon, 4 routes (Earth↔Station ferry, Station↔Moon lunar), one ferry ship at Earth |
 
 `include_str!` bakes the seed at compile time. When persistence
 lands, the runtime save format diverges from this seed (seed = factory
@@ -232,6 +249,8 @@ matching spec runs.
 | No tests (`vitest --passWithNoTests`)                 | Vitest + testing-library/svelte coverage                 | First spec → contract → plan → test-first cycle |
 | Hand-written FE types in `gateway.ts`                 | Generated `src/bindings.ts` via Specta                   | Specta wiring                        |
 | BC `mod.rs` files empty                               | Each BC owns its layered subtree                         | First BC spec lands                  |
+| Tier strings (`"ferry"` etc.) instead of an enum      | Rust `enum Tier { Ferry, Lunar, … }` with `Ord`          | First BC spec lands (`fleet` likely) |
+| `ship.class` = tier string (one-to-one)               | Distinct `ShipClass` (`ferry_mk1`) with `tier` attribute | When a second class lands (`ferry_mk2`, `lunar_mk1`, …) |
 
 Each item is intentional **scaffolding**, not technical debt — the
 prototype proved the loop runs end-to-end and unblocked design

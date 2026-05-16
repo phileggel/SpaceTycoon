@@ -1,6 +1,7 @@
 # Body
 
-A static place in the world. V0 has two: Earth and Moon.
+A static place in the world. V0 has three: Earth, the Earth Space
+Station, and the Moon.
 
 [← Entities](README.md) · [← Codex](../README.md)
 
@@ -35,9 +36,19 @@ frontend (`src/features/space_view/`) reads it via a Tauri command.
 
 ---
 
-## JSON example
+## V0 values (per `assets/data/v0_world.json`)
 
-`assets/data/bodies.json`:
+Bodies in V0 are minimal: `{ id, name }`. The richer schema below
+(positions, visuals, `kind`) is the **target** for when the
+cartography spec lands — current bodies omit those fields until then.
+
+| ID                | Display name           | Notes                                |
+| ----------------- | ---------------------- | ------------------------------------ |
+| `earth`           | Earth                  | Ferry origin                         |
+| `earth-station`   | Earth Space Station    | Tier transfer node (ferry ↔ lunar)   |
+| `moon`            | Moon                   | Lunar destination                    |
+
+## JSON example (target shape)
 
 ```json
 [
@@ -46,20 +57,21 @@ frontend (`src/features/space_view/`) reads it via a Tauri command.
     "name": "Earth",
     "kind": "planet",
     "position": [0, 0],
-    "visual": {
-      "radius": 32,
-      "tint": "deep"
-    }
+    "visual": { "radius": 32, "tint": "deep" }
+  },
+  {
+    "id": "earth-station",
+    "name": "Earth Space Station",
+    "kind": "station",
+    "position": [40, 0],
+    "visual": { "radius": 8, "tint": "accent" }
   },
   {
     "id": "moon",
     "name": "Moon",
     "kind": "moon",
     "position": [100, 0],
-    "visual": {
-      "radius": 12,
-      "tint": "accent"
-    }
+    "visual": { "radius": 12, "tint": "accent" }
   }
 ]
 ```

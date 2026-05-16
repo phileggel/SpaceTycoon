@@ -11,11 +11,17 @@ export type Route = {
   from_body_id: string;
   to_body_id: string;
   duration_ticks: number;
+  min_tier: string;
 };
 
 export type ShipState =
   | {
       kind: "IdleAtBody";
+      body_id: string;
+    }
+  | {
+      kind: "Loading";
+      route_id: string;
       body_id: string;
     }
   | {
@@ -30,6 +36,7 @@ export type ShipState =
 export type Ship = {
   id: string;
   name: string;
+  class: string;
   state: ShipState;
 };
 

@@ -12,11 +12,12 @@ vi.mock("@/infra/logger", () => ({
 
 import type { RouteEligibility, Ship, WorldSnapshot } from "@/infra/gateway/world";
 import * as gateway from "@/infra/gateway/world";
-import { MainState } from "./main.svelte";
+import { MainState, formatCredits } from "./main.svelte";
 
 function makeSnapshot(overrides: Partial<WorldSnapshot> = {}): WorldSnapshot {
   return {
     tick: 0,
+    credits: 0,
     bodies: [
       { id: "earth", name: "Earth" },
       { id: "earth-station", name: "Earth Space Station" },
@@ -225,5 +226,15 @@ describe("MainState", () => {
       await state.tick();
       expect(state.errorMessage).toBeNull();
     });
+  });
+});
+
+describe("formatCredits", () => {
+  it("renders zero with the currency prefix", () => {
+    expect(formatCredits(0)).toBe("$0");
+  });
+
+  it("inserts thousands separators for large values", () => {
+    expect(formatCredits(1_234_567)).toBe("$1,234,567");
   });
 });

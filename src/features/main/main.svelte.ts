@@ -1,4 +1,5 @@
 import {
+  type Credits,
   type RouteEligibility,
   type Ship,
   type WorldSnapshot,
@@ -8,6 +9,12 @@ import {
 } from "@/infra/gateway/world";
 import { t } from "@/infra/i18n";
 import { logger } from "@/infra/logger";
+
+const CREDITS_FORMATTER = new Intl.NumberFormat("en-US");
+
+export function formatCredits(credits: Credits): string {
+  return `$${CREDITS_FORMATTER.format(credits)}`;
+}
 
 /**
  * Reactive viewmodel for the main game page. Holds the latest world

@@ -2,6 +2,7 @@ use anyhow::{bail, Context, Result};
 use serde::{Deserialize, Serialize};
 
 use crate::context::cartography::{Body, Route};
+use crate::context::economy::{Credits, JOURNEY_REWARD};
 
 /// Capability tiers, ordered low → high.
 /// A ship of tier N can use any route whose `min_tier` rank ≤ N.
@@ -44,6 +45,7 @@ pub enum ShipState {
 #[derive(Debug, Clone, Deserialize, Serialize, PartialEq, Eq, specta::Type)]
 pub struct World {
     pub tick: u64,
+    pub credits: Credits,
     pub bodies: Vec<Body>,
     pub routes: Vec<Route>,
     pub ships: Vec<Ship>,
@@ -79,6 +81,7 @@ pub struct RouteEligibility {
 #[derive(Debug, Clone, Deserialize, Serialize, PartialEq, Eq, specta::Type)]
 pub struct WorldSnapshot {
     pub tick: u64,
+    pub credits: Credits,
     pub bodies: Vec<Body>,
     pub routes: Vec<Route>,
     pub ships: Vec<Ship>,
@@ -147,6 +150,7 @@ impl World {
         // Pass 1 — InTransit ships advance and may arrive. Runs before the
         // Loading pass so a ship freshly promoted from Loading on this tick
         // does NOT also have its progress incremented.
+        let mut arrivals: u32 = 0;
         for ship in &mut self.ships {
             if let ShipState::InTransit {
                 to_body_id,
@@ -160,8 +164,14 @@ impl World {
                     ship.state = ShipState::IdleAtBody {
                         body_id: to_body_id.clone(),
                     };
+                    arrivals += 1;
                 }
             }
+        }
+        // Journey-gain: every InTransit → IdleAtBody transition this tick
+        // earns JOURNEY_REWARD. Borrow-checker keeps this outside the loop.
+        for _ in 0..arrivals {
+            self.credits = self.credits.add(JOURNEY_REWARD);
         }
 
         // Pass 2 — Loading ships transition to InTransit. Needs an immutable
@@ -216,6 +226,7 @@ impl World {
 
         Ok(WorldSnapshot {
             tick: self.tick,
+            credits: self.credits,
             bodies: self.bodies.clone(),
             routes: self.routes.clone(),
             ships: self.ships.clone(),
@@ -328,7 +339,7 @@ impl World {
 
 #[cfg(test)]
 mod tests {
-    use super::{EligibilityBlocker, ShipState, World};
+    use super::{Credits, EligibilityBlocker, ShipState, World};
 
     const SEED: &str = include_str!("../../../../assets/data/v0_world.json");
 
@@ -568,5 +579,44 @@ mod tests {
             .snapshot_for_ship("ghost-ship")
             .expect_err("unknown ship should error");
         assert!(error.to_string().contains("ship not found"));
+    }
+
+    #[test]
+    fn test_credits_start_at_zero_in_seed_world() {
+        let world = World::from_seed_json(SEED).expect("seed world should be valid");
+
+        assert_eq!(world.credits, Credits::zero());
+    }
+
+    #[test]
+    fn test_credits_award_journey_reward_on_arrival() {
+        let mut world = World::from_seed_json(SEED).expect("seed world should be valid");
+        world
+            .assign_ship_to_route("ship1", "earth-to-station")
+            .expect("assignment should succeed");
+
+        // Tick 1: Loading → InTransit (no arrival yet — credits unchanged)
+        // Ticks 2-5: progress 1-4 (no arrival)
+        // Tick 6: progress reaches duration (5) → arrival → +1000 credits
+        for _ in 0..6 {
+            world.advance_tick();
+        }
+
+        assert_eq!(world.credits, Credits::new(1000));
+    }
+
+    #[test]
+    fn test_credits_unchanged_during_loading_and_transit() {
+        let mut world = World::from_seed_json(SEED).expect("seed world should be valid");
+        world
+            .assign_ship_to_route("ship1", "earth-to-station")
+            .expect("assignment should succeed");
+
+        // 5 ticks: 1 Loading→InTransit + 4 progress ticks. No arrival yet.
+        for _ in 0..5 {
+            world.advance_tick();
+        }
+
+        assert_eq!(world.credits, Credits::zero());
     }
 }

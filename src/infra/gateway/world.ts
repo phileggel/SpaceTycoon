@@ -1,5 +1,6 @@
 import {
   type Body,
+  type Credits,
   type EligibilityBlocker,
   type Route,
   type RouteEligibility,
@@ -9,7 +10,16 @@ import {
   commands,
 } from "@/bindings";
 
-export type { Body, EligibilityBlocker, Route, RouteEligibility, Ship, ShipState, WorldSnapshot };
+export type {
+  Body,
+  Credits,
+  EligibilityBlocker,
+  Route,
+  RouteEligibility,
+  Ship,
+  ShipState,
+  WorldSnapshot,
+};
 
 async function unwrap<T>(
   result: { status: "ok"; data: T } | { status: "error"; error: string },

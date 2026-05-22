@@ -3,6 +3,7 @@
   "shell.app.subtitle": "Manual tick world",
   "main.world.loading": "Loading world...",
   "main.tick.label": "Tick",
+  "main.credits.label": "Credits",
   "main.body.label": "Body",
   "main.ship.label": "Ship",
   "main.ship.idle-at": "Idle at {bodyName}",

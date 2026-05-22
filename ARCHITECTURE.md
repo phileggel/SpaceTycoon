@@ -64,7 +64,11 @@ src-tauri/src/
 │   │   │   ├── route.rs                # Route aggregate (from/to/duration/min_tier)
 │   │   │   └── mod.rs
 │   │   └── mod.rs                      # re-exports Body, Route
-│   ├── economy/mod.rs                  # empty BC stub
+│   ├── economy/
+│   │   ├── domain/
+│   │   │   ├── credits.rs              # Credits VO + JOURNEY_REWARD const
+│   │   │   └── mod.rs
+│   │   └── mod.rs                      # re-exports Credits, JOURNEY_REWARD
 │   ├── fleet/mod.rs                    # empty BC stub (Ship, ShipState still in use_cases/)
 │   ├── logistics/mod.rs                # empty BC stub
 │   └── mod.rs
@@ -110,9 +114,11 @@ builder is consumed by the live Tauri runtime
 producing `src/bindings.ts`). Debug builds auto-export bindings on
 startup so `just dev` keeps types fresh.
 
-All three commands return `WorldSnapshot` — the world plus
-precomputed per-route eligibility for the V0 player ship (`ship1`).
-The FE consumes eligibility directly; no FE-side rule mirroring.
+All three commands return `WorldSnapshot` — the world (tick, credits,
+bodies, routes, ships) plus precomputed per-route eligibility for the
+V0 player ship (`ship1`). The FE consumes eligibility directly; no
+FE-side rule mirroring. Credits accumulate at `JOURNEY_REWARD` per
+completed journey (InTransit → IdleAtBody transition).
 
 | Command                | Arguments                             | Returns                         | Purpose                                                                                  |
 | ---------------------- | ------------------------------------- | ------------------------------- | ---------------------------------------------------------------------------------------- |
@@ -288,7 +294,7 @@ matching spec runs.
 | `anyhow` errors, not per-BC `*DomainError`                                      | Typed errors per kit T3 + ddd-reference                  | First BC spec                                                |
 | Display helpers live on `MainState` (no separate `presenter.ts`)                | Pure `presenter.ts` for error/i18n mapping (kit F27)     | First cross-page presenter need (e.g. shared error pipeline) |
 | FE test coverage limited to `MainState` (18 tests, no component)                | Vitest + testing-library/svelte component coverage       | First Main.svelte feature with non-trivial DOM behavior      |
-| Empty BC stubs (`economy`, `fleet`, `logistics`) — only `cartography` populated | Each BC owns its layered subtree                         | First spec for each BC                                       |
+| Empty BC stubs (`fleet`, `logistics`) — `cartography` and `economy` populated   | Each BC owns its layered subtree                         | First spec for each remaining BC                             |
 | Tier strings (`"ferry"` etc.) instead of an enum                                | Rust `enum Tier { Ferry, Lunar, … }` with `Ord`          | First fleet spec                                             |
 | `ship.class` = tier string (one-to-one)                                         | Distinct `ShipClass` (`ferry_mk1`) with `tier` attribute | When a second class lands (`ferry_mk2`, `lunar_mk1`, …)      |
 

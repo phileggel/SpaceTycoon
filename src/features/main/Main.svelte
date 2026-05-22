@@ -2,7 +2,7 @@
 import { t } from "@/infra/i18n";
 import { logger } from "@/infra/logger";
 import { onMount } from "svelte";
-import { MainState } from "./main.svelte";
+import { MainState, formatCredits } from "./main.svelte";
 
 const PLAYER_SHIP_ID = "ship1";
 
@@ -26,9 +26,17 @@ function ship() {
       </p>
       <h1 class="mt-1 text-3xl font-bold">{t("shell.app.title")}</h1>
     </div>
-    <div class="rounded border border-accent/40 px-4 py-2 text-right">
-      <p class="text-xs uppercase text-slate-400">{t("main.tick.label")}</p>
-      <p class="text-2xl font-bold text-accent">{state.world?.tick ?? "-"}</p>
+    <div class="flex items-stretch gap-3">
+      <div class="rounded border border-accent/40 px-4 py-2 text-right">
+        <p class="text-xs uppercase text-slate-400">{t("main.credits.label")}</p>
+        <p class="text-2xl font-bold text-accent">
+          {state.world ? formatCredits(state.world.credits) : "-"}
+        </p>
+      </div>
+      <div class="rounded border border-accent/40 px-4 py-2 text-right">
+        <p class="text-xs uppercase text-slate-400">{t("main.tick.label")}</p>
+        <p class="text-2xl font-bold text-accent">{state.world?.tick ?? "-"}</p>
+      </div>
     </div>
   </header>
 

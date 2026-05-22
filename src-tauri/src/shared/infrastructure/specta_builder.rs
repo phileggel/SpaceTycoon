@@ -1,4 +1,5 @@
 use crate::context::cartography::{Body, Route};
+use crate::context::economy::Credits;
 use crate::use_cases::tick_world::{
     self, EligibilityBlocker, RouteEligibility, Ship, ShipState, World, WorldSnapshot,
 };
@@ -9,6 +10,7 @@ use crate::use_cases::tick_world::{
 pub fn create_specta_builder() -> tauri_specta::Builder<tauri::Wry> {
     tauri_specta::Builder::<tauri::Wry>::new()
         .typ::<Body>()
+        .typ::<Credits>()
         .typ::<Route>()
         .typ::<Ship>()
         .typ::<ShipState>()

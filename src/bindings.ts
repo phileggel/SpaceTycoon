@@ -49,6 +49,13 @@ async advanceTick() : Promise<Result<WorldSnapshot, string>> {
  */
 export type Body = { id: string; name: string }
 /**
+ * Monetary value the player accumulates. V0 newtype over `i64` —
+ * negative values are not produced today (no spending surface) but
+ * the underlying type leaves room for future deductions before a
+ * `Wallet` aggregate or non-negative invariant is introduced.
+ */
+export type Credits = number
+/**
  * Reason a ship cannot use a given route. Mirrors the rejection
  * branches of `assign_ship_to_route` in the same priority order
  * (tier → busy → wrong-origin), so the FE can render disabled-state
@@ -65,13 +72,13 @@ export type Route = { id: string; name: string; from_body_id: string; to_body_id
 export type RouteEligibility = { route_id: string; eligible: boolean; blocker: EligibilityBlocker | null }
 export type Ship = { id: string; name: string; class: string; state: ShipState }
 export type ShipState = { kind: "IdleAtBody"; body_id: string } | { kind: "Loading"; route_id: string; body_id: string } | { kind: "InTransit"; route_id: string; from_body_id: string; to_body_id: string; progress_ticks: number; duration_ticks: number }
-export type World = { tick: number; bodies: Body[]; routes: Route[]; ships: Ship[] }
+export type World = { tick: number; credits: Credits; bodies: Body[]; routes: Route[]; ships: Ship[] }
 /**
  * World plus precomputed per-route eligibility for a single ship.
  * V0 hardcodes `ship1`; expands to per-ship eligibility when fleet
  * management lands.
  */
-export type WorldSnapshot = { tick: number; bodies: Body[]; routes: Route[]; ships: Ship[]; route_eligibilities: RouteEligibility[] }
+export type WorldSnapshot = { tick: number; credits: Credits; bodies: Body[]; routes: Route[]; ships: Ship[]; route_eligibilities: RouteEligibility[] }
 
 /** tauri-specta globals **/
 

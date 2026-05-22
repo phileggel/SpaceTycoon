@@ -1,5 +1,5 @@
 # Kit version
 
-claude-kit **svelte-v0.2.0+4.7.2** — synced 2026-05-16
+claude-kit **svelte-v0.7.0+4.12.0** — synced 2026-05-22
 
-_No changelog entries between v0.1.1 and svelte-v0.2.0+4.7.2._
+_No changelog entries between v0.2.0 and svelte-v0.7.0+4.12.0._

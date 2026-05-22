@@ -91,10 +91,9 @@ Pick the template matching the chosen workflow. Replace `{task}` with the user's
 
 ### Phase 1 — Spec & Contract & Plan _(main agent: opus)_
 - [ ] `/spec-writer` → `docs/spec/{feature}.md`
-- [ ] `spec-reviewer` → validate spec quality [soft gate — hard if 🔴]
 - [ ] `/contract` → `docs/contracts/{domain}-contract.md` [human approves shape]
-- [ ] `contract-reviewer` → validate contract vs spec [soft gate — hard if 🔴]
-- [ ] `feature-planner` → `docs/plan/{feature}-plan.md`
+- [ ] Run `spec-reviewer` + `contract-reviewer` in parallel (one Agent batch) [soft gate — hard if 🔴]
+- [ ] `/feature-planner` → `docs/plan/{feature}-plan.md`
 - [ ] `plan-reviewer` → validate plan vs spec + contract [soft gate — hard if 🔴]
 - [ ] **🔀 Switch model** — use **AskUserQuestion** to pause and ask the user to run `/model sonnet` before Phase 2. Phases 2–3 are mechanical execution against locked artifacts; sonnet is the right model. Do NOT proceed until the user confirms the switch is done. Switch back to `opus` later only if a reviewer surfaces a design-level finding that requires re-planning.
 
@@ -102,36 +101,38 @@ Pick the template matching the chosen workflow. Replace `{task}` with the user's
 - [ ] Database migration (`just migrate` + `just prepare-sqlx`) _(if schema changes per plan)_
 - [ ] `test-writer-backend` → Rust stubs from contract, confirm red
 - [ ] Implement backend (make tests green)
-- [ ] `just format`
-- [ ] `reviewer-backend` → fix issues
+- [ ] Run `reviewer-backend` + `reviewer-arch` _(if any `.rs` modified)_ + `reviewer-sql` _(if migrations)_ in parallel → `/review-triage` → apply Follow-ups; halt for user on any (b)/(c) row
 - [ ] `just generate-types` → updates `src/bindings.ts`
-- [ ] Fix TS compilation errors from new bindings only — no UI work
-- [ ] `just check` — TypeScript clean
+- [ ] Run `npx tsc --noEmit` → fix TS errors from new bindings only (no UI work)
+- [ ] `just format`
 - [ ] `/smart-commit`: backend layer [HARD GATE]
 - [ ] `/create-pr` if the **PR Plan** section of `docs/plan/{feature}-plan.md` slices BE into its own PR; otherwise continue. After merge, branch the next phase off updated `main`.
 
 ### Phase 3 — Frontend _(main agent: sonnet)_
-- [ ] `test-writer-frontend` → Vitest stubs from contract, confirm red
+- [ ] `test-writer-frontend` → Vitest stubs from contract (reads fresh bindings), confirm red
 - [ ] Implement frontend (make tests green)
-- [ ] `just format`
 - [ ] `/visual-proof` → capture final state; stage screenshots before commit _(if .tsx/.css changed)_
-- [ ] `reviewer-frontend` → fix issues (Parts A + B + C)
+- [ ] `reviewer-frontend` → `/review-triage` → apply Follow-ups; halt for user on any (b)/(c) row
+- [ ] `just format`
 - [ ] `/smart-commit`: frontend layer [HARD GATE]
 - [ ] `/create-pr` if the **PR Plan** slices FE into its own PR; otherwise continue. After merge, branch the next phase off updated `main`.
 
 ### Phase 4 — Review & Closure _(main agent: sonnet — switch back to opus only if a reviewer surfaces a design-level finding)_
 - [ ] `test-writer-e2e` → produces pyramid-friendly E2E scenarios from contract (run `/setup-e2e` first if not done)
 - [ ] Run `npm run test:e2e` → green confirmed (main agent triages any failure)
-- [ ] `reviewer-e2e` _(reviews E2E test files)_
-- [ ] `/smart-commit`: E2E layer [HARD GATE]
-- [ ] `reviewer-arch` (always) + `reviewer-sql` (if migrations) + `reviewer-infra` (if any config, script, hook, or workflow file changed) + `reviewer-security` _(if Tauri command, capability, or security-sensitive file modified)_
-- [ ] Update `ARCHITECTURE.md` + `docs/todo.md`
-- [ ] `spec-checker` → all rules and contract commands covered
-- [ ] `/smart-commit`: tests & docs [HARD GATE]
+- [ ] Run applicable reviewers in parallel (one Agent batch):
+      - `reviewer-e2e` _(reviews E2E test files)_
+      - `reviewer-infra` _(if any config, script, hook, or workflow file changed)_
+      - `reviewer-security` _(if Tauri command, capability, or security-sensitive file modified)_
+- [ ] `/review-triage` → triage all Phase 4 batch findings; apply Follow-ups; halt for user on any (b)/(c) row
+- [ ] Documentation Update — `docs/todo.md` (always: close shipped entries, surface follow-ups); `ARCHITECTURE.md` _(only if a new module/path, new layer pattern, or new cross-layer abstraction was introduced)_
+- [ ] `spec-checker` → all rules and contract commands covered [HARD GATE — halt and surface any uncovered items to the user before proceeding]
+- [ ] `just format`
+- [ ] `/smart-commit`: closure [HARD GATE]
 - [ ] `/create-pr` → final PR per the **PR Plan** (or merge directly: `git checkout main && git merge --no-ff feat/{name}`)
 ```
 
-> **Reading the PR Plan**: after `feature-planner` writes `docs/plan/{feature}-plan.md`, open it and locate the **PR Plan** section. The strategy (`1 PR` / `2 PRs` / `3 PRs`) tells you which `/create-pr` checkpoints above are active. Default behaviour when the section is absent: single `/create-pr` at the end of Phase 4.
+> **Reading the PR Plan**: after `/feature-planner` writes `docs/plan/{feature}-plan.md`, open it and locate the **PR Plan** section. The strategy (`1 PR` / `2 PRs` / `3 PRs`) tells you which `/create-pr` checkpoints above are active. Default behaviour when the section is absent: single `/create-pr` at the end of Phase 4.
 
 ---
 
@@ -146,16 +147,23 @@ Pick the template matching the chosen workflow. Replace `{task}` with the user's
 **Workflow**: B — Simple Technical Workflow
 
 ### Steps
-- [ ] Track progress with `TaskCreate` / `TaskUpdate` as you go
+
+> Use `TaskCreate` / `TaskUpdate` throughout to track progress.
+
 - [ ] Analyze: read relevant docs and code
 - [ ] Propose plan in chat → wait for user validation
 - [ ] Implement changes (write missing regression tests for any modified behavior)
-- [ ] `just check` (or `just check-full` if tests needed)
-- [ ] `reviewer-backend` → if any `.rs` modified
-- [ ] `reviewer-frontend` → if any `.ts`/`.tsx` modified
-- [ ] `reviewer-arch` (always) + `reviewer-sql` (if migrations) + `reviewer-infra` (if scripts, hooks, config, or workflow files changed) + `reviewer-security` _(if Tauri command, capability, or security-sensitive file modified)_
-- [ ] Update `ARCHITECTURE.md` + `docs/todo.md` if behavior or module layout changed
-- [ ] Ask user if another task is needed
+- [ ] Run applicable reviewers in parallel (one Agent batch):
+      - `reviewer-backend` _(if any `.rs` modified)_
+      - `reviewer-frontend` _(if any `.ts`/`.tsx` modified)_
+      - `reviewer-arch` _(if any `.rs` — skip on docs-only or config-only fixes)_
+      - `reviewer-sql` _(if migrations)_
+      - `reviewer-infra` _(if scripts, hooks, config, or workflow files changed)_
+      - `reviewer-security` _(if Tauri command, capability, or security-sensitive file modified)_
+- [ ] `/review-triage` → triage findings; halt for user on any (b)/(c) row
+- [ ] Apply review fixes per `/review-triage` Follow-ups _(skip if no findings)_
+- [ ] Update `docs/todo.md` _(if a TODO entry was resolved)_
+- [ ] `just format`
 - [ ] `/smart-commit` [HARD GATE]
-- [ ] `/create-pr` → push branch and open PR (or merge directly: `git checkout main && git merge --no-ff fix/{name}`)
+- [ ] Ask user: merge directly (`git checkout main && git merge --ff-only fix/{name} && git push`) or `/create-pr`
 ```

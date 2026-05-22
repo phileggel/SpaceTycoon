@@ -1,6 +1,5 @@
 .claude/agents/adr-reviewer.md
 .claude/agents/contract-reviewer.md
-.claude/agents/feature-planner.md
 .claude/agents/plan-reviewer.md
 .claude/agents/retro-spec.md
 .claude/agents/reviewer-arch.md
@@ -23,8 +22,10 @@
 .claude/skills/contract/SKILL.md
 .claude/skills/create-pr/SKILL.md
 .claude/skills/dep-audit/SKILL.md
+.claude/skills/feature-planner/SKILL.md
 .claude/skills/kit-discover/SKILL.md
 .claude/skills/prune/SKILL.md
+.claude/skills/review-triage/SKILL.md
 .claude/skills/setup-e2e/SKILL.md
 .claude/skills/smart-commit/SKILL.md
 .claude/skills/spec-writer/SKILL.md
@@ -39,12 +40,16 @@ common.just
 .githooks/pre-push
 .githooks/README.md
 scripts/branch-files.sh
+scripts/branch.sh
 scripts/changed-files.sh
 scripts/check.py
 scripts/list-fe-test-targets.py
+scripts/list-fresh-reviews.sh
 scripts/merge.py
+scripts/plan-context.py
 scripts/release.py
 scripts/report-path.sh
+scripts/review-path.sh
 scripts/validate-sync.sh
 scripts/visual-proof-capture.mjs
 scripts/whats-next.py

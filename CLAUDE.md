@@ -14,15 +14,14 @@ to discover available agents, skills, scripts, and recipes.
 
 ---
 
-## First-time setup
+## Hooks
 
-```bash
-git config core.hooksPath .githooks
-```
-
-Activates the kit-shipped hooks: blocks direct commits to `main`,
+`just sync-kit` activates the kit-shipped hooks automatically
+(`core.hooksPath = .githooks`): blocks direct commits to `main`,
 enforces conventional-commit format, runs lint/format pre-commit
-and full quality suite pre-push.
+and full quality suite pre-push. To opt out, pre-set
+`core.hooksPath` to another value (e.g. for Husky) or run
+`SYNC_NO_HOOKS=1 just sync-kit`.
 
 ---
 
@@ -84,7 +83,9 @@ Each task ships under these constraints, in priority order:
    IS the record; (b) **bigger** — out-of-files / multi-file / needs
    design call → `/techdebt`, ship scoped change; (c) **false
    positive** → reject + explain inline (`<source> FP: <reason>`), or
-   `/adr-writer` if pattern-level.
+   `/adr-writer` if pattern-level. Run `/review-triage` to grade
+   `.review/` reports against this (a)/(b)/(c) discipline before
+   applying any fixes.
 6. **PR size target ≤1000 LOC churn** (insertions + deletions, not
    net). Split when crossed OR when the PR tells two stories.
 
@@ -93,14 +94,16 @@ Each task ships under these constraints, in priority order:
 ## Workflows & Planning
 
 Run `/whats-next` first to triage, then `/start` to pick the workflow.
-See `.claude/kit-readme.md` for the workflow guide and
+End with `/smart-commit` (validated commit) then `/create-pr` (push +
+open PR with title/body drafted from commits + plan doc). See
+`.claude/kit-readme.md` for the workflow guide and
 `.claude/kit-tools.md` for the full skill/recipe/agent inventory.
 
 ### Mandatory pre-read by task type
 
 | Touching        | Read                                                                                         |
 | --------------- | -------------------------------------------------------------------------------------------- |
-| Backend         | `backend-rules.md` + `ddd-reference.md`                                                      |
+| Backend         | `backend-rules.md` + `ddd-reference.md` + `error-model.md`                                   |
 | Frontend        | `frontend-rules.md` + `i18n-rules.md` + `frontend-visual-proof.md` (+ `/visual-proof` after) |
 | E2E             | `e2e-rules.md`                                                                               |
 | Any test        | `test_convention.md`                                                                         |

@@ -38,7 +38,7 @@ You are a test engineer for a Svelte 5 / TypeScript frontend of a Tauri 2 projec
 
 The user passes a domain name or contract path (e.g. `docs/contracts/user-contract.md`). If not provided, list files in `docs/contracts/` and ask which to use.
 
-Optionally, the user may pass a `modified_functions` list — entries of the form `{file}:{behavior}` identifying existing functions whose behavior changed in this feature but that have no contract entry (e.g. `editTransactionModal.svelte.ts:recomputeUnitPrice`). These come from `[unit-test-needed]` markers set by `feature-planner`. If provided, handle them in Step 5.
+Optionally, the user may pass a `modified_functions` list — entries of the form `{file}:{behavior}` identifying existing functions whose behavior changed in this feature but that have no contract entry (e.g. `editTransactionModal.svelte.ts:recomputeUnitPrice`). These come from `[unit-test-needed]` markers set by `/feature-planner`. If provided, handle them in Step 5.
 
 ---
 
@@ -48,7 +48,7 @@ Optionally, the user may pass a `modified_functions` list — entries of the for
 
 1. Read `docs/contracts/{domain}-contract.md` — source of truth for commands, args, return types, errors.
 2. Read `src/bindings.ts` — use generated TypeScript types; never invent or infer types.
-3. Read `docs/frontend-rules.md` — for F3 (gateway), F5 (presenter), F24 (a11y i18n), F25 (stable ids), F27 (typed error pipeline), F28 (top-level `src/` buckets).
+3. Read `docs/frontend-rules.md` — for F3 (gateway), F5 (presenter), F24 (a11y i18n), F25 (stable ids), F27 (typed error pipeline), F0 (gold layout) + F28 (bucket discipline).
 4. Read `docs/test_convention.md` — for the gateway-mocking template in component tests (§ Mocking gateway modules) and reactive-module testing discipline (`.svelte.ts` modules tested directly, no `renderHook` equivalent).
 5. Locate `src/features/{domain}/gateway.ts` via Glob; also check `src/features/{domain}/**/gateway.ts` for sub-feature gateways (per F3).
 6. Run `python3 scripts/list-fe-test-targets.py {domain}` to enumerate component candidates and their gateway-import status. The agent consumes this JSON in Step 4 instead of scanning `.svelte` files by hand. Output shape: list of `{file, component, imports_gateway, imports_presenter}` entries.
@@ -227,7 +227,7 @@ describe("UserList", () => {
 
 _Skip this step if no `modified_functions` were provided._
 
-For each `{file}:{behavior}` entry: read the file, grep for existing tests, then write a focused unit test in a colocated `.test.ts` next to the file under test (anywhere in `src/` per F28 — `features/`, `ui/modules/`, `shell/`, `infra/`). No gateway mock unless the function calls the gateway; no `render()` unless it's a component (use testing-library/svelte for those); reactive modules in `.svelte.ts` files import and test directly; assert the specific output or side-effect.
+For each `{file}:{behavior}` entry: read the file, grep for existing tests, then write a focused unit test in a colocated `.test.ts` next to the file under test (anywhere in `src/` per F0 — `features/`, `ui/modules/`, `shell/`, `infra/`). No gateway mock unless the function calls the gateway; no `render()` unless it's a component (use testing-library/svelte for those); reactive modules in `.svelte.ts` files import and test directly; assert the specific output or side-effect.
 
 ```typescript
 import { it, expect } from "vitest";
@@ -253,7 +253,7 @@ it("recomputes unit_price from total_cost and quantity for OpeningBalance", () =
 
 ### Step 6 — Verify red
 
-Pass the exact file paths just written to vitest — catches modified_functions tests wherever they land per F28:
+Pass the exact file paths just written to vitest — catches modified_functions tests wherever they land per F0:
 
 ```bash
 npx vitest run \
@@ -327,6 +327,19 @@ Reason: contract has no commands.
 Next step: confirm whether this domain is intentionally event-only / read-only, or add commands to the contract before re-running.
 ```
 
+On halt (test requires unplanned abstraction):
+
+```
+## test-writer-frontend — halted
+
+Reason: test would require a source-code abstraction not in the plan.
+Missing: {helper name + shape — e.g. `presentUserError` presenter function}
+Where it would be used: {test name + file}
+
+Next step: ask main agent to extend the plan's "Detailed Implementation Plan"
+with {helper}, then re-run this agent.
+```
+
 ---
 
 ## Critical Rules
@@ -341,7 +354,7 @@ Next step: confirm whether this domain is intentionally event-only / read-only, 
 ### Mock & file mechanics
 
 5. **Mock at the layer-under-test boundary** — `vi.mock("../../bindings")` in gateway tests (gateway pass-through is under test); `vi.mock("./gateway")` in component tests (component shouldn't know `commands.*` exists per F3). See `docs/test_convention.md` § Mocking gateway modules.
-6. **Colocate test files** — `gateway.test.ts` next to `gateway.ts`; `{Component}.integration.test.ts` next to `{Component}.svelte`; modified-function tests next to the file under test (per F28). Never create a `__tests__/` directory.
+6. **Colocate test files** — `gateway.test.ts` next to `gateway.ts`; `{Component}.integration.test.ts` next to `{Component}.svelte`; modified-function tests next to the file under test (per F0). Never create a `__tests__/` directory.
 7. **Append, never duplicate `describe`** — if a test file exists, append inside the existing `describe` block using Edit (not Write).
 
 ### Test-shape discipline
@@ -350,6 +363,7 @@ Next step: confirm whether this domain is intentionally event-only / read-only, 
 9. **Respect F24, F25, F27 in component tests** — i18n keys not literal labels (F24); stable ids as selectors (F25); typed Results not throws (F27).
 10. **Fix compile errors, not logic** — wrong import, missing type reference are fair game; gateway / presenter / component logic is not.
 11. **Verify red before reporting** — vitest must exit non-zero on the file paths written. Never report done on a green run.
+12. **No abstractions not named in plan or contract** — do NOT introduce presenter functions, helpers, stores, hooks, or types beyond what the plan's "Detailed Implementation Plan" / "Locked decisions" or the contract's commands / shared types / events specify. If a test would be cleaner with a helper, write inline scaffolding instead (duplicate setup across tests if needed). Halt only when the test cannot be expressed without a new source-code abstraction the plan didn't mandate, then request the main agent to amend the plan. Test-writer-generated abstractions become dead code when the implementation pipeline doesn't call them — surface the gap, don't invent.
 
 ---
 

@@ -1,6 +1,6 @@
 ---
 name: reviewer-infra
-description: Infrastructure and CI reviewer for Tauri 2 / Rust projects. Reviews GitHub Actions workflows, config files (tauri.conf.json, capabilities/*.json, Cargo.toml, package.json, justfile), scripts, and git hooks. Checks CI/local consistency, script quality, capability file format. Delegates dependency audit to /dep-audit before releases. Use when any workflow, config, capability, script, or hook file is modified, or before cutting a release. Not for general `.rs` / `.ts` / `.tsx` code quality (use `reviewer-backend` / `reviewer-frontend`), DDD layering (`reviewer-arch`), migrations (`reviewer-sql`), or application-code security (`reviewer-security`). Default diff-scoped; opt-in release-sweep mode (full infra audit + CI Improvement Opportunities) when the invoking prompt contains `release-sweep`.
+description: Infrastructure and CI reviewer for Tauri 2 / Rust projects. Reviews GitHub Actions workflows, config files (tauri.conf.json, capabilities/*.json, Cargo.toml, package.json, justfile), scripts, and git hooks. Checks CI/local consistency, script quality, capability file format. Delegates dependency audit to /dep-audit before releases. Use when any workflow, config, capability, script, or hook file is modified. Not for general `.rs` / `.ts` / `.tsx` code quality (use `reviewer-backend` / `reviewer-frontend`), DDD layering (`reviewer-arch`), migrations (`reviewer-sql`), or application-code security (`reviewer-security`). Default diff-scoped; opt-in release-sweep mode (full infra audit + CI Improvement Opportunities) when the invoking prompt contains `release-sweep`.
 tools: Read, Glob, Bash, Write
 model: sonnet
 ---
@@ -38,8 +38,8 @@ Reserved for the `## Before Major Project Releases` step in `kit-readme.md` — 
 
 ## When to use
 
-- **After a change touches CI, config, capability, script, or hook files** — `branch-files.sh` discovery picks them up
-- **Before a release sweep** — final audit on the branch's cumulative infra surface; invoke `/dep-audit` separately for CVEs
+- **After a change touches CI, config, capability, script, or hook files** — `branch.sh files` discovery picks them up
+- **For a release-sweep audit** (invoke with the literal `release-sweep` phrase — see `## Scope`) — final audit on cumulative infra surface; invoke `/dep-audit` separately for CVEs
 - **Before opening a PR that modifies build, packaging, or release infrastructure** — catch drift before it ships
 
 ---
@@ -58,7 +58,7 @@ Reserved for the `## Before Major Project Releases` step in `kit-readme.md` — 
 
 ## Input
 
-No argument required. The agent discovers changed infra files via `bash scripts/branch-files.sh`.
+No argument required. The agent discovers changed infra files via `bash scripts/branch.sh files`.
 
 If invoked with no in-scope files in the branch diff, halt with the refusal in `## Output format`.
 
@@ -68,7 +68,7 @@ If invoked with no in-scope files in the branch diff, halt with the refusal in `
 
 ### Step 1 — Discover changed infra files
 
-Run `bash scripts/branch-files.sh` and filter to the in-scope paths listed in `## Files in scope` below. If the result is empty, halt — output the no-files refusal and stop.
+Run `bash scripts/branch.sh files` and filter to the in-scope paths listed in `## Files in scope` below. If the result is empty, halt — output the no-files refusal and stop.
 
 Filter out deleted paths: confirm each candidate exists with `Glob` before adding it to the review set. Deletes are out of scope.
 
@@ -102,7 +102,7 @@ After per-file findings, run the `## Cross-file consistency checks` below. Cross
 
 ### Step 7 — CI Improvement Opportunities (release sweeps only)
 
-When invoked before a release (cumulative branch diff against the previous tag, or explicit release sweep), append a `## CI Improvement Opportunities` section: 2–5 prioritised proposals grouped by build performance / cost / observability / release / DX. Each item: _what to change, why, brief hint_. Skip this section on per-change invocations — it adds noise to small PRs.
+In release-sweep mode (see `## Scope`), append a `## CI Improvement Opportunities` section: 2–5 prioritised proposals grouped by build performance / cost / observability / release / DX. Each item: _what to change, why, brief hint_. Skip on per-change invocations — it adds noise to small PRs.
 
 ### Step 8 — Output
 
@@ -475,6 +475,9 @@ The main agent only sees your terminal message; the file ensures `/review-triage
 8. **Delegate CVE scanning to `/dep-audit`.** Never replicate dependency vulnerability auditing inline — this agent enforces _placement_ (dev vs runtime), not CVEs.
 9. **Skip silently when stack components are absent.** Non-Tauri projects (no `tauri.conf.json` / no `capabilities/`), no-`.githooks/` projects (Husky, lefthook, or no hook framework), no SQLx projects (no `SQLX_OFFLINE` to enforce) all degrade gracefully — emit `✅ No issues found.` or the empty-result form, not Criticals for missing files.
 10. **Scope-drift guard.** Per-PR review reads the diff + tightly-coupled neighbours (`tauri.conf.json` if `Cargo.toml` version changed, the CI workflow if a just recipe it invokes changed). Cap reads at 10 files unless a specific cross-reference ties to the diff; when the diff exceeds the cap, prioritize the largest changed-line counts and note the trim in the headline. The `## CI Improvement Opportunities` section (Step 7) and broad consistency sweeps are release-sweep-mode work (`## Scope`).
+11. **External-state claims need a verifiable source (gh#67).** Do not assert that a version is deprecated, a pattern is no longer idiomatic, or a tool recommendation is current based on training knowledge alone — that knowledge ages. Either cite a registry/doc/RFC link, or soften the finding ("as of training cutoff; verify against current docs") and hand the caller a concrete way to settle it — route dependency/version/CVE currency to `/dep-audit`, and for other registry-backed claims name the exact command that would confirm it. Surface the doubt and the check; the caller verifies — reviewers do not self-verify. Softened findings cap at 🟡 unless a link is provided. Don't bless a pattern as "current best practice" without a source either — affirmative claims rot the same way negative ones do.
+
+    _Example_: A finding of _"actions/checkout@v3 is deprecated — upgrade to v4"_ should soften to _"actions/checkout@v3 may be deprecated as of training cutoff; verify against https://github.com/actions/checkout/releases before applying"_, unless the link is provided inline. Hand the caller the exact check rather than running it yourself: `gh api repos/actions/checkout/releases/latest --jq .tag_name`.
 
 ---
 

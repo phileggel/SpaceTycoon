@@ -95,8 +95,9 @@ Each task ships under these constraints, in priority order:
 
 Run `/whats-next` first to triage, then `/start` to pick the workflow.
 End with `/smart-commit` (validated commit) then `/create-pr` (push +
-open PR with title/body drafted from commits + plan doc). See
-`.claude/kit-readme.md` for the workflow guide and
+open PR with title/body drafted from commits + plan doc). Close a
+session with `/session-reflect` to audit CLAUDE.md for rules earned or
+now surplus. See `.claude/kit-readme.md` for the workflow guide and
 `.claude/kit-tools.md` for the full skill/recipe/agent inventory.
 
 ### Mandatory pre-read by task type

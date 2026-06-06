@@ -288,15 +288,15 @@ These are **knowingly off-gold** and tracked here so future sessions
 don't try to "fix" them piecemeal. They land properly when the
 matching spec runs.
 
-| Deviation                                                                       | Gold target                                              | Trigger to fix                                               |
-| ------------------------------------------------------------------------------- | -------------------------------------------------------- | ------------------------------------------------------------ |
-| Fleet types (`Ship`, `ShipState`) still in `use_cases/tick_world/world.rs`      | `context/fleet/domain/`                                  | First fleet spec via `/spec-writer`                          |
-| `anyhow` errors, not per-BC `*DomainError`                                      | Typed errors per kit T3 + ddd-reference                  | First BC spec                                                |
-| Display helpers live on `MainState` (no separate `presenter.ts`)                | Pure `presenter.ts` for error/i18n mapping (kit F27)     | First cross-page presenter need (e.g. shared error pipeline) |
-| FE test coverage limited to `MainState` (18 tests, no component)                | Vitest + testing-library/svelte component coverage       | First Main.svelte feature with non-trivial DOM behavior      |
-| Empty BC stubs (`fleet`, `logistics`) — `cartography` and `economy` populated   | Each BC owns its layered subtree                         | First spec for each remaining BC                             |
-| Tier strings (`"ferry"` etc.) instead of an enum                                | Rust `enum Tier { Ferry, Lunar, … }` with `Ord`          | First fleet spec                                             |
-| `ship.class` = tier string (one-to-one)                                         | Distinct `ShipClass` (`ferry_mk1`) with `tier` attribute | When a second class lands (`ferry_mk2`, `lunar_mk1`, …)      |
+| Deviation                                                                     | Gold target                                              | Trigger to fix                                               |
+| ----------------------------------------------------------------------------- | -------------------------------------------------------- | ------------------------------------------------------------ |
+| Fleet types (`Ship`, `ShipState`) still in `use_cases/tick_world/world.rs`    | `context/fleet/domain/`                                  | First fleet spec via `/spec-writer`                          |
+| `anyhow` errors, not per-BC `*DomainError`                                    | Typed errors per kit T3 + ddd-reference                  | First BC spec                                                |
+| Display helpers live on `MainState` (no separate `presenter.ts`)              | Pure `presenter.ts` for error/i18n mapping (kit F27)     | First cross-page presenter need (e.g. shared error pipeline) |
+| FE test coverage limited to `MainState` (18 tests, no component)              | Vitest + testing-library/svelte component coverage       | First Main.svelte feature with non-trivial DOM behavior      |
+| Empty BC stubs (`fleet`, `logistics`) — `cartography` and `economy` populated | Each BC owns its layered subtree                         | First spec for each remaining BC                             |
+| Tier strings (`"ferry"` etc.) instead of an enum                              | Rust `enum Tier { Ferry, Lunar, … }` with `Ord`          | First fleet spec                                             |
+| `ship.class` = tier string (one-to-one)                                       | Distinct `ShipClass` (`ferry_mk1`) with `tier` attribute | When a second class lands (`ferry_mk2`, `lunar_mk1`, …)      |
 
 Each item is intentional **scaffolding**, not technical debt — the
 prototype proved the loop runs end-to-end and unblocked design

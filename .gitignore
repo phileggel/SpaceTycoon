@@ -10,3 +10,10 @@ tmp/
 
 # Python bytecode from kit scripts (check.py runs in git hooks)
 __pycache__/
+
+# Coverage reports (tarpaulin + vitest --coverage)
+coverage/
+
+# Reviewer agent reports — kit-managed local outputs from reviewer-* agents,
+# consumed by /review-triage. Never committed.
+.review/

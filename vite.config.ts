@@ -21,5 +21,12 @@ export default defineConfig({
     environment: "jsdom",
     include: ["src/**/*.{test,spec}.{ts,svelte.ts}"],
     globals: false,
+    coverage: {
+      provider: "v8",
+      reporter: ["lcov", "text-summary"],
+      reportsDirectory: "./coverage/frontend",
+      include: ["src/**/*.{ts,svelte,svelte.ts}"],
+      exclude: ["src/bindings.ts", "src/**/*.{test,spec}.{ts,svelte.ts}"],
+    },
   },
 });

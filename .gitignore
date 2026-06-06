@@ -7,3 +7,6 @@ dist/
 
 # Kit-managed ephemeral reports (scripts/report-path.sh)
 tmp/
+
+# Python bytecode from kit scripts (check.py runs in git hooks)
+__pycache__/

@@ -14,9 +14,9 @@ code state) do not require an entry.
 
 ## Status
 
-**Pre-V0 — manual-tick prototype running with tier-gated routes.** A
-user-driven "advance tick" button advances a static world (Earth +
-Earth Space Station + Moon, 4 routes, 1 ferry-class ship) through
+**Pre-V0 — manual-tick prototype running the Earth↔Station ferry loop.**
+A user-driven "advance tick" button advances a static world (Earth +
+Earth Space Station, 2 routes, 1 ferry-class ship) through
 `Idle → Loading → InTransit → Idle`. Three Tauri commands wired.
 Assignment is rejected when the ship's class tier rank < route's
 `min_tier` rank. No persistence, no real-time scheduler, no
@@ -35,8 +35,8 @@ What works end-to-end:
   - The two passes run in this order so a freshly-promoted ship does
     NOT also get its progress incremented in the same tick
 - Tier ladder: `ferry < lunar < planetar < system < intergalactic`.
-  V0 only `ferry` and `lunar` routes ship; the higher tiers are
-  reserved in the validator for future content.
+  The shipped world is ferry-only (Earth↔Station); `lunar` and above
+  are reserved in the validator for future content (Moon leg deferred).
 
 What's missing for V0: real-time tick scheduler, save/load, economy
 (stockpiles + prices + closed loop), proper BC split per gold layout,
@@ -272,9 +272,9 @@ src/
 
 ## Static data — `assets/data/`
 
-| File            | Loaded by                                                      | Purpose                                                                                                         |
-| --------------- | -------------------------------------------------------------- | --------------------------------------------------------------------------------------------------------------- |
-| `v0_world.json` | `use_cases::tick_world::load_initial_world` via `include_str!` | Earth + Earth Space Station + Moon, 4 routes (Earth↔Station ferry, Station↔Moon lunar), one ferry ship at Earth |
+| File            | Loaded by                                                      | Purpose                                                                                               |
+| --------------- | -------------------------------------------------------------- | ----------------------------------------------------------------------------------------------------- |
+| `v0_world.json` | `use_cases::tick_world::load_initial_world` via `include_str!` | Earth + Earth Space Station, 2 routes (Earth↔Station ferry, both directions), one ferry ship at Earth |
 
 `include_str!` bakes the seed at compile time. When persistence
 lands, the runtime save format diverges from this seed (seed = factory

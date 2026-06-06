@@ -9,10 +9,6 @@
     {
       "id": "earth-station",
       "name": "Earth Space Station"
-    },
-    {
-      "id": "moon",
-      "name": "Moon"
     }
   ],
   "routes": [
@@ -31,22 +27,6 @@
       "to_body_id": "earth",
       "duration_ticks": 5,
       "min_tier": "ferry"
-    },
-    {
-      "id": "station-to-moon",
-      "name": "Station -> Moon",
-      "from_body_id": "earth-station",
-      "to_body_id": "moon",
-      "duration_ticks": 15,
-      "min_tier": "lunar"
-    },
-    {
-      "id": "moon-to-station",
-      "name": "Moon -> Station",
-      "from_body_id": "moon",
-      "to_body_id": "earth-station",
-      "duration_ticks": 15,
-      "min_tier": "lunar"
     }
   ],
   "ships": [

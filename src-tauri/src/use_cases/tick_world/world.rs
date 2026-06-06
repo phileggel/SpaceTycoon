@@ -343,13 +343,36 @@ mod tests {
 
     const SEED: &str = include_str!("../../../../assets/data/v0_world.json");
 
+    // Fixture with a Moon body + lunar-tier routes. The shipped seed
+    // (`v0_world.json`) is the Earth<->Station ferry loop only; the lunar
+    // tier stays reserved in the validator, so tier-gating tests exercise
+    // it through this fixture rather than production data.
+    const SEED_WITH_LUNAR: &str = r#"{
+      "tick": 0,
+      "credits": 0,
+      "bodies": [
+        { "id": "earth", "name": "Earth" },
+        { "id": "earth-station", "name": "Earth Space Station" },
+        { "id": "moon", "name": "Moon" }
+      ],
+      "routes": [
+        { "id": "earth-to-station", "name": "Earth -> Station", "from_body_id": "earth", "to_body_id": "earth-station", "duration_ticks": 5, "min_tier": "ferry" },
+        { "id": "station-to-earth", "name": "Station -> Earth", "from_body_id": "earth-station", "to_body_id": "earth", "duration_ticks": 5, "min_tier": "ferry" },
+        { "id": "station-to-moon", "name": "Station -> Moon", "from_body_id": "earth-station", "to_body_id": "moon", "duration_ticks": 15, "min_tier": "lunar" },
+        { "id": "moon-to-station", "name": "Moon -> Station", "from_body_id": "moon", "to_body_id": "earth-station", "duration_ticks": 15, "min_tier": "lunar" }
+      ],
+      "ships": [
+        { "id": "ship1", "name": "Ship 1", "class": "ferry", "state": { "kind": "IdleAtBody", "body_id": "earth" } }
+      ]
+    }"#;
+
     #[test]
     fn test_world_from_seed_json_loads_v0_world() {
         let world = World::from_seed_json(SEED).expect("seed world should be valid");
 
         assert_eq!(world.tick, 0);
-        assert_eq!(world.bodies.len(), 3);
-        assert_eq!(world.routes.len(), 4);
+        assert_eq!(world.bodies.len(), 2);
+        assert_eq!(world.routes.len(), 2);
         assert_eq!(world.ships.len(), 1);
     }
 
@@ -372,7 +395,7 @@ mod tests {
 
     #[test]
     fn test_assign_ferry_to_lunar_route_is_rejected_by_tier() {
-        let mut world = World::from_seed_json(SEED).expect("seed world should be valid");
+        let mut world = World::from_seed_json(SEED_WITH_LUNAR).expect("seed world should be valid");
         // Move the ferry to the station so the origin check passes; then the tier check should fail.
         world
             .assign_ship_to_route("ship1", "earth-to-station")
@@ -503,7 +526,7 @@ mod tests {
 
     #[test]
     fn test_eligibility_ferry_cannot_use_lunar_route_due_to_tier() {
-        let world = World::from_seed_json(SEED).expect("seed world should be valid");
+        let world = World::from_seed_json(SEED_WITH_LUNAR).expect("seed world should be valid");
 
         let snapshot = world.snapshot_for_ship("ship1").unwrap();
         let elig = snapshot
@@ -547,7 +570,7 @@ mod tests {
         // Loading the ferry; precedence is tier → busy → wrong-origin, so
         // ferry-compatible routes report ShipBusy while lunar routes keep
         // reporting TierTooLow (the more fundamental block).
-        let mut world = World::from_seed_json(SEED).expect("seed world should be valid");
+        let mut world = World::from_seed_json(SEED_WITH_LUNAR).expect("seed world should be valid");
         world
             .assign_ship_to_route("ship1", "earth-to-station")
             .expect("assignment should succeed");

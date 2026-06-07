@@ -30,45 +30,49 @@ V0 has one: `ship1`, a ferry-class shuttle.
 
 ## State machine
 
+A ship is assigned to a **[Line](../glossary.md)** (not a single route);
+it then shuttles the line's cycle automatically (LIN, see
+[`../../spec/ship-lines.md`](../../spec/ship-lines.md)). `Loading` and
+`InTransit` carry the `line_id` so the ship knows which cycle it runs.
+
 ```
 IdleAtBody { body_id }
-    │ assign_ship_to_route (tier ≥ route.min_tier, body_id == route.from)
+    │ assign_ship_to_line  (tier ≥ line.required_tier, body_id is a line stop)
     ▼
-Loading { route_id, body_id }
+Loading { line_id, route_id, body_id }          ← 1-tick embarkation dwell
     │ advance_tick (× 1)
     ▼
-InTransit { route_id, from_body_id, to_body_id, progress_ticks: 0, duration_ticks }
-    │ advance_tick (× duration_ticks, progress increments each tick)
+InTransit { line_id, route_id, from_body_id, to_body_id, progress_ticks: 0, duration_ticks }
+    │ advance_tick (× duration_ticks)
     ▼
-IdleAtBody { body_id: to_body_id }
+arrive (+JOURNEY_REWARD) ──► Loading { … next leg }   ← auto-continue (assigned, LIN-022/023)
+                         └─► IdleAtBody { … }          ← park (unassigned, LIN-041/042)
 ```
 
-**`Loading`** is a 1-tick dwell at the origin representing
-passenger / cargo embarkation. It is **always exactly 1 tick** —
-duration is not configurable today. When a future iteration needs
-ship-class-dependent loading times, the dwell becomes
-`duration_ticks` on `Loading` (and class data carries the default).
+**`Loading`** is a 1-tick embarkation dwell, reused at **every** stop of
+the cycle (departure + turnaround). Always exactly 1 tick today.
 
-**`InTransit.duration_ticks`** is **transit-only**; the total
-journey time (assignment → arrival) is `1 + route.duration_ticks`.
-
-No `Unloading` state in V0 — arrival is instantaneous. May be added
-when cargo / passenger systems need a felt offload time.
+**`InTransit.duration_ticks`** is **transit-only**. On arrival an
+assigned ship immediately re-enters `Loading` on the line's next leg
+(one state-step per tick, LIN-024); an unassigned-mid-transit ship parks
+`IdleAtBody` instead (LIN-041).
 
 ---
 
 ## Assignment rejection rules
 
-`assign_ship_to_route` returns an error when any of:
+`assign_ship_to_line` returns a typed [`LogisticsError`](../../error-model.md)
+when any of (precedence tier → busy → location):
 
-| Condition                                          | Error message contains              |
-| -------------------------------------------------- | ----------------------------------- |
-| Ship's `body_id` ≠ route's `from_body_id`          | `"but route ... starts at"`         |
-| Ship's `class` tier rank < route's `min_tier` rank | `"cannot use route requiring tier"` |
-| Ship is already `Loading`                          | `"already loading"`                 |
-| Ship is already `InTransit`                        | `"already in transit"`              |
+| Condition                                         | `LogisticsError` code           |
+| ------------------------------------------------- | ------------------------------- |
+| Ship's `class` tier rank < line's `required_tier` | `TierTooLow`                    |
+| Ship is already `Loading` / `InTransit`           | `ShipBusy`                      |
+| Ship's `body_id` is not a stop on the line        | `ShipNotAtLineStop`             |
+| Unknown ship / line id                            | `ShipNotFound` / `LineNotFound` |
 
-All checks run before any state mutation.
+`unassign_ship` returns `ShipNotAssigned` for an idle ship. All checks
+run before any state mutation.
 
 ---
 

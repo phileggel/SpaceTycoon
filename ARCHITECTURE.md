@@ -1,6 +1,6 @@
 # Architecture — current state
 
-Snapshot of the **shipped code** as of 2026-05-16. Describes what the
+Snapshot of the **shipped code** as of 2026-06-07. Describes what the
 codebase **actually is right now**, not what it will be. For target
 layout and gold standard, see [`docs/repo-layout.md`](docs/repo-layout.md)
 and [`docs/backend-rules.md`](docs/backend-rules.md). For locked
@@ -14,33 +14,33 @@ code state) do not require an entry.
 
 ## Status
 
-**Pre-V0 — manual-tick prototype running the Earth↔Station ferry loop.**
-A user-driven "advance tick" button advances a static world (Earth +
-Earth Space Station, 2 routes, 1 ferry-class ship) through
-`Idle → Loading → InTransit → Idle`. Three Tauri commands wired.
-Assignment is rejected when the ship's class tier rank < route's
-`min_tier` rank. No persistence, no real-time scheduler, no
-bounded-context split yet.
+**Pre-V0 — manual-tick prototype running the Earth↔Station ship line.**
+A user-driven "advance tick" button shuttles a ferry along a **Line**
+(a cyclic itinerary of routes) on the Earth↔Station loop. The player
+assigns the ship to a Line once; it auto-shuttles
+(`Loading → InTransit → arrive(+reward) → Loading …`) until unassigned.
+Four Tauri commands wired. No persistence, no real-time scheduler.
 
 What works end-to-end:
 
-- Boot loads `assets/data/v0_world.json` into in-memory state
-- FE calls `get_world_snapshot` on mount, renders bodies + ship +
-  per-route assign buttons (disabled with reason when ineligible)
-- FE calls `assign_ship_to_route` — enters `Loading` at origin
-- FE calls `advance_tick`:
-  - Ships in `InTransit` advance one tick; arrive at destination when
-    `progress_ticks == duration_ticks`
-  - Ships in `Loading` transition to `InTransit { progress: 0 }`
-  - The two passes run in this order so a freshly-promoted ship does
-    NOT also get its progress incremented in the same tick
-- Tier ladder: `ferry < lunar < planetar < system < intergalactic`.
-  The shipped world is ferry-only (Earth↔Station); `lunar` and above
-  are reserved in the validator for future content (Moon leg deferred).
+- Boot loads `assets/data/v0_world.json` (bodies, routes, **lines**, ship)
+- FE calls `get_world_snapshot` — renders bodies, ship cycle status, and
+  per-**line** assign buttons (disabled with a reason when ineligible)
+- FE calls `assign_ship_to_line` / `unassign_ship` (the `logistics` BC);
+  per-route assignment was removed
+- FE calls `advance_tick`: in-transit ships advance; on arrival they earn
+  the journey reward and auto-continue to the line's next leg (the two
+  tick passes preserve one state-step per tick)
+- Tier ladder `ferry < lunar < …`: a line's required tier is the highest
+  `min_tier` across its legs. The shipped line is ferry-only.
+
+The `logistics` BC is the first populated beyond `cartography`/`economy`:
+it owns the `Line` aggregate + the first typed `{BC}Error`
+(`LogisticsError`), with a `TickWorldError` use-case composite at the
+command boundary. World state moved from `Mutex` to `RwLock`.
 
 What's missing for V0: real-time tick scheduler, save/load, economy
-(stockpiles + prices + closed loop), proper BC split per gold layout,
-multi-class ship fleet (currently only ferry).
+(stockpiles + prices + closed loop), `fleet` BC split, multi-class fleet.
 
 ---
 
@@ -70,15 +70,20 @@ src-tauri/src/
 │   │   │   └── mod.rs
 │   │   └── mod.rs                      # re-exports Credits, JOURNEY_REWARD
 │   ├── fleet/mod.rs                    # empty BC stub (Ship, ShipState still in use_cases/)
-│   ├── logistics/mod.rs                # empty BC stub
+│   ├── logistics/                      # ★ Line aggregate + assignment
+│   │   ├── domain/line.rs              # Line VO (id, name, route_ids) + validation
+│   │   ├── application/error.rs        # LogisticsError (first typed {BC}Error)
+│   │   ├── application/eligibility.rs  # EligibilityBlocker + LineEligibility (projection)
+│   │   └── mod.rs                      # re-exports Line, LogisticsError, …
 │   └── mod.rs
 └── use_cases/
     ├── load_game/mod.rs                # empty stub
     ├── save_game/mod.rs                # empty stub
     ├── tick_world/                     # ★ the one populated path
-    │   ├── api.rs                      # 3 Tauri commands + TickWorldState
+    │   ├── api.rs                      # 4 Tauri commands + TickWorldState (RwLock)
+    │   ├── error.rs                    # TickWorldError use-case composite
     │   ├── orchestrator.rs             # thin: delegates to World methods
-    │   ├── world.rs                    # World aggregate + Body/Route/Ship/ShipState
+    │   ├── world.rs                    # World aggregate + Body/Route/Ship/ShipState/Line
     │   └── mod.rs
     └── mod.rs
 ```
@@ -114,27 +119,33 @@ builder is consumed by the live Tauri runtime
 producing `src/bindings.ts`). Debug builds auto-export bindings on
 startup so `just dev` keeps types fresh.
 
-All three commands return `WorldSnapshot` — the world (tick, credits,
-bodies, routes, ships) plus precomputed per-route eligibility for the
-V0 player ship (`ship1`). The FE consumes eligibility directly; no
-FE-side rule mirroring. Credits accumulate at `JOURNEY_REWARD` per
-completed journey (InTransit → IdleAtBody transition).
+All four commands return `WorldSnapshot` — the world (tick, credits,
+bodies, routes, ships, **lines**) plus precomputed per-**line**
+eligibility for the V0 player ship (`ship1`). The FE consumes
+eligibility directly; no FE-side rule mirroring. Credits accumulate at
+`JOURNEY_REWARD` on each line-arrival.
 
-| Command                | Arguments                             | Returns                         | Purpose                                                                                  |
-| ---------------------- | ------------------------------------- | ------------------------------- | ---------------------------------------------------------------------------------------- |
-| `get_world_snapshot`   | —                                     | `WorldSnapshot`                 | Read current state + eligibilities                                                       |
-| `assign_ship_to_route` | `ship_id: String`, `route_id: String` | `WorldSnapshot` / `Err(String)` | Enter `Loading` at origin. Rejects on origin mismatch, tier mismatch, or non-Idle state. |
-| `advance_tick`         | —                                     | `WorldSnapshot`                 | Step the world one logical tick (advances InTransit, then promotes Loading)              |
+| Command               | Arguments                            | Returns                                 | Purpose                                                       |
+| --------------------- | ------------------------------------ | --------------------------------------- | ------------------------------------------------------------- |
+| `get_world_snapshot`  | —                                    | `WorldSnapshot` / `Err(String)`         | Read current state + line eligibilities                       |
+| `assign_ship_to_line` | `ship_id: String`, `line_id: String` | `WorldSnapshot` / `Err(TickWorldError)` | Start shuttling a Line. Rejects on tier / busy / not-at-stop. |
+| `unassign_ship`       | `ship_id: String`                    | `WorldSnapshot` / `Err(TickWorldError)` | Stop shuttling (finish current leg, then park).               |
+| `advance_tick`        | —                                    | `WorldSnapshot` / `Err(String)`         | Step the world one logical tick (auto-shuttle progression).   |
 
-State is held in `TickWorldState { world: Mutex<World> }`, registered
-via `tauri::Builder::manage`. Mutex is a placeholder — proper
-concurrency primitives land when the real-time scheduler does.
+> The two new logistics commands return the typed `TickWorldError`
+> composite (`LogisticsError` + a use-case catch-all); `get_world_snapshot`
+> / `advance_tick` still return `Result<_, String>` (pre-typed-error debt,
+> see `docs/techdebt.md`).
+
+State is held in `TickWorldState { world: RwLock<World> }`, registered
+via `tauri::Builder::manage`. Reads take a shared lock, mutations
+exclusive. A single global lock over the whole world is a placeholder —
+proper concurrency lands with the real-time scheduler (`docs/techdebt.md`).
 
 ### Backend dependencies
 
-- `anyhow` for error returns (gold says typed errors per BC — current
-  prototype uses `anyhow` until the first BC spec defines its
-  `*DomainError`)
+- `anyhow` for the tick-world boot/read paths; the `logistics` BC uses a
+  typed `LogisticsError` (first per-BC error) + `thiserror`
 - `serde` + `serde_json` for the world snapshot (returned to FE as JSON)
 - `tauri` 2 for the command shell
 - `tracing-subscriber` for logging
@@ -186,16 +197,18 @@ src/
   a real shell (nav, status bar) lands.
 - **`features/main/Main.svelte`** — the manual-tick page. Instantiates
   `MainState` in its script block, calls `state.refresh()` on mount,
-  renders bodies / ship / routes / progress, wires button handlers to
-  `state.tick()` / `state.assign(...)`. Reads route eligibility from
-  `state.eligibilityFor(route.id)` — no FE-side rule mirroring.
+  renders bodies / ship cycle status / **lines** / progress, wires button
+  handlers to `state.tick()` / `state.assignToLine(...)` /
+  `state.unassign(...)`. Reads line eligibility from
+  `state.eligibilityFor(line.id)` — no FE-side rule mirroring.
 - **`features/main/main.svelte.ts`** — `class MainState`. Owns `$state`
   for `world` / `errorMessage` / `isBusy`; exposes `refresh()`, `tick()`,
-  `assign()` actions over the gateway; display helpers (`bodyName`,
-  `routeName`, `shipStatus`, `blockerReason`, `eligibilityFor`) that
+  `assignToLine()`, `unassign()` actions over the gateway; display helpers
+  (`bodyName`, `routeName`, `lineName`, `shipStatus`, `blockerReason`
+  (pure code→key presenter, F27), `blockerParams`, `eligibilityFor`) that
   do lookups + i18n only. **No tier ladder, no `canAssign`, no rule
   predicates** — all such checks live BE-side and surface via the
-  `route_eligibilities` array on every snapshot.
+  `line_eligibilities` array on every snapshot.
 - **`infra/gateway/world.ts`** — thin façade over `@/bindings`. Imports
   the `commands` object and types, unwraps `Result<T, string>` into a
   `Promise<T>` that throws on error, preserves a stable surface for the
@@ -288,15 +301,14 @@ These are **knowingly off-gold** and tracked here so future sessions
 don't try to "fix" them piecemeal. They land properly when the
 matching spec runs.
 
-| Deviation                                                                     | Gold target                                              | Trigger to fix                                               |
-| ----------------------------------------------------------------------------- | -------------------------------------------------------- | ------------------------------------------------------------ |
-| Fleet types (`Ship`, `ShipState`) still in `use_cases/tick_world/world.rs`    | `context/fleet/domain/`                                  | First fleet spec via `/spec-writer`                          |
-| `anyhow` errors, not per-BC `*DomainError`                                    | Typed errors per kit T3 + ddd-reference                  | First BC spec                                                |
-| Display helpers live on `MainState` (no separate `presenter.ts`)              | Pure `presenter.ts` for error/i18n mapping (kit F27)     | First cross-page presenter need (e.g. shared error pipeline) |
-| FE test coverage limited to `MainState` (18 tests, no component)              | Vitest + testing-library/svelte component coverage       | First Main.svelte feature with non-trivial DOM behavior      |
-| Empty BC stubs (`fleet`, `logistics`) — `cartography` and `economy` populated | Each BC owns its layered subtree                         | First spec for each remaining BC                             |
-| Tier strings (`"ferry"` etc.) instead of an enum                              | Rust `enum Tier { Ferry, Lunar, … }` with `Ord`          | First fleet spec                                             |
-| `ship.class` = tier string (one-to-one)                                       | Distinct `ShipClass` (`ferry_mk1`) with `tier` attribute | When a second class lands (`ferry_mk2`, `lunar_mk1`, …)      |
+| Deviation                                                                  | Gold target                                                 | Trigger to fix                                                |
+| -------------------------------------------------------------------------- | ----------------------------------------------------------- | ------------------------------------------------------------- |
+| Fleet types (`Ship`, `ShipState`) still in `use_cases/tick_world/world.rs` | `context/fleet/domain/`                                     | First fleet spec via `/spec-writer`                           |
+| `anyhow`/`String` errors on `get_world_snapshot` + `advance_tick`          | Typed errors per kit T3 + ddd-reference (done in logistics) | Migrate the tick read commands to `TickWorldError` (techdebt) |
+| Display helpers live on `MainState` (no separate `presenter.ts`)           | Pure `presenter.ts` for error/i18n mapping (kit F27)        | First cross-page presenter need (e.g. shared error pipeline)  |
+| Empty BC stub (`fleet`) — `cartography`, `economy`, `logistics` populated  | Each BC owns its layered subtree                            | First fleet spec                                              |
+| Tier strings (`"ferry"` etc.) instead of an enum                           | Rust `enum Tier { Ferry, Lunar, … }` with `Ord`             | First fleet spec                                              |
+| `ship.class` = tier string (one-to-one)                                    | Distinct `ShipClass` (`ferry_mk1`) with `tier` attribute    | When a second class lands (`ferry_mk2`, `lunar_mk1`, …)       |
 
 Each item is intentional **scaffolding**, not technical debt — the
 prototype proved the loop runs end-to-end and unblocked design

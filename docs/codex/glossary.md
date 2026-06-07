@@ -37,6 +37,14 @@ hook (you need a `lunar` ferry to reach the Moon from the station).
 - **Route** — a directed `from_body → to_body` traversal with a
   `duration_ticks` and a `min_tier` capability requirement.
   See [`entities/route.md`](entities/route.md).
+- **Line** — a fixed, cyclic itinerary of stops joined by routes; the
+  unit a ship is assigned to. A ship on a Line shuttles its loop
+  automatically until unassigned. Owned by `logistics`. See spec
+  [`../spec/ship-lines.md`](../spec/ship-lines.md) (LIN).
+- **Leg** — one **route** in its role as a single segment of a Line: a
+  stop→stop hop. A Line is an ordered list of legs (standard transport
+  term). The V0 Earth↔Station Line has two legs.
+- **Stop** — a **body** in its role as a waypoint on a Line.
 - **Ship** — a runtime aggregate that moves along routes. Has a
   `class` (tier) that gates which routes it can use. See
   [`runtime/ship.md`](runtime/ship.md).

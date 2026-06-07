@@ -1,0 +1,9 @@
+# Trigram Registry
+
+Single source of truth for spec trigrams across the project. Every
+`docs/spec/{feature}.md` registers its 3-letter trigram here to prevent
+collisions. Rules are referenced by `{TRIGRAM}-NNN` (e.g. `LIN-010`).
+
+| Trigram | Spec Name  | Description                                            | Status |
+| ------- | ---------- | ------------------------------------------------------ | ------ |
+| LIN     | Ship Lines | Cyclic ship itineraries with auto-shuttle + assignment | active |

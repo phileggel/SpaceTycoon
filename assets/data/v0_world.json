@@ -39,5 +39,12 @@
         "body_id": "earth"
       }
     }
+  ],
+  "lines": [
+    {
+      "id": "earth-station-shuttle",
+      "name": "Earth <-> Station Shuttle",
+      "route_ids": ["earth-to-station", "station-to-earth"]
+    }
   ]
 }

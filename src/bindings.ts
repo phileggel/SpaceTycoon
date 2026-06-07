@@ -16,9 +16,17 @@ async getWorldSnapshot() : Promise<Result<WorldSnapshot, string>> {
     else return { status: "error", error: e  as any };
 }
 },
-async assignShipToRoute(shipId: string, routeId: string) : Promise<Result<WorldSnapshot, string>> {
+async assignShipToLine(shipId: string, lineId: string) : Promise<Result<WorldSnapshot, TickWorldError>> {
     try {
-    return { status: "ok", data: await TAURI_INVOKE("assign_ship_to_route", { shipId, routeId }) };
+    return { status: "ok", data: await TAURI_INVOKE("assign_ship_to_line", { shipId, lineId }) };
+} catch (e) {
+    if(e instanceof Error) throw e;
+    else return { status: "error", error: e  as any };
+}
+},
+async unassignShip(shipId: string) : Promise<Result<WorldSnapshot, TickWorldError>> {
+    try {
+    return { status: "ok", data: await TAURI_INVOKE("unassign_ship", { shipId }) };
 } catch (e) {
     if(e instanceof Error) throw e;
     else return { status: "error", error: e  as any };
@@ -56,12 +64,67 @@ export type Body = { id: string; name: string }
  */
 export type Credits = number
 /**
- * Reason a ship cannot use a given route. Mirrors the rejection
- * branches of `assign_ship_to_route` in the same priority order
- * (tier → busy → wrong-origin), so the FE can render disabled-state
- * reasons that match the error a click would have produced.
+ * Why a ship cannot be assigned to a line. `None`-as-eligible is
+ * expressed by `LineEligibility.blocker == None` (no sentinel variant).
+ * Serialized with a `kind` tag in kebab-case so the FE narrows on
+ * `blocker.kind` (`tier-too-low`, `ship-busy`, `ship-not-at-line-stop`).
  */
-export type EligibilityBlocker = { kind: "tier-too-low"; ship_class: string; route_min_tier: string } | { kind: "ship-busy" } | { kind: "wrong-origin"; ship_body_id: string }
+export type EligibilityBlocker = 
+/**
+ * Ship's class tier is below the line's required tier (LIN-012).
+ */
+{ kind: "tier-too-low"; ship_class: string; required_tier: string } | 
+/**
+ * Ship is loading or in transit (LIN-013).
+ */
+{ kind: "ship-busy" } | 
+/**
+ * Ship's current body is not one of the line's stops (LIN-014).
+ */
+{ kind: "ship-not-at-line-stop"; ship_body_id: string }
+/**
+ * A fixed, ordered, cyclic sequence of routes that a ship traverses
+ * repeatedly. Reference data in V0 — players assign ships to Lines
+ * but do not author Lines. Validated at load (LIN-050/051/053).
+ */
+export type Line = { id: string; name: string; 
+/**
+ * Ordered legs. The legs chain end-to-start; the last leg returns to
+ * the first leg's origin, forming a closed loop (LIN-050).
+ */
+route_ids: string[] }
+/**
+ * Eligibility of a single line for the player's ship (LIN-016).
+ */
+export type LineEligibility = { line_id: string; eligible: boolean; 
+/**
+ * Present iff `eligible` is `false`.
+ */
+blocker: EligibilityBlocker | null }
+/**
+ * Typed error enum for the `logistics` bounded context (error-model.md).
+ * Every variant the BC can raise — aggregate-invariant violations and
+ * service-layer lookup/state errors — live flat in this single enum.
+ * Wire shape: `{ "code": "VariantName", ...fields }`.
+ */
+export type LogisticsError = { code: "ShipNotFound"; ship_id: string } | { code: "LineNotFound"; line_id: string } | 
+/**
+ * Ship is currently loading or in transit and cannot be assigned
+ * to a new line (LIN-013).
+ */
+{ code: "ShipBusy" } | 
+/**
+ * Ship's current body is not one of the line's stops (LIN-014).
+ */
+{ code: "ShipNotAtLineStop"; ship_body_id: string } | 
+/**
+ * Ship's class tier is below the line's required tier (LIN-012).
+ */
+{ code: "TierTooLow"; ship_class: string; required_tier: string } | 
+/**
+ * Attempt to unassign a ship that is not assigned to any line (LIN-043).
+ */
+{ code: "ShipNotAssigned"; ship_id: string }
 /**
  * A directed traversal between two bodies, with a transit duration
  * and a minimum capability tier the ship's class must meet or
@@ -69,16 +132,32 @@ export type EligibilityBlocker = { kind: "tier-too-low"; ship_class: string; rou
  * rules will move this into a dedicated value object later).
  */
 export type Route = { id: string; name: string; from_body_id: string; to_body_id: string; duration_ticks: number; min_tier: string }
-export type RouteEligibility = { route_id: string; eligible: boolean; blocker: EligibilityBlocker | null }
 export type Ship = { id: string; name: string; class: string; state: ShipState }
-export type ShipState = { kind: "IdleAtBody"; body_id: string } | { kind: "Loading"; route_id: string; body_id: string } | { kind: "InTransit"; route_id: string; from_body_id: string; to_body_id: string; progress_ticks: number; duration_ticks: number }
-export type World = { tick: number; credits: Credits; bodies: Body[]; routes: Route[]; ships: Ship[] }
+export type ShipState = { kind: "IdleAtBody"; body_id: string } | { kind: "Loading"; line_id: string; route_id: string; body_id: string } | { kind: "InTransit"; line_id: string; route_id: string; from_body_id: string; to_body_id: string; progress_ticks: number; duration_ticks: number }
 /**
- * World plus precomputed per-route eligibility for a single ship.
- * V0 hardcodes `ship1`; expands to per-ship eligibility when fleet
- * management lands.
+ * Composite error returned by the mutating tick_world commands. Untagged so
+ * the inner `code` discriminator is what reaches the FE.
  */
-export type WorldSnapshot = { tick: number; credits: Credits; bodies: Body[]; routes: Route[]; ships: Ship[]; route_eligibilities: RouteEligibility[] }
+export type TickWorldError = LogisticsError | TickWorldTask
+/**
+ * tick_world-specific failure codes (catch-alls / cross-cutting guards).
+ * Tagged so each variant serializes to `{ "code": "..." }`.
+ */
+export type TickWorldTask = 
+/**
+ * The world-state mutex was poisoned by a prior panic — unrecoverable
+ * internal state. Surfaced to the FE as an opaque internal error.
+ */
+{ code: "UnknownError" }
+export type World = { tick: number; credits: Credits; bodies: Body[]; routes: Route[]; ships: Ship[]; lines: Line[] }
+/**
+ * World plus precomputed per-line eligibility for a single ship.
+ * V0 hardcodes `ship1`; expands to per-ship eligibility when fleet
+ * management lands. Eligibility/blocker types live in the `logistics` BC.
+ * Read-only projection — serialized to the FE, never deserialized — so it
+ * derives `Serialize` (+ `specta::Type`) but not `Deserialize`.
+ */
+export type WorldSnapshot = { tick: number; credits: Credits; bodies: Body[]; routes: Route[]; ships: Ship[]; lines: Line[]; line_eligibilities: LineEligibility[] }
 
 /** tauri-specta globals **/
 

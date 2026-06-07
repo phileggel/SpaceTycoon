@@ -1,6 +1,7 @@
 use anyhow::{Context, Result};
 
 use super::world::{World, WorldSnapshot};
+use crate::context::logistics::LogisticsError;
 
 const V0_WORLD_SEED: &str = include_str!("../../../../assets/data/v0_world.json");
 
@@ -18,15 +19,27 @@ pub fn snapshot(world: &World) -> Result<WorldSnapshot> {
         .context("building world snapshot")
 }
 
-pub fn assign_ship_to_route(
+/// Snapshot for the player ship. Infallible in practice — `PLAYER_SHIP_ID`
+/// is an invariant of every loaded world — so the command boundary can
+/// return the domain `LogisticsError` cleanly without an anyhow seam.
+fn player_snapshot(world: &World) -> WorldSnapshot {
+    world
+        .snapshot_for_ship(PLAYER_SHIP_ID)
+        .expect("player ship is always present in a loaded world")
+}
+
+pub fn assign_ship_to_line(
     world: &mut World,
     ship_id: &str,
-    route_id: &str,
-) -> Result<WorldSnapshot> {
-    world
-        .assign_ship_to_route(ship_id, route_id)
-        .context("assigning ship to route")?;
-    snapshot(world)
+    line_id: &str,
+) -> Result<WorldSnapshot, LogisticsError> {
+    world.assign_ship_to_line(ship_id, line_id)?;
+    Ok(player_snapshot(world))
+}
+
+pub fn unassign_ship(world: &mut World, ship_id: &str) -> Result<WorldSnapshot, LogisticsError> {
+    world.unassign_ship(ship_id)?;
+    Ok(player_snapshot(world))
 }
 
 pub fn advance_tick(world: &mut World) -> Result<WorldSnapshot> {

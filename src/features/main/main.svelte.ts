@@ -1,11 +1,13 @@
 import {
   type Credits,
-  type RouteEligibility,
+  type EligibilityBlocker,
+  type LineEligibility,
   type Ship,
   type WorldSnapshot,
   advanceTick,
-  assignShipToRoute,
+  assignShipToLine,
   getWorldSnapshot,
+  unassignShip,
 } from "@/infra/gateway/world";
 import { t } from "@/infra/i18n";
 import { logger } from "@/infra/logger";
@@ -19,8 +21,8 @@ export function formatCredits(credits: Credits): string {
 /**
  * Reactive viewmodel for the main game page. Holds the latest world
  * snapshot, busy + error state, and exposes thin actions over the
- * gateway. All rules (tier ladder, eligibility, state machine) live
- * in the BE — this class never mirrors them. Display formatting is
+ * gateway. All rules (tier ladder, line eligibility, state machine)
+ * live in the BE — this class never mirrors them. Display formatting is
  * limited to lookups + i18n.
  */
 export class MainState {
@@ -36,8 +38,12 @@ export class MainState {
     await this.run(advanceTick);
   }
 
-  async assign(shipId: string, routeId: string) {
-    await this.run(() => assignShipToRoute(shipId, routeId));
+  async assignToLine(shipId: string, lineId: string) {
+    await this.run(() => assignShipToLine(shipId, lineId));
+  }
+
+  async unassign(shipId: string) {
+    await this.run(() => unassignShip(shipId));
   }
 
   bodyName(bodyId: string): string {
@@ -46,6 +52,10 @@ export class MainState {
 
   routeName(routeId: string): string {
     return this.world?.routes.find((route) => route.id === routeId)?.name ?? routeId;
+  }
+
+  lineName(lineId: string): string {
+    return this.world?.lines.find((line) => line.id === lineId)?.name ?? lineId;
   }
 
   shipStatus(ship: Ship): string {
@@ -65,21 +75,35 @@ export class MainState {
     }
   }
 
-  blockerReason(eligibility: RouteEligibility): string {
-    const blocker = eligibility.blocker;
-    if (!blocker) return "";
+  /**
+   * Pure presenter: blocker kind → i18n key (F27). The component renders
+   * `t(blockerReason(b), blockerParams(b))`.
+   */
+  blockerReason(blocker: EligibilityBlocker): string {
     switch (blocker.kind) {
-      case "wrong-origin":
-        return t("main.blocker.wrong-origin", { bodyName: this.bodyName(blocker.ship_body_id) });
+      case "ship-not-at-line-stop":
+        return "main.blocker.ship-not-at-line-stop";
       case "tier-too-low":
-        return t("main.blocker.tier-too-low", { tier: blocker.route_min_tier });
+        return "main.blocker.tier-too-low";
       case "ship-busy":
-        return t("main.blocker.ship-busy");
+        return "main.blocker.ship-busy";
     }
   }
 
-  eligibilityFor(routeId: string): RouteEligibility | undefined {
-    return this.world?.route_eligibilities.find((elig) => elig.route_id === routeId);
+  /** i18n interpolation params for a blocker's reason key. */
+  blockerParams(blocker: EligibilityBlocker): Record<string, string | number> {
+    switch (blocker.kind) {
+      case "ship-not-at-line-stop":
+        return { bodyName: this.bodyName(blocker.ship_body_id) };
+      case "tier-too-low":
+        return { tier: blocker.required_tier };
+      case "ship-busy":
+        return {};
+    }
+  }
+
+  eligibilityFor(lineId: string): LineEligibility | undefined {
+    return this.world?.line_eligibilities.find((elig) => elig.line_id === lineId);
   }
 
   private async run(command: () => Promise<WorldSnapshot>) {

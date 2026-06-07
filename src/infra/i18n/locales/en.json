@@ -11,10 +11,11 @@
   "main.ship.in-transit": "In transit {fromName} → {toName}",
   "main.ship.advance-tick": "Advance Tick",
   "main.ship.progress": "Progress",
-  "main.routes.label": "Routes",
-  "main.routes.duration": "{ticks} ticks · min tier",
-  "main.routes.assign": "Assign",
-  "main.blocker.wrong-origin": "Ship is at {bodyName}",
+  "main.lines.label": "Lines",
+  "main.lines.legs": "{count} legs",
+  "main.lines.assign": "Assign",
+  "main.lines.unassign": "Unassign",
+  "main.blocker.ship-not-at-line-stop": "Ship is at {bodyName}",
   "main.blocker.tier-too-low": "Requires {tier} class",
   "main.blocker.ship-busy": "Ship is unavailable"
 }

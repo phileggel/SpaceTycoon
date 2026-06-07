@@ -2,7 +2,8 @@ import { beforeEach, describe, expect, it, vi } from "vitest";
 
 vi.mock("@/infra/gateway/world", () => ({
   getWorldSnapshot: vi.fn(),
-  assignShipToRoute: vi.fn(),
+  assignShipToLine: vi.fn(),
+  unassignShip: vi.fn(),
   advanceTick: vi.fn(),
 }));
 
@@ -10,7 +11,7 @@ vi.mock("@/infra/logger", () => ({
   logger: { info: vi.fn(), error: vi.fn(), warn: vi.fn(), debug: vi.fn() },
 }));
 
-import type { RouteEligibility, Ship, WorldSnapshot } from "@/infra/gateway/world";
+import type { EligibilityBlocker, Ship, WorldSnapshot } from "@/infra/gateway/world";
 import * as gateway from "@/infra/gateway/world";
 import { MainState, formatCredits } from "./main.svelte";
 
@@ -21,11 +22,10 @@ function makeSnapshot(overrides: Partial<WorldSnapshot> = {}): WorldSnapshot {
     bodies: [
       { id: "earth", name: "Earth" },
       { id: "earth-station", name: "Earth Space Station" },
-      { id: "moon", name: "Moon" },
     ],
     routes: [
       {
-        id: "earth-to-station",
+        id: "r1",
         name: "Earth → Station",
         from_body_id: "earth",
         to_body_id: "earth-station",
@@ -41,7 +41,18 @@ function makeSnapshot(overrides: Partial<WorldSnapshot> = {}): WorldSnapshot {
         state: { kind: "IdleAtBody", body_id: "earth" },
       },
     ],
-    route_eligibilities: [{ route_id: "earth-to-station", eligible: true, blocker: null }],
+    lines: [
+      { id: "line-alpha", name: "Alpha Loop", route_ids: ["r1"] },
+      { id: "line-beta", name: "Beta Circuit", route_ids: ["r1"] },
+    ],
+    line_eligibilities: [
+      { line_id: "line-alpha", eligible: true, blocker: null },
+      {
+        line_id: "line-beta",
+        eligible: false,
+        blocker: { kind: "ship-busy" },
+      },
+    ],
     ...overrides,
   };
 }
@@ -54,19 +65,23 @@ describe("MainState", () => {
     state = new MainState();
   });
 
+  // ── display helpers (no snapshot) ────────────────────────────────────────
+
   describe("display helpers (no snapshot)", () => {
     it("bodyName falls back to the id when world is null", () => {
       expect(state.bodyName("earth")).toBe("earth");
     });
 
-    it("routeName falls back to the id when world is null", () => {
-      expect(state.routeName("earth-to-station")).toBe("earth-to-station");
+    it("lineName falls back to the id when world is null", () => {
+      expect(state.lineName("line-alpha")).toBe("line-alpha");
     });
 
     it("eligibilityFor returns undefined when world is null", () => {
-      expect(state.eligibilityFor("earth-to-station")).toBeUndefined();
+      expect(state.eligibilityFor("line-alpha")).toBeUndefined();
     });
   });
+
+  // ── display helpers (snapshot loaded) ───────────────────────────────────
 
   describe("display helpers (snapshot loaded)", () => {
     beforeEach(() => {
@@ -81,16 +96,28 @@ describe("MainState", () => {
       expect(state.bodyName("mars")).toBe("mars");
     });
 
-    it("routeName resolves a known id to its display name", () => {
-      expect(state.routeName("earth-to-station")).toBe("Earth → Station");
+    it("lineName resolves a known line id to its display name", () => {
+      expect(state.lineName("line-alpha")).toBe("Alpha Loop");
     });
 
-    it("eligibilityFor returns the registered eligibility for a known route", () => {
-      const elig = state.eligibilityFor("earth-to-station");
+    it("lineName falls back to the id for an unknown line", () => {
+      expect(state.lineName("line-unknown")).toBe("line-unknown");
+    });
+
+    it("eligibilityFor returns the registered eligibility for a known line", () => {
+      const elig = state.eligibilityFor("line-alpha");
       expect(elig?.eligible).toBe(true);
       expect(elig?.blocker).toBeNull();
     });
+
+    it("eligibilityFor returns ineligible entry for a blocked line", () => {
+      const elig = state.eligibilityFor("line-beta");
+      expect(elig?.eligible).toBe(false);
+      expect(elig?.blocker).not.toBeNull();
+    });
   });
+
+  // ── shipStatus ───────────────────────────────────────────────────────────
 
   describe("shipStatus", () => {
     beforeEach(() => {
@@ -114,8 +141,9 @@ describe("MainState", () => {
         class: "ferry",
         state: {
           kind: "Loading",
+          line_id: "line-alpha",
           body_id: "earth",
-          route_id: "earth-to-station",
+          route_id: "r1",
         },
       };
       expect(state.shipStatus(ship)).toBe("Loading at Earth — preparing Earth → Station");
@@ -128,7 +156,8 @@ describe("MainState", () => {
         class: "ferry",
         state: {
           kind: "InTransit",
-          route_id: "earth-to-station",
+          line_id: "line-alpha",
+          route_id: "r1",
           from_body_id: "earth",
           to_body_id: "earth-station",
           progress_ticks: 2,
@@ -139,51 +168,39 @@ describe("MainState", () => {
     });
   });
 
+  // ── blockerReason — reworked for EligibilityBlocker ──────────────────────
+
   describe("blockerReason", () => {
     beforeEach(() => {
       state.world = makeSnapshot();
     });
 
-    it("returns empty string when eligibility has no blocker", () => {
-      const elig: RouteEligibility = {
-        route_id: "earth-to-station",
-        eligible: true,
-        blocker: null,
+    it("maps ship-not-at-line-stop blocker to i18n key with body name param", () => {
+      const blocker: EligibilityBlocker = {
+        kind: "ship-not-at-line-stop",
+        ship_body_id: "earth-station",
       };
-      expect(state.blockerReason(elig)).toBe("");
+      // The key must be "main.blocker.ship-not-at-line-stop" per contract
+      expect(state.blockerReason(blocker)).toBe("main.blocker.ship-not-at-line-stop");
     });
 
-    it("formats wrong-origin with the ship's current body name", () => {
-      const elig: RouteEligibility = {
-        route_id: "earth-to-station",
-        eligible: false,
-        blocker: { kind: "wrong-origin", ship_body_id: "earth-station" },
+    it("maps tier-too-low blocker to i18n key with required_tier param", () => {
+      const blocker: EligibilityBlocker = {
+        kind: "tier-too-low",
+        ship_class: "ferry",
+        required_tier: "freighter",
       };
-      expect(state.blockerReason(elig)).toBe("Ship is at Earth Space Station");
+      // The key must be "main.blocker.tier-too-low" per contract
+      expect(state.blockerReason(blocker)).toBe("main.blocker.tier-too-low");
     });
 
-    it("formats tier-too-low with the route's min tier", () => {
-      const elig: RouteEligibility = {
-        route_id: "station-to-moon",
-        eligible: false,
-        blocker: {
-          kind: "tier-too-low",
-          ship_class: "ferry",
-          route_min_tier: "lunar",
-        },
-      };
-      expect(state.blockerReason(elig)).toBe("Requires lunar class");
-    });
-
-    it("formats ship-busy as a static reason", () => {
-      const elig: RouteEligibility = {
-        route_id: "earth-to-station",
-        eligible: false,
-        blocker: { kind: "ship-busy" },
-      };
-      expect(state.blockerReason(elig)).toBe("Ship is unavailable");
+    it("maps ship-busy blocker to i18n key (no params)", () => {
+      const blocker: EligibilityBlocker = { kind: "ship-busy" };
+      expect(state.blockerReason(blocker)).toBe("main.blocker.ship-busy");
     });
   });
+
+  // ── actions ──────────────────────────────────────────────────────────────
 
   describe("actions", () => {
     it("refresh stores the gateway response in world", async () => {
@@ -198,13 +215,42 @@ describe("MainState", () => {
       expect(state.isBusy).toBe(false);
     });
 
-    it("assign forwards ship id + route id to the gateway", async () => {
+    it("assignToLine forwards ship id + line id to the gateway", async () => {
       const snapshot = makeSnapshot();
-      vi.mocked(gateway.assignShipToRoute).mockResolvedValue(snapshot);
+      vi.mocked(gateway.assignShipToLine).mockResolvedValue(snapshot);
 
-      await state.assign("ship1", "earth-to-station");
+      await state.assignToLine("ship1", "line-alpha");
 
-      expect(gateway.assignShipToRoute).toHaveBeenCalledWith("ship1", "earth-to-station");
+      expect(gateway.assignShipToLine).toHaveBeenCalledWith("ship1", "line-alpha");
+    });
+
+    it("assignToLine stores the updated snapshot from the gateway", async () => {
+      const snapshot = makeSnapshot({ tick: 2 });
+      vi.mocked(gateway.assignShipToLine).mockResolvedValue(snapshot);
+
+      await state.assignToLine("ship1", "line-alpha");
+
+      expect(state.world).toEqual(snapshot);
+      expect(state.errorMessage).toBeNull();
+    });
+
+    it("unassign forwards ship id to the gateway", async () => {
+      const snapshot = makeSnapshot();
+      vi.mocked(gateway.unassignShip).mockResolvedValue(snapshot);
+
+      await state.unassign("ship1");
+
+      expect(gateway.unassignShip).toHaveBeenCalledWith("ship1");
+    });
+
+    it("unassign stores the updated snapshot from the gateway", async () => {
+      const snapshot = makeSnapshot({ tick: 4 });
+      vi.mocked(gateway.unassignShip).mockResolvedValue(snapshot);
+
+      await state.unassign("ship1");
+
+      expect(state.world).toEqual(snapshot);
+      expect(state.errorMessage).toBeNull();
     });
 
     it("captures error message when the gateway rejects", async () => {

@@ -1,4 +1,4 @@
-import { render, screen } from "@testing-library/svelte";
+import { fireEvent, render, screen } from "@testing-library/react";
 import { beforeEach, describe, expect, it, vi } from "vitest";
 
 // Mock gateway before any imports of the module under test
@@ -15,7 +15,7 @@ vi.mock("@/infra/logger", () => ({
 
 import type { WorldSnapshot } from "@/infra/gateway/world";
 import * as gateway from "@/infra/gateway/world";
-import Main from "./Main.svelte";
+import { Main } from "./Main";
 
 function makeSnapshot(overrides: Partial<WorldSnapshot> = {}): WorldSnapshot {
   return {
@@ -67,7 +67,7 @@ describe("Main component", () => {
   it("renders an enabled assign button for an eligible line", async () => {
     vi.mocked(gateway.getWorldSnapshot).mockResolvedValue(makeSnapshot());
 
-    render(Main);
+    render(<Main />);
 
     // Button id per F25 convention: {feature}-assign-{line-id}
     const assignBtn = await screen.findByTestId("main-assign-line-alpha");
@@ -77,7 +77,7 @@ describe("Main component", () => {
   it("renders a disabled assign button for an ineligible line", async () => {
     vi.mocked(gateway.getWorldSnapshot).mockResolvedValue(makeSnapshot());
 
-    render(Main);
+    render(<Main />);
 
     // line-beta has ship-busy blocker → disabled
     const assignBtn = await screen.findByTestId("main-assign-line-beta");
@@ -87,12 +87,8 @@ describe("Main component", () => {
   it("renders the blocker reason alongside the disabled assign button", async () => {
     vi.mocked(gateway.getWorldSnapshot).mockResolvedValue(makeSnapshot());
 
-    render(Main);
+    render(<Main />);
 
-    // The UI must surface the i18n key (or its resolved value).
-    // Using the i18n key constant because the component uses t() — we match
-    // against the key as returned from our static t() stub (key === resolved
-    // value when the key is not registered, loudly surfaced per i18n rules).
     await screen.findByTestId("main-assign-line-beta"); // wait for load
     expect(screen.getByTestId("main-blocker-reason-line-beta")).toBeInTheDocument();
   });
@@ -117,7 +113,7 @@ describe("Main component", () => {
     });
     vi.mocked(gateway.getWorldSnapshot).mockResolvedValue(snapshot);
 
-    render(Main);
+    render(<Main />);
 
     const unassignBtn = await screen.findByTestId("main-unassign-ship1");
     expect(unassignBtn).toBeInTheDocument();
@@ -144,7 +140,7 @@ describe("Main component", () => {
     });
     vi.mocked(gateway.getWorldSnapshot).mockResolvedValue(snapshot);
 
-    render(Main);
+    render(<Main />);
 
     const unassignBtn = await screen.findByTestId("main-unassign-ship1");
     expect(unassignBtn).toBeInTheDocument();
@@ -154,7 +150,7 @@ describe("Main component", () => {
     vi.mocked(gateway.getWorldSnapshot).mockResolvedValue(makeSnapshot());
     // Snapshot has ship1 as IdleAtBody — no active line assignment
 
-    render(Main);
+    render(<Main />);
 
     await screen.findByTestId("main-assign-line-alpha"); // wait for world load
     expect(screen.queryByTestId("main-unassign-ship1")).not.toBeInTheDocument();
@@ -180,7 +176,7 @@ describe("Main component", () => {
     });
     vi.mocked(gateway.getWorldSnapshot).mockResolvedValue(snapshot);
 
-    render(Main);
+    render(<Main />);
 
     // The ship status element must be visible with position-in-cycle text
     const statusEl = await screen.findByTestId("main-ship-status");
@@ -195,10 +191,10 @@ describe("Main component", () => {
     vi.mocked(gateway.getWorldSnapshot).mockResolvedValue(makeSnapshot());
     vi.mocked(gateway.assignShipToLine).mockResolvedValue(makeSnapshot({ tick: 2 }));
 
-    render(Main);
+    render(<Main />);
 
     const assignBtn = await screen.findByTestId("main-assign-line-alpha");
-    assignBtn.click();
+    fireEvent.click(assignBtn);
 
     await vi.waitFor(() => {
       expect(gateway.assignShipToLine).toHaveBeenCalledWith("ship1", "line-alpha");
@@ -226,10 +222,10 @@ describe("Main component", () => {
     vi.mocked(gateway.getWorldSnapshot).mockResolvedValue(snapshot);
     vi.mocked(gateway.unassignShip).mockResolvedValue(makeSnapshot());
 
-    render(Main);
+    render(<Main />);
 
     const unassignBtn = await screen.findByTestId("main-unassign-ship1");
-    unassignBtn.click();
+    fireEvent.click(unassignBtn);
 
     await vi.waitFor(() => {
       expect(gateway.unassignShip).toHaveBeenCalledWith("ship1");

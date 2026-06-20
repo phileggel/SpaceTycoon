@@ -31,9 +31,9 @@ the ship state machine + `World` aggregate stay in `use_cases/tick_world/world.r
 
 **Frontend phase**
 
-- [ ] ✍️ Frontend test stubs (`test-writer-frontend` from contract; `modified_functions`: `main.svelte.ts:blockerReason`, `main.svelte.ts:assign` — red confirmed)
+- [ ] ✍️ Frontend test stubs (`test-writer-frontend` from contract; `modified_functions`: `useMainState.ts:blockerReason`, `useMainState.ts:assign` — red confirmed)
 - [ ] 💻 Frontend implementation (minimal — make failing tests pass)
-- [ ] 📸 `/visual-proof` — capture idle/running/ineligible states (`.svelte` changed)
+- [ ] 📸 `/visual-proof` — capture idle/running/ineligible states (`.tsx` changed)
 - [ ] 🔍 Frontend review (`reviewer-frontend` → `/review-triage` → apply Follow-ups)
 - [ ] 🧹 `just format`
 - [ ] 💾 Commit (suggested: `feat(main): per-line assign/unassign UI + cycle status`)
@@ -79,41 +79,41 @@ the ship state machine + `World` aggregate stay in `use_cases/tick_world/world.r
 
 ### Frontend
 
-| Path                                    | Change                                                                                                                                                                                                                                                                                                               |
-| --------------------------------------- | -------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
-| `src/infra/gateway/world.ts`            | add `assignShipToLine(shipId, lineId)`, `unassignShip(shipId)`; remove `assignShipToRoute`. Re-export `Line`, `LineEligibility` types; drop `RouteEligibility`. Typed-error pass-through (F27): `unwrap` surfaces `LogisticsError` code.                                                                             |
-| `src/features/main/main.svelte.ts`      | `MainState`: replace `assign()`→`assignToLine(shipId, lineId)`, add `unassign(shipId)`; eligibility lookup by `line_id` over `line_eligibilities`; `lineName()`; rework `blockerReason(blocker: EligibilityBlocker)` — map `ShipNotAtLineStop`/`TierTooLow{required_tier}`/`ShipBusy` to i18n. `[unit-test-needed]`. |
-| `src/features/main/Main.svelte`         | per-line list with assign buttons (disabled + reason when ineligible, LIN-016/018); unassign button on the active line; render ship cycle position (current leg / dwell vs transit, LIN-016).                                                                                                                        |
-| `src/infra/i18n/index.ts` + locale JSON | blocker keys: `main.blocker.ship-not-at-line-stop` (param `bodyName`), `main.blocker.tier-too-low` (param `tier` ← `required_tier`), `main.blocker.ship-busy`; line/assign/unassign labels.                                                                                                                          |
-| `src/features/main/main.svelte.test.ts` | reworked by `test-writer-frontend` (drops `route_eligibilities`/`station-to-moon` fixtures → line fixtures).                                                                                                                                                                                                         |
+| Path                                     | Change                                                                                                                                                                                                                                                                                                               |
+| ---------------------------------------- | -------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| `src/infra/gateway/world.ts`             | add `assignShipToLine(shipId, lineId)`, `unassignShip(shipId)`; remove `assignShipToRoute`. Re-export `Line`, `LineEligibility` types; drop `RouteEligibility`. Typed-error pass-through (F27): `unwrap` surfaces `LogisticsError` code.                                                                             |
+| `src/features/main/useMainState.ts`      | `MainState`: replace `assign()`→`assignToLine(shipId, lineId)`, add `unassign(shipId)`; eligibility lookup by `line_id` over `line_eligibilities`; `lineName()`; rework `blockerReason(blocker: EligibilityBlocker)` — map `ShipNotAtLineStop`/`TierTooLow{required_tier}`/`ShipBusy` to i18n. `[unit-test-needed]`. |
+| `src/features/main/Main.tsx`             | per-line list with assign buttons (disabled + reason when ineligible, LIN-016/018); unassign button on the active line; render ship cycle position (current leg / dwell vs transit, LIN-016).                                                                                                                        |
+| `src/infra/i18n/index.ts` + locale JSON  | blocker keys: `main.blocker.ship-not-at-line-stop` (param `bodyName`), `main.blocker.tier-too-low` (param `tier` ← `required_tier`), `main.blocker.ship-busy`; line/assign/unassign labels.                                                                                                                          |
+| `src/features/main/useMainState.test.ts` | reworked by `test-writer-frontend` (drops `route_eligibilities`/`station-to-moon` fixtures → line fixtures).                                                                                                                                                                                                         |
 
 ### Rules Coverage
 
-| Rule    | Layer    | Task                                                                           | Notes                  |
-| ------- | -------- | ------------------------------------------------------------------------------ | ---------------------- |
-| LIN-010 | be+fe    | `World::assign_ship_to_line` + gateway `assignShipToLine` + Main.svelte button | command                |
-| LIN-011 | backend  | `assign_ship_to_line` idle+at-stop guard; re-assignable when parked            |                        |
-| LIN-012 | backend  | tier guard vs `Line::required_tier` → `TierTooLow`                             |                        |
-| LIN-013 | backend  | not-idle guard → `ShipBusy`                                                    |                        |
-| LIN-014 | backend  | body-not-a-stop guard → `ShipNotAtLineStop`                                    |                        |
-| LIN-015 | be+fe    | remove `assign_ship_to_route` (BE + gateway + bindings)                        | breaking               |
-| LIN-016 | be+fe    | `line_eligibilities` in snapshot + Main.svelte presentation                    |                        |
-| LIN-017 | backend  | per-ship cycle position (no per-line cap)                                      | not exercised (1 ship) |
-| LIN-018 | frontend | `main.svelte.ts:blockerReason`                                                 | `[unit-test-needed]`   |
-| LIN-020 | backend  | 1-tick `Loading` dwell before transit                                          | reuses existing state  |
-| LIN-021 | backend  | `InTransit` for leg `duration_ticks`                                           |                        |
-| LIN-022 | backend  | `advance_tick` arrival → next leg                                              |                        |
-| LIN-023 | backend  | cyclic wrap last→first leg                                                     |                        |
-| LIN-024 | backend  | two-pass tick ordering preserved                                               | existing invariant     |
-| LIN-030 | backend  | reward on each arrival (`JOURNEY_REWARD`)                                      | economy const          |
-| LIN-040 | be+fe    | `World::unassign_ship` + gateway `unassignShip` + button                       | command                |
-| LIN-041 | backend  | unassign in transit finishes leg, rewards, parks                               |                        |
-| LIN-042 | backend  | unassign while dwelling parks immediately                                      |                        |
-| LIN-043 | backend  | unassign free ship → `ShipNotAssigned`                                         |                        |
-| LIN-050 | backend  | `Line` factory: closed-cycle validation at load                                |                        |
-| LIN-051 | backend  | `Line` factory: ≥2 legs at load                                                |                        |
-| LIN-052 | backend  | lines fixed reference data (no authoring command)                              | scope-out              |
-| LIN-053 | backend  | `Line` factory: routes-exist validation at load                                |                        |
+| Rule    | Layer    | Task                                                                        | Notes                  |
+| ------- | -------- | --------------------------------------------------------------------------- | ---------------------- |
+| LIN-010 | be+fe    | `World::assign_ship_to_line` + gateway `assignShipToLine` + Main.tsx button | command                |
+| LIN-011 | backend  | `assign_ship_to_line` idle+at-stop guard; re-assignable when parked         |                        |
+| LIN-012 | backend  | tier guard vs `Line::required_tier` → `TierTooLow`                          |                        |
+| LIN-013 | backend  | not-idle guard → `ShipBusy`                                                 |                        |
+| LIN-014 | backend  | body-not-a-stop guard → `ShipNotAtLineStop`                                 |                        |
+| LIN-015 | be+fe    | remove `assign_ship_to_route` (BE + gateway + bindings)                     | breaking               |
+| LIN-016 | be+fe    | `line_eligibilities` in snapshot + Main.tsx presentation                    |                        |
+| LIN-017 | backend  | per-ship cycle position (no per-line cap)                                   | not exercised (1 ship) |
+| LIN-018 | frontend | `useMainState.ts:blockerReason`                                             | `[unit-test-needed]`   |
+| LIN-020 | backend  | 1-tick `Loading` dwell before transit                                       | reuses existing state  |
+| LIN-021 | backend  | `InTransit` for leg `duration_ticks`                                        |                        |
+| LIN-022 | backend  | `advance_tick` arrival → next leg                                           |                        |
+| LIN-023 | backend  | cyclic wrap last→first leg                                                  |                        |
+| LIN-024 | backend  | two-pass tick ordering preserved                                            | existing invariant     |
+| LIN-030 | backend  | reward on each arrival (`JOURNEY_REWARD`)                                   | economy const          |
+| LIN-040 | be+fe    | `World::unassign_ship` + gateway `unassignShip` + button                    | command                |
+| LIN-041 | backend  | unassign in transit finishes leg, rewards, parks                            |                        |
+| LIN-042 | backend  | unassign while dwelling parks immediately                                   |                        |
+| LIN-043 | backend  | unassign free ship → `ShipNotAssigned`                                      |                        |
+| LIN-050 | backend  | `Line` factory: closed-cycle validation at load                             |                        |
+| LIN-051 | backend  | `Line` factory: ≥2 legs at load                                             |                        |
+| LIN-052 | backend  | lines fixed reference data (no authoring command)                           | scope-out              |
+| LIN-053 | backend  | `Line` factory: routes-exist validation at load                             |                        |
 
 ---
 

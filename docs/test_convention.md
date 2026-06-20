@@ -2,13 +2,13 @@
 
 ## Overview
 
-| Tier                    | What                                   | Location                                                     | Mocks?                        |
-| ----------------------- | -------------------------------------- | ------------------------------------------------------------ | ----------------------------- |
-| Frontend                | Component and reactive-module behavior | colocated `*.test.ts` next to the file                       | Gateway mocked                |
-| BE Tier 1 — Unit        | Service / orchestrator logic           | inline `#[cfg(test)] mod tests` in the same `.rs` file       | All deps mocked (mockall)     |
-| BE Tier 2 — Repository  | SQL queries and persistence            | inline `#[cfg(test)] mod tests` in the repository `.rs` file | None — real in-memory SQLite  |
-| BE Tier 3 — Integration | Spec-driven end-to-end flows           | `src-tauri/tests/` (separate binary)                         | None — real services + SQLite |
-| Tier 4 — E2E            | WebDriver UI flows                     | `e2e-rules-svelte.md` (ephemeral DB, B36)                    | None                          |
+| Tier                    | What                         | Location                                                     | Mocks?                        |
+| ----------------------- | ---------------------------- | ------------------------------------------------------------ | ----------------------------- |
+| Frontend                | Component and hook behavior  | colocated `*.test.ts(x)` next to the file                    | Gateway mocked                |
+| BE Tier 1 — Unit        | Service / orchestrator logic | inline `#[cfg(test)] mod tests` in the same `.rs` file       | All deps mocked (mockall)     |
+| BE Tier 2 — Repository  | SQL queries and persistence  | inline `#[cfg(test)] mod tests` in the repository `.rs` file | None — real in-memory SQLite  |
+| BE Tier 3 — Integration | Spec-driven end-to-end flows | `src-tauri/tests/` (separate binary)                         | None — real services + SQLite |
+| Tier 4 — E2E            | WebDriver UI flows           | `e2e-rules.md` (ephemeral DB, B36)                           | None                          |
 
 Run checks before committing:
 
@@ -20,7 +20,7 @@ cargo test --manifest-path src-tauri/Cargo.toml   # Backend (Rust)
 
 ---
 
-## Frontend Testing (Vitest + testing-library/svelte)
+## Frontend Testing (Vitest + React Testing Library)
 
 ### What to test
 
@@ -38,25 +38,24 @@ Do **not** write tests for:
 
 ### Mocking gateway modules
 
-Always mock at the **module level** with `vi.mock`, before importing the module under test. Use `vi.hoisted` for mocks that need to be referenced in setup callbacks.
+Always mock at the **module level** with `vi.mock`, before importing the hook under test. Use `vi.hoisted` for mocks that need to be referenced in setup callbacks.
 
 ```ts
-import { waitFor } from "@testing-library/svelte";
-import { flushSync } from "svelte";
+import { act, renderHook, waitFor } from "@testing-library/react";
 import { beforeEach, describe, expect, it, vi } from "vitest";
 
-// 1. Mock gateway modules before importing the module under test
+// 1. Mock gateway modules before importing the hook
 vi.mock("../gateway", () => ({
   fetchItems: vi.fn(),
 }));
 
-vi.mock("@/ui/components/snackbar/snackbarStore.svelte", () => ({
-  showSnackbar: vi.fn(),
+vi.mock("@/ui/components/snackbar/snackbarStore", () => ({
+  useSnackbar: () => ({ showSnackbar: vi.fn() }),
 }));
 
 // 2. Import mocked modules for typed access
 import * as gateway from "../gateway";
-import { createMyState } from "./myState.svelte";
+import { useMyHook } from "./useMyHook";
 ```
 
 For mocks that are referenced inside `beforeEach` or test bodies, use `vi.hoisted`:
@@ -64,52 +63,45 @@ For mocks that are referenced inside `beforeEach` or test bodies, use `vi.hoiste
 ```ts
 const mockToastShow = vi.hoisted(() => vi.fn());
 
-vi.mock("@/ui/components/snackbar/snackbarStore.svelte", () => ({
+vi.mock("@/ui/components/snackbar/snackbarStore", () => ({
   toastService: { show: mockToastShow, subscribe: vi.fn(() => vi.fn()) },
 }));
 ```
 
-### Seeding a shared store
+### Seeding Zustand store
 
-For app-wide reactive state in a `.svelte.ts` module, expose a `reset()` (or test-only setter) and call it in `beforeEach`:
+Inject store state directly in `beforeEach`:
 
 ```ts
-import { cacheStore } from "@/infra/cache/cacheStore.svelte";
+import { useCacheStore } from "@/infra/cache/useCacheStore";
 
 beforeEach(() => {
   vi.clearAllMocks();
-  cacheStore.reset({
+  useCacheStore.setState({
     items: [{ id: "item-1", name: "Example item" }],
   });
 });
 ```
 
-For modules that export a factory, call the factory afresh in each test instead — that's the preferred pattern since it scopes state to one test.
+### Testing hooks with renderHook
 
-### Testing reactive modules
+**CRITICAL — Stable references required.**
 
-Import the `.svelte.ts` factory directly and call it. There is no `renderHook` equivalent in Svelte 5 and none is needed — runes work in `.svelte.ts` files exactly as they do inside components.
+Never create objects or functions inside the `renderHook` callback. The callback runs on every render; inline factories produce a new reference each time. If that value is a `useEffect` dependency, the effect fires on every render → infinite loop → OOM crash.
 
 ```ts
-import { it, expect } from "vitest";
-import { flushSync } from "svelte";
-import { createMyState } from "./myState.svelte";
+// ❌ BAD — new object reference on every render → infinite loop
+const { result } = renderHook(() => useMyHook(makeItem(), vi.fn()));
 
-it("recomputes derived value when source state changes", () => {
-  const state = createMyState({ count: 0 });
-
-  state.count = 5;
-  flushSync(); // force $derived to recompute synchronously
-
-  expect(state.doubled).toBe(10);
-});
+// ✅ GOOD — stable reference, effect fires once
+const item = makeItem();
+const onClose = vi.fn();
+const { result } = renderHook(() => useMyHook(item, onClose));
 ```
-
-`flushSync` is only needed when you assert on a `$derived` value synchronously after mutating its source. Async work observed via `waitFor` does not need it.
 
 ### Async patterns
 
-Use `waitFor` to wait for async state to settle:
+Use `waitFor` to wait for async state to settle, `act` to trigger synchronous actions:
 
 ```ts
 it("loads data on mount", async () => {
@@ -119,20 +111,19 @@ it("loads data on mount", async () => {
   });
 
   const item = makeItem();
-  const state = createMyState(item);
+  const { result } = renderHook(() => useMyHook(item, vi.fn()));
 
-  await waitFor(() => expect(state.items).toEqual(["item-1"]));
+  await waitFor(() => expect(result.current.items).toEqual(["item-1"]));
 });
 
-it("resets selection when type changes", async () => {
-  const state = createMyForm();
+it("resets state when type changes", async () => {
+  const { result } = renderHook(() => useMyForm());
 
   await waitFor(() => expect(gateway.fetchItems).toHaveBeenCalled());
 
-  state.handleTypeChange("OTHER");
-  flushSync();
+  act(() => result.current.handleTypeChange("OTHER"));
 
-  expect(state.selectedItem).toBe("");
+  expect(result.current.selectedItem).toBe("");
 });
 ```
 
@@ -147,14 +138,14 @@ it("assigns value reactively when fetch resolves late", async () => {
     }),
   );
 
-  const state = createMyForm();
+  const { result } = renderHook(() => useMyForm());
 
-  state.handleTypeChange("OTHER");
-  flushSync();
-  expect(state.selectedItem).toBe(""); // not yet resolved
+  act(() => result.current.handleTypeChange("OTHER"));
+  expect(result.current.selectedItem).toBe(""); // not yet resolved
 
-  resolve({ success: true, data: "default-item" });
-  await waitFor(() => expect(state.selectedItem).toBe("default-item"));
+  await act(async () => resolve({ success: true, data: "default-item" }));
+
+  expect(result.current.selectedItem).toBe("default-item");
 });
 ```
 
@@ -290,7 +281,7 @@ async fn build_ctx() -> Ctx {
 
 **Purpose:** Validate UI flows end-to-end against an ephemeral database (per B36).
 
-See [`e2e-rules-svelte.md`](e2e-rules-svelte.md) for the full rule set (E1–E10) — selector discipline, controlled-input helpers, locale-formatted date pickers, deterministic test values.
+See [`e2e-rules.md`](e2e-rules.md) for the full rule set (E1–E10) — selector discipline, React controlled-input helpers, locale-formatted date pickers, deterministic test values.
 
 ---
 

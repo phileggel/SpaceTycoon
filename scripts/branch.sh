@@ -16,11 +16,11 @@ set -euo pipefail
 # diff (BASE..HEAD) unioned with uncommitted work (staged, unstaged, untracked)
 # — one path per line, no headers. Filters narrow the list:
 #   --rust          *.rs
-#   --frontend      *.ts / *.svelte, excluding e2e/
-#   --arch          *.rs / *.ts / *.svelte, excluding e2e/
+#   --frontend      *.ts / *.tsx, excluding e2e/
+#   --arch          *.rs / *.ts / *.tsx, excluding e2e/
 #   --e2e           e2e/**/*.test.ts
 #   --migrations    migrations/*
-#   --security      *.rs / *.ts / *.svelte OR capabilities/**/*.json
+#   --security      *.rs / *.ts / *.tsx OR capabilities/**/*.json
 # `--uncommitted-only` drops the branch-diff source (in-flight files only). A
 # filter and --uncommitted-only compose, in either order.
 #
@@ -74,16 +74,16 @@ files)
         --uncommitted-only) UNCOMMITTED_ONLY=1 ;;
         --rust) FILTER='\.rs$' ;;
         --frontend)
-            FILTER='\.(ts|svelte)$'
+            FILTER='\.(ts|tsx)$'
             EXCLUDE='^e2e/'
             ;;
         --arch)
-            FILTER='\.(rs|ts|svelte)$'
+            FILTER='\.(rs|ts|tsx)$'
             EXCLUDE='^e2e/'
             ;;
         --e2e) FILTER='^e2e/.*\.test\.ts$' ;;
         --migrations) FILTER='^migrations/' ;;
-        --security) FILTER='\.(rs|ts|svelte)$|capabilities/.*\.json$' ;;
+        --security) FILTER='\.(rs|ts|tsx)$|capabilities/.*\.json$' ;;
         *)
             echo "usage: bash scripts/branch.sh files [--rust|--frontend|--arch|--e2e|--migrations|--security] [--uncommitted-only]" >&2
             exit 2

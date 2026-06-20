@@ -4,37 +4,37 @@
 
 ## Gold Layout
 
-**F0** — The frontend source tree MUST follow this layout. Four buckets (`features/`, `shell/`, `ui/`, `infra/`) carry the per-bucket include/reject discipline (see **F28**); framework-resource folders (`assets/`, `styles/`, `public/`) sit outside the bucket discipline per the Vite convention; root-level singletons (`App.svelte`, `Router.svelte`, `main.ts`, `bindings.ts`) live at `src/` root per the Svelte/Vite-ecosystem convention (`create vite@latest --template svelte-ts` and SvelteKit alike place `App.svelte` / app root at the routed-dir root). `App.svelte` is the provider tree / app entry (i18n setup, theme, error boundaries); `shell/AppShell.svelte` is the layout chrome (Mantine-style precedent for the bucket name). Splitting the two — chrome in `shell/`, provider tree at root — keeps each bucket honest to its ecosystem anchor. The DDD `application/domain/infrastructure` trio does NOT appear here — frontend features are UI surfaces, not bounded contexts (see F23, F26). This is the FE counterpart to the backend `B0` gold layout.
+**F0** — The frontend source tree MUST follow this layout. Four buckets (`features/`, `shell/`, `ui/`, `infra/`) carry the per-bucket include/reject discipline (see **F28**); framework-resource folders (`assets/`, `styles/`, `public/`) sit outside the bucket discipline per the Vite convention; root-level singletons (`App.tsx`, `router.tsx`, `main.tsx`, `bindings.ts`) live at `src/` root per the React-ecosystem convention (Vite / CRA / Bluesky / Excalidraw and most popular OSS React apps all place `App.tsx` there). `App.tsx` is the provider tree / app entry (QueryClient, theme, error boundaries); `shell/AppShell.tsx` is the layout chrome (Mantine-style precedent for the bucket name). Splitting the two — chrome in `shell/`, provider tree at root — keeps each bucket honest to its ecosystem anchor. The DDD `application/domain/infrastructure` trio does NOT appear here — frontend features are UI surfaces, not bounded contexts (see F23, F26). This is the FE counterpart to the backend `B0` gold layout.
 
 ```
 src/
 ├── features/                          ← UI surfaces (F1, F28)
 │   ├── {feature}/
 │   │   ├── {sub_feature}/             ← snake_case sub-feature folder (F2)
-│   │   │   ├── SubFeature.svelte
-│   │   │   ├── subFeature.svelte.ts   ← colocated reactive module (F10)
-│   │   │   └── subFeature.svelte.test.ts
+│   │   │   ├── SubFeature.tsx
+│   │   │   ├── useSubFeature.ts       ← colocated hook (F10)
+│   │   │   └── useSubFeature.test.ts
 │   │   ├── shared/                    ← presenter, view-model types, validation (F4, F5)
 │   │   │   ├── presenter.ts
 │   │   │   └── types.ts
 │   │   ├── gateway.ts                 ← ONLY file calling commands.* (F3)
-│   │   ├── store.svelte.ts            ← feature-scoped reactive store (optional)
+│   │   ├── store.ts                   ← feature-scoped Zustand store (optional)
 │   │   └── index.ts                   ← public re-exports
 │   └── {feature_b}/
 │       └── …
 │
 ├── shell/                             ← layout chrome ONLY (Mantine-style AppShell)
-│   └── AppShell.svelte                ← persistent header / sidebar / content slot / app-level overlay hosts
+│   └── AppShell.tsx                   ← persistent header / sidebar / content slot / app-level overlay hosts
 │
 ├── ui/                                ← reusable UI primitives (F11, F12)
 │   ├── components/                    ← generic widgets (button, modal, snackbar, …)
 │   │   └── snackbar/                  ← widget runtime state colocates with the widget
-│   │       ├── Snackbar.svelte
-│   │       └── snackbarStore.svelte.ts
+│   │       ├── Snackbar.tsx
+│   │       └── snackbarStore.ts
 │   ├── format/                        ← cross-feature formatters (currency, date, …)
 │   │   └── currency.ts
-│   └── modules/                       ← generic reactive modules (.svelte.ts)
-│       └── fuzzySearch.svelte.ts
+│   └── hooks/                         ← generic React hooks (useFuzzySearch, …)
+│       └── useFuzzySearch.ts
 │
 ├── infra/                             ← platform adapters + app-wide singleton state (F15, F28)
 │   ├── logger.ts                      ← native / console logger sink
@@ -44,19 +44,19 @@ src/
 │   │   └── locales/                   ← translation JSON files (per i18n-rules.md)
 │   │       └── {locale}/
 │   │           └── common.json
-│   ├── cache/                         ← BE/FE shared data cache (Svelte store singleton, F28 Store kinds)
-│   │   └── cacheStore.svelte.ts
+│   ├── cache/                         ← BE/FE shared data cache (Zustand singleton, F28 Store kinds)
+│   │   └── useCacheStore.ts
 │   └── settings/                      ← FE-persisted UI prefs (theme, locale, layout)
-│       └── settingsStore.svelte.ts
+│       └── useSettingsStore.ts
 │
 ├── assets/                            ← images, fonts, SVGs imported by code (framework exception)
 ├── styles/                            ← global CSS, theme tokens (framework exception)
 │   └── index.css
 │
-├── App.svelte                         ← provider tree / app entry — i18n setup, theme, error boundaries (Vite convention)
-├── Router.svelte                      ← cross-feature navigation wiring (F23) — at root for parity with App.svelte
+├── App.tsx                            ← provider tree / app entry — QueryClient, theme, error boundaries (Vite convention)
+├── router.tsx                         ← cross-feature navigation wiring (F23) — at root for parity with App.tsx
 ├── bindings.ts                        ← generated by specta — DO NOT EDIT
-└── main.ts                            ← Svelte 5 entry — mount(App, …)
+└── main.tsx                           ← React 19 entry
 ```
 
 ## Top-level `src/` structure
@@ -66,9 +66,9 @@ src/
 Each bucket's mandate:
 
 - **`features/`** — User-facing surfaces, organised per F1. A feature MAY own a gateway. **REJECTS:** anything reusable across features (promote to `ui/`) or any cross-cutting platform adapter (promote to `infra/`). A feature folder appearing anywhere else in the tree (e.g. inside `infra/` or `ui/`) is a misclassification.
-- **`shell/`** — Layout chrome ONLY: AppShell, persistent header/sidebar/content slot, app-level overlay hosts (snackbar mount point, modal portal target). Single instance per app, not reusable. **REJECTS:** `App.svelte` (root), `Router.svelte` (root), anything reusable (`ui/`), anything feature-scoped (`features/`).
-- **`ui/`** — Reusable UI primitives: widgets in `ui/components/`, cross-feature formatters in `ui/format/`, generic reactive modules in `ui/modules/`. Widget runtime state colocates with the widget (e.g. `ui/components/snackbar/snackbarStore.svelte.ts`). **REJECTS:** any domain term, any Tauri call (no `commands.*` from `ui/`), any platform adapter (`infra/`).
-- **`infra/`** — Platform adapters AND app-wide singleton state. Platform adapters: code that talks to a runtime outside our control (logger sink, browser storage, i18n runtime, native bridges). App-wide state: BE/FE shared data cache (`infra/cache/`), FE-persisted settings (`infra/settings/`) — see **Store kinds** below. **REJECTS:** pure helpers and formatters (promote to `ui/format/`), generic UI reactive modules (promote to `ui/modules/`), widget-local UI runtime (colocate with the widget in `ui/components/`), anything feature-scoped (`features/`).
+- **`shell/`** — Layout chrome ONLY: AppShell, persistent header/sidebar/content slot, app-level overlay hosts (snackbar mount point, modal portal target). Single instance per app, not reusable. **REJECTS:** `App.tsx` (root), `router.tsx` (root), anything reusable (`ui/`), anything feature-scoped (`features/`).
+- **`ui/`** — Reusable UI primitives: widgets in `ui/components/`, cross-feature formatters in `ui/format/`, generic React hooks in `ui/hooks/`. Widget runtime state colocates with the widget (e.g. `ui/components/snackbar/snackbarStore.ts`). **REJECTS:** any domain term, any Tauri call (no `commands.*` from `ui/`), any platform adapter (`infra/`).
+- **`infra/`** — Platform adapters AND app-wide singleton state. Platform adapters: code that talks to a runtime outside our control (logger sink, browser storage, i18n runtime, native bridges). App-wide state: BE/FE shared data cache (`infra/cache/`), FE-persisted settings (`infra/settings/`) — see **Store kinds** below. **REJECTS:** pure helpers and formatters (promote to `ui/format/`), generic UI hooks (promote to `ui/hooks/`), widget-local UI runtime (colocate with the widget in `ui/components/`), anything feature-scoped (`features/`).
 
 When a file lands in the wrong bucket, the exclusion rule of the destination bucket is what flags it.
 
@@ -76,19 +76,17 @@ When a file lands in the wrong bucket, the exclusion rule of the destination buc
 
 Stateful UI state has three legitimate homes, distinguished by scope:
 
-| Kind                   | Description                          | Home                           |
-| ---------------------- | ------------------------------------ | ------------------------------ |
-| BE/FE shared cache     | Singleton of backend-projection data | `infra/cache/`                 |
-| FE-persisted settings  | UI prefs (theme, locale, layout)     | `infra/settings/`              |
-| Feature-local UI state | Single-feature draft/modal state     | `features/{x}/store.svelte.ts` |
+| Kind                   | Description                          | Home                    |
+| ---------------------- | ------------------------------------ | ----------------------- |
+| BE/FE shared cache     | Singleton of backend-projection data | `infra/cache/`          |
+| FE-persisted settings  | UI prefs (theme, locale, layout)     | `infra/settings/`       |
+| Feature-local UI state | Single-feature draft/modal state     | `features/{x}/store.ts` |
 
 The shared cache is seeded by initial fetches and updated via Tauri events. Cross-feature reads of the shared cache MUST go through each feature's own gateway (which reads selectors from the cache); direct cross-feature store imports remain a SHOULD-NOT per **F26**.
 
-Svelte stores in `infra/cache/` and `infra/settings/` use Svelte 5 runes (`.svelte.ts` files exporting `$state`-backed singletons) or `writable()`/`readable()` from `svelte/store` — both are acceptable; pick one per project and keep it consistent.
-
 Widget-local runtime state (e.g. snackbar mount internals) stays colocated with the widget in `ui/components/`. The `infra/` exclusion above refers only to that widget-local case — app-wide singletons are explicitly included.
 
-**Framework-resource exception.** Static resources owned by the framework (not by application code) sit outside the 4-bucket discipline because the industry-standard Svelte/Vite convention is well-established and tools (build, bundler, dev server) expect those paths:
+**Framework-resource exception.** Static resources owned by the framework (not by application code) sit outside the 4-bucket discipline because the industry-standard Vite convention is well-established and tools (build, bundler, dev server) expect those paths:
 
 - `src/assets/` — images, fonts, SVGs imported by application code
 - `src/styles/` — global CSS, theme tokens, CSS variables
@@ -100,12 +98,12 @@ These directories MAY exist alongside the 4 buckets and are not subject to the r
 
 ## Feature Structure
 
-**F1** — Each feature folder MUST follow F0's `features/{feature}/` subsection: a snake_case sub-feature folder per use case (F2), a `shared/` for cross-sub-feature primitives (F4, F5), a `gateway.ts` that owns every `commands.*` call (F3), an optional `store.svelte.ts` for feature-scoped reactive state, and `index.ts` for public re-exports.
+**F1** — Each feature folder MUST follow F0's `features/{feature}/` subsection: a snake_case sub-feature folder per use case (F2), a `shared/` for cross-sub-feature primitives (F4, F5), a `gateway.ts` that owns every `commands.*` call (F3), an optional `store.ts` for feature-scoped state, and `index.ts` for public re-exports.
 
 **F2** — Each sub-feature MUST live in its own subfolder named in snake_case.
 
-- Component file, its reactive module, and its tests are colocated in that folder.
-- Example: `add_item_panel/AddItemPanel.svelte` + `addItemPanel.svelte.ts` + `addItemPanel.svelte.test.ts`
+- Component file, its hook, and its tests are colocated in that folder.
+- Example: `add_item_panel/AddItemPanel.tsx` + `useAddItemPanel.ts` + `useAddItemPanel.test.ts`
 
 **F3** — `gateway.ts` or `store.ts` are the ONLY files allowed to call `commands.*`. Sub-features with a dedicated use case may have their own `gateway.ts` (e.g. `manual_match/gateway.ts`).
 
@@ -133,12 +131,12 @@ These directories MAY exist alongside the 4 buckets and are not subject to the r
 
 **F9** — MUST cleanup event listeners and subscriptions:
 
-- Remove listeners in the `$effect` cleanup function (the function returned from `$effect(() => { …; return () => { /* cleanup */ } })`)
+- Remove listeners in the `useEffect` cleanup function
 - Prevents memory leaks when component unmounts
 
-**F10** — Logic MUST be in a dedicated reactive module (`.svelte.ts`) colocated with the component:
+**F10** — Logic MUST be in a dedicated hook colocated with the component:
 
-- `$state`, `$derived`, callbacks
+- state, useMemo, callbacks
 
 **F11** — MUST respect M3 design and use generic `ui/components` when possible.
 
@@ -168,23 +166,23 @@ The reviewer-frontend lane flags primary interactive elements without an `id` pr
 
 ## i18n
 
-**F16** — MUST use the project's i18n translation function (`t()` from `svelte-i18n` or equivalent) for all user-visible text. No hardcoded strings.
+**F16** — MUST use i18n translation (`useTranslation`) for all user-visible text. No hardcoded strings.
 
 **F24** — Accessibility labels MUST flow through i18n. Hard-coded a11y strings are silent translation holes — they pass visual review and TypeScript checks, but ship untranslated to non-default-locale users. The rule covers any string passed to: `aria-label`, `aria-labelledby`, `aria-describedby`, `title`, and `placeholder` props.
 
-```svelte
-<!-- ✅ correct -->
-<button aria-label={$t("account.delete")} onclick={onDelete}></button>
-<input placeholder={$t("search.placeholder")} />
+```tsx
+// ✅ correct
+<button aria-label={t("account.delete")} onClick={onDelete} />
+<input placeholder={t("search.placeholder")} />
 
-<!-- ❌ wrong — literal strings won't translate -->
-<button aria-label="Delete account" onclick={onDelete}></button>
+// ❌ wrong — literal strings won't translate
+<button aria-label="Delete account" onClick={onDelete} />
 <input placeholder="Search..." />
 ```
 
 The reviewer-frontend lane flags any literal string passed to those props.
 
-> E4 in `e2e-rules-svelte.md` explains the consequence: because `aria-label` is locale-variant and refactor-prone, E2E tests MUST NOT select on it. F24 governs the runtime label; E4 governs the selector strategy.
+> E4 in `e2e-rules.md` explains the consequence: because `aria-label` is locale-variant and refactor-prone, E2E tests MUST NOT select on it. F24 governs the runtime label; E4 governs the selector strategy.
 
 ## Error Handling
 
@@ -198,39 +196,29 @@ The reviewer-frontend lane flags any literal string passed to those props.
 **F27** — Typed backend errors MUST flow through a 4-layer pipeline. Each layer has one job; silently dropping the error branch is forbidden at every layer. This is the FE consuming side of the backend rejection-layer rule (`ddd-reference.md` § Errors).
 
 1. **Gateway** returns `Result<T, *CommandError>` unchanged — no translation, no swallow. (Already enforced by Specta-generated bindings.)
-2. **Reactive module** branches on `result.status`. For `error`, it MUST either (a) expose the typed error as `$state` for the component to render, OR (b) dispatch to a snackbar/toast store. Silently dropping the error branch — or coercing it to a stringified message — is forbidden.
-3. **Presenter** owns the typed-error → i18n-key mapping. The presenter (`shared/presenter.ts`) is a pure function that returns a key string (e.g. `"record_price.error.duplicate_date"`) — no i18n APIs, no imports from `svelte`, no runtime concerns. Trivially unit-testable. Components never inspect `error.code` directly.
-4. **Component** owns the runtime translation. It calls `$t(key)` (svelte-i18n) to render the string, surfaced inline (form context) or via snackbar (action context). The component knows nothing about the error's domain shape.
+2. **Hook** branches on `result.status`. For `error`, it MUST either (a) return the typed error as state for the component to render, OR (b) dispatch to a snackbar/toast store. Silently dropping the error branch — or coercing it to a stringified message — is forbidden.
+3. **Presenter** owns the typed-error → i18n-key mapping. The presenter (`shared/presenter.ts`) is a pure function that returns a key string (e.g. `"record_price.error.duplicate_date"`) — no `useTranslation`, no React, no runtime concerns. Trivially unit-testable. Components never inspect `error.code` directly.
+4. **Component** owns the runtime translation. It calls `t(key)` via `useTranslation` to render the string, surfaced inline (form context) or via snackbar (action context). The component knows nothing about the error's domain shape.
 
-The presenter / component split keeps the presenter framework-free: a pure function returning an i18n key is trivially unit-testable, while the component handles the runtime translation. Mixing the two would couple the presenter to the Svelte runtime and force tests to stub i18n.
+The presenter / component split mirrors the selector / view split in modern React: selectors return data, views handle runtime presentation. Mixing the two would couple the presenter to React's runtime and force tests to mock `useTranslation`.
 
 ```ts
 // 1. Gateway — Specta-generated, unchanged
 commands.recordPrice(input); // Result<RecordPriceOk, RecordPriceError>
 
-// 2. Reactive module — branches, exposes typed error as $state
-// recordPrice.svelte.ts
-import * as gateway from "./gateway";
-
-export function createRecordPrice() {
-  let error = $state<RecordPriceError | null>(null);
-
-  async function submit(input: RecordPriceInput) {
+// 2. Hook — branches, returns typed error as state
+function useRecordPrice() {
+  const [error, setError] = useState<RecordPriceError | null>(null);
+  const submit = async (input: RecordPriceInput) => {
     const result = await gateway.recordPrice(input);
     if (result.status === "error") {
-      error = result.error; // typed, NOT stringified
+      setError(result.error); // typed, NOT stringified
       return;
     }
-    error = null;
+    setError(null);
     // ...
-  }
-
-  return {
-    submit,
-    get error() {
-      return error;
-    },
   };
+  return { submit, error };
 }
 
 // 3. Presenter — pure mapping, lives in shared/presenter.ts
@@ -242,23 +230,14 @@ export function presentRecordPriceError(e: RecordPriceError): string {
       return "record_price.error.amount_not_positive";
   }
 }
-```
 
-```svelte
-<!-- 4. Component — renders the i18n key, knows nothing about error shape -->
-<script lang="ts">
-  import { t } from "svelte-i18n";
-  import { createRecordPrice } from "./recordPrice.svelte";
-  import { presentRecordPriceError } from "./shared/presenter";
-
-  const recordPrice = createRecordPrice();
-</script>
-
-<form onsubmit={recordPrice.submit}>
-  {#if recordPrice.error}
-    <p role="alert">{$t(presentRecordPriceError(recordPrice.error))}</p>
-  {/if}
-</form>
+// 4. Component — renders the i18n key, knows nothing about error shape
+const { submit, error } = useRecordPrice();
+return (
+  <form onSubmit={submit}>
+    {error && <p role="alert">{t(presentRecordPriceError(error))}</p>}
+  </form>
+);
 ```
 
 Client-side validation (no backend round-trip) follows the same pipeline: validation produces typed errors with `code` fields, presenter maps to i18n keys, component renders. The snackbar store interface is left to projects — F27 prescribes only the layering.
@@ -271,42 +250,40 @@ Client-side validation (no backend round-trip) follows the same pipeline: valida
 - API call arguments and success/error handling
 - Do NOT write tests that only verify rendering or DOM structure
 
-> Visual changes additionally require committed screenshots — see [`frontend-visual-proof-svelte.md`](frontend-visual-proof-svelte.md).
+> Visual changes additionally require committed screenshots — see [`frontend-visual-proof.md`](frontend-visual-proof.md).
 
-**F19** — DEPRECATED under Svelte 5. The React-era rule covered `renderHook` callback discipline. Svelte 5 has no `renderHook` equivalent: reusable reactive logic lives in `.svelte.ts` modules that can be imported and exercised directly in a Vitest file (no test wrapper needed). See `test_convention.md` § Frontend Testing.
+**F19** — When using `renderHook`, NEVER create objects or functions inside the render callback. The callback runs on every render; inline factories produce new references each render. If used as a `useEffect` dependency, this causes an infinite loop → OOM crash. Always extract stable references before calling `renderHook`.
 
-**F20** — NEVER use a module-level `$state` to track mounted state across effects. Use a local `let isMounted = true` variable per `$effect` with `return () => { isMounted = false; }` as cleanup instead.
+**F20** — NEVER use a shared `useRef` to track mounted state across effects. Use a local `let isMounted = true` variable per effect with `return () => { isMounted = false; }` as cleanup instead.
 
-A module-level `$state` is shared across every component that imports the module — the first component's cleanup flips the flag, and every subsequent mount sees `false` and aborts silently. HMR re-runs of `$effect` make this fail even more confusingly. A local variable is scoped to each `$effect` invocation and starts `true` every time.
+React StrictMode (active in dev) double-invokes effects: mount → cleanup → mount again. A shared ref set to `false` in the first cleanup is never reset to `true` for the second run, so all async guards in the second run see `false` and abort silently. A local variable is scoped to each invocation and starts `true` every time.
 
 ```ts
 // ✅ correct
-$effect(() => {
+useEffect(() => {
   let isMounted = true;
   fetchData().then((data) => {
     if (!isMounted) return;
-    state.data = data;
+    setState(data);
   });
   return () => {
     isMounted = false;
   };
-});
+}, []);
 
-// ❌ wrong — shared $state outlives one component's lifetime
-let isMounted = $state(true); // module-level
-
-$effect(() => {
+// ❌ wrong — shared ref killed by StrictMode cleanup, never reset
+const isMountedRef = useRef(true);
+useEffect(() => {
   return () => {
-    isMounted = false;
+    isMountedRef.current = false;
   };
-});
-
-$effect(() => {
+}, []);
+useEffect(() => {
   fetchData().then((data) => {
-    if (!isMounted) return; // false after the first cleanup, forever
-    state.data = data;
+    if (!isMountedRef.current) return; // always false in dev after first cleanup
+    setState(data);
   });
-});
+}, []);
 ```
 
 ## Comments
@@ -319,11 +296,11 @@ $effect(() => {
 
 ## Navigation
 
-**F23** — Inter-feature navigation MUST go through the router. Cross-feature navigation is handled exclusively via the router's navigation API (e.g. `navigate()` from `svelte-routing` or `svelte-spa-router`) and route paths — never by rendering another feature's page-level component directly from a sibling feature.
+**F23** — Inter-feature navigation MUST go through the router. Cross-feature navigation is handled exclusively via `useNavigate` / route paths — never by rendering another feature's page-level component directly from a sibling feature.
 
 The only authorised cross-feature navigation wiring points are:
 
-- `Router.svelte` — registers page-level components (single wiring point)
+- `router.tsx` — registers page-level components (single wiring point)
 - Shell features (`shell/`) — may import modal components they own and host
 
 > Frontend "features" are UI surfaces organised for co-location of code edited together — they are NOT bounded contexts in the DDD sense. The structural BC enforcement lives server-side (Rust); on the FE, all features share `bindings.ts` and read/write through the same Tauri layer. See **F26** for the cross-feature import rule that replaces the old "feature = BC" framing.
@@ -332,7 +309,7 @@ The only authorised cross-feature navigation wiring points are:
 
 **F26** — Cross-feature imports are evaluated by what is imported, not by the fact of crossing:
 
-- **Primitive imports are fine.** Types, pure functions, and presentational components MAY be imported across feature boundaries. They are not behaviour coupling — they are shared primitives. Example: `features/account_details/.../X.svelte` importing `TransactionFormData` (type), `validateTransactionForm` (pure), or `RecordPriceCheckbox.svelte` (presentational) from `features/transactions/shared/` is acceptable.
-- **Behaviour imports are a code smell.** A reactive module or store imported from another feature couples the two features behaviourally and typically signals one of: wrong feature boundary, missing shared layer, or a piece of behaviour that should be promoted (see destinations below). Treat the import as SHOULD-NOT and prefer promotion when it appears twice.
+- **Primitive imports are fine.** Types, pure functions, and presentational components MAY be imported across feature boundaries. They are not behaviour coupling — they are shared primitives. Example: `features/account_details/.../X.tsx` importing `TransactionFormData` (type), `validateTransactionForm` (pure), or `RecordPriceCheckbox` (presentational) from `features/transactions/shared/` is acceptable.
+- **Behaviour imports are a code smell.** A hook or store imported from another feature couples the two features behaviourally and typically signals one of: wrong feature boundary, missing shared layer, or a piece of behaviour that should be promoted (see destinations below). Treat the import as SHOULD-NOT and prefer promotion when it appears twice.
 
-Promotion destinations (see F28): generic UI reactive modules → `ui/modules/`; app-wide stores → `infra/cache/` (BE/FE data) or `infra/settings/` (FE prefs); cross-cutting platform adapters → `infra/`.
+Promotion destinations (see F28): generic UI hooks → `ui/hooks/`; app-wide stores → `infra/cache/` (BE/FE data) or `infra/settings/` (FE prefs); cross-cutting platform adapters → `infra/`.

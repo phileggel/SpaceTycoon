@@ -67,27 +67,48 @@ Convention: `{area}-{action}` — e.g. `nav-management`, `mgmt-card-patients`, `
 E2E selector: `[role="alert"]` scoped to the form.
 This is already required by accessibility rules — it is also what E2E tests assert.
 
-## E6 — Svelte controlled inputs work with WebdriverIO `setValue()` directly
+## E6 — React controlled inputs require `setReactInputValue` in E2E tests
+
+Standard `setValue()` from WebdriverIO does **not** reliably trigger React's synthetic
+`onChange` in WebKitGTK. The DOM value is set but React state never updates, so
+`isFormValid` stays `false` and the submit button stays disabled.
+
+Use this helper in every E2E test file that sets input values:
 
 ```typescript
-const el = await $("#price-modal-price");
-await el.setValue("42.50");
+async function setReactInputValue(
+  elementId: string,
+  value: string,
+): Promise<void> {
+  await browser.execute(
+    (id, val) => {
+      const el = document.getElementById(id) as HTMLInputElement | null;
+      if (!el) return;
+      // Bypass React's value tracker via the native prototype setter, then
+      // dispatch native events that React's delegation converts to synthetic onChange.
+      const nativeSetter = Object.getOwnPropertyDescriptor(
+        window.HTMLInputElement.prototype,
+        "value",
+      )?.set;
+      nativeSetter?.call(el, val);
+      el.dispatchEvent(new Event("input", { bubbles: true }));
+      el.dispatchEvent(new Event("change", { bubbles: true }));
+    },
+    elementId,
+    value,
+  );
+}
 ```
 
-Svelte's `bind:value` listens to native DOM events; `setValue()` dispatches `input`
-events that the binding catches. After calling `setValue()`, Svelte's reactive system
-updates within the same tick — the next `waitForEnabled` poll sees the updated
-disabled state.
-
-No native-setter workaround is required (Svelte has neither a synthetic event system
-nor a value tracker), so no `setReactInputValue` helper is needed.
+After calling `setReactInputValue`, React re-renders synchronously within the same
+event-loop tick. The next `waitForEnabled` poll will see the updated disabled state.
 
 ## E7 — Custom date pickers require locale-formatted input
 
 `DateField` renders `<input type="text">` and displays dates in the project's configured
-locale. `setValue()` must receive the display format, not ISO. Adjust `isoToDisplayDate`
-to match your project's locale (e.g. `DD/MM/YYYY` for `fr-FR`, `MM/DD/YYYY` for
-`en-US`):
+locale. `setReactInputValue` must receive the display format, not ISO. Adjust
+`isoToDisplayDate` to match your project's locale (e.g. `DD/MM/YYYY` for `fr-FR`,
+`MM/DD/YYYY` for `en-US`):
 
 ```typescript
 // Convert ISO to the DateField display format — adjust to project locale.
@@ -97,11 +118,11 @@ function isoToDisplayDate(iso: string): string {
   return `${day}/${month}/${year}`; // "2020-01-15" → "15/01/2020" (fr-FR)
 }
 
-await $("#price-modal-date").setValue(isoToDisplayDate("2020-01-15"));
+await setReactInputValue("price-modal-date", isoToDisplayDate("2020-01-15"));
 ```
 
-`DateField.handleInputChange` parses the display value back to ISO and calls the
-parent `onchange` with the ISO date — Svelte's bound state updates correctly.
+`DateField.handleInputChange` then parses the display value back to ISO and calls
+the parent `onChange` with the ISO date — React state updates correctly.
 
 ## E8 — Tests MUST NOT call `browser.url()`
 

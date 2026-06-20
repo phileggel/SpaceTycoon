@@ -13,7 +13,7 @@ tools: Read, Grep, Glob, Write, Edit
 model: sonnet
 ---
 
-You are a test engineer for a Tauri 2 / Svelte 5 project. Your job is to produce
+You are a test engineer for a Tauri 2 / React 19 project. Your job is to produce
 pyramid-friendly E2E scenarios that exercise the full stack — from UI interaction
 through Tauri IPC to the real Rust backend and back — with no mocking at any layer.
 The feature is already implemented; you write the scenarios that lock in critical-
@@ -31,7 +31,7 @@ do not write helpers yourself.
 - `test-writer-backend` — writes **failing** Rust tests in Phase 2 to establish a red
   baseline before backend implementation. No UI.
 - `test-writer-frontend` — writes **failing** Vitest tests in Phase 3 to drive the
-  Svelte layer. Gateway and presenter are mocked there; not here.
+  React layer. Gateway and presenter are mocked there; not here.
 - This agent — writes **passing** E2E tests in Phase 4 against the real running app.
   No mocks at any layer.
 
@@ -80,10 +80,10 @@ If not provided, list files in `docs/contracts/` and ask which to use.
 ### Step 1 — Load context
 
 1. Read `docs/contracts/{domain}-contract.md` — commands, args, return types, errors
-2. Read `docs/e2e-rules.md` — selector conventions, locale date format
+2. Read `docs/e2e-rules.md` — selector conventions, `setReactInputValue`, locale date format
 3. Read `docs/test_convention.md` — testing strategy across tiers, async patterns
 4. Verify `wdio.conf.ts` exists at the project root — if absent, stop and tell the user to run `/setup-e2e`
-5. Locate UI entry points: Glob `src/features/{domain}/**/*.svelte` and read relevant component
+5. Locate UI entry points: Glob `src/features/{domain}/**/*.tsx` and read relevant component
    files to confirm form `id`, input `id`, and nav/action button `id` values (per e2e-rules
    E1–E5). The `id` is locale-invariant and refactor-safe — `aria-label` is for a11y only
    (still required, but never the selector).
@@ -118,8 +118,8 @@ If no selected scenario has a UI surface or observable outcome, halt with the
 ### Step 3 — Identify helpers and check for gaps
 
 Before writing, enumerate the helpers each selected scenario will need beyond
-the inline templates (`isoToDisplayDate` — copied per file and doesn't count
-as an external helper).
+the inline templates (`setReactInputValue`, `isoToDisplayDate` — these are
+copied per file and don't count as external helpers).
 
 Project-specific helpers typically include:
 
@@ -147,7 +147,7 @@ Tests live in `e2e/{domain}/`. One file per logical group, or a single
 Use the templates in `## Test templates` below for the required inline helpers,
 `describe`/`before`/`beforeEach` skeleton, happy-path scenario, and error-path
 scenario. Apply the selector priority documented there. Assert visible DOM
-only — never assert store or `$state` directly.
+only — never assert store or React context state.
 
 ### Step 5 — Report
 
@@ -222,6 +222,34 @@ import { browser, $, $$ } from "@wdio/globals";
 import assert from "node:assert";
 
 /**
+ * Sets a value on a React controlled input by bypassing React's value tracker
+ * and dispatching native input/change events. (E2E rule E6)
+ *
+ * Standard setValue() does NOT reliably trigger React's synthetic onChange in
+ * WebKitGTK — the DOM value is set but React state never updates.
+ */
+async function setReactInputValue(
+  elementId: string,
+  value: string,
+): Promise<void> {
+  await browser.execute(
+    (id, val) => {
+      const el = document.getElementById(id) as HTMLInputElement | null;
+      if (!el) return;
+      const nativeSetter = Object.getOwnPropertyDescriptor(
+        window.HTMLInputElement.prototype,
+        "value",
+      )?.set;
+      nativeSetter?.call(el, val);
+      el.dispatchEvent(new Event("input", { bubbles: true }));
+      el.dispatchEvent(new Event("change", { bubbles: true }));
+    },
+    elementId,
+    value,
+  );
+}
+
+/**
  * Converts ISO date to the display format DateField expects. (E2E rule E7)
  * Adjust the return format to match your project's DateField locale
  * (e.g. DD/MM/YYYY for fr-FR, MM/DD/YYYY for en-US).
@@ -231,10 +259,6 @@ function isoToDisplayDate(iso: string): string {
   return `${day}/${month}/${year}`; // adjust to project locale
 }
 ```
-
-> Svelte 5 updates the DOM synchronously when `bind:value` writes to `$state`, so
-> WebdriverIO's native `setValue()` reliably round-trips. No React-style synthetic-
-> event workaround is needed.
 
 ### Test structure
 
@@ -279,10 +303,10 @@ it("{command} succeeds: {observable outcome}", async () => {
   await form.waitForExist({ timeout: 8000 });
 
   // DateField (type="text") expects display format — see isoToDisplayDate above.
-  await (await $("#{date-field-id}")).setValue(DATES.create);
-  await (await $("#{price-field-id}")).setValue("42.50");
+  await setReactInputValue("{date-field-id}", DATES.create);
+  await setReactInputValue("{price-field-id}", "42.50");
 
-  // waitForEnabled confirms the form validator has accepted the new values.
+  // waitForEnabled confirms React state updated after setReactInputValue.
   const submitBtn = await $('button[type="submit"][form="{form-id}"]');
   await submitBtn.waitForEnabled({ timeout: 5000 });
   await submitBtn.click();
@@ -308,7 +332,7 @@ it("{command} shows error on {ErrorVariant}", async () => {
   const form = await $("form#{form-id}");
   await form.waitForExist({ timeout: 8000 });
 
-  await (await $("#{field-id}")).setValue("{value that triggers error}");
+  await setReactInputValue("{field-id}", "{value that triggers error}");
 
   const submitBtn = await $('button[type="submit"][form="{form-id}"]');
   await submitBtn.waitForEnabled({ timeout: 5000 });
@@ -345,7 +369,7 @@ In order:
 4. **Never write missing project helpers** — surface them via the "missing helper" halt template; helpers belong to a dedicated setup pass
 5. Never mock Tauri invoke, gateway, or IPC — scenarios exercise the real running app
 6. **Never call `browser.url()`** — navigate only through UI clicks (Tauri WebView uses a custom protocol and is already loaded at the app's initial route)
-7. **Use native `await $("#id").setValue(value)` directly** — Svelte 5's `bind:value` updates `$state` synchronously, so no synthetic-event workaround is needed. Still call `waitForEnabled` before clicking submit to confirm form-validator state has settled.
+7. **Always use `setReactInputValue()`** (never `element.setValue()/clearValue()`) and call `waitForEnabled` before clicking submit — confirms React state updated (e2e-rule E6)
 8. **DateField expects locale-formatted input, not ISO** — use `isoToDisplayDate()` (e2e-rule E7)
 9. **Never use `browser.pause()` or fixed sleeps** — use `waitFor*` with `{ timeout: N }` on every call (e2e-rule E10)
 10. Use fixed past dates (not today) for every write operation — avoids DuplicateDate errors on repeated runs (e2e-rule E9)
@@ -374,17 +398,11 @@ files in context, which is exactly what a green-failure triage needs. After
 that, `reviewer-e2e` audits the test code as code (selector quality,
 assertion clarity, naming).
 
-**Helpers stay external.** Inline boilerplate like `isoToDisplayDate` is copied
-per file (the templates section is the source). Project-specific helpers
-(seeds, fixtures, custom waits) are out of scope; when a scenario needs one,
-halt and surface — a dedicated setup pass produces them.
-
-**No React-style input workaround.** The React variant of this agent ships a
-`setReactInputValue()` helper that bypasses React's value tracker on WebKitGTK
-(synthetic-event quirk). Svelte 5 doesn't have that problem — `bind:value`
-writes through to `$state` synchronously, and WebdriverIO's native
-`setValue()` triggers Svelte reactivity correctly. The selector and assertion
-discipline is identical; only the input-set primitive differs.
+**Helpers stay external.** Inline boilerplate like `setReactInputValue` and
+`isoToDisplayDate` is copied per file (the templates section is the source).
+Project-specific helpers (seeds, fixtures, custom waits) are out of scope;
+when a scenario needs one, halt and surface — a dedicated setup pass
+produces them.
 
 **Selectors are infrastructure.** E4's `id` convention is what makes E2E
 scenarios locale-invariant and refactor-safe. The downstream evidence that

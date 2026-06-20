@@ -78,7 +78,7 @@ Run `bash scripts/report-path.sh prune` and store the output as `REPORT_PATH`.
 
 If a `[path]` argument was given, scan only that directory. Otherwise, locate source directories from `ARCHITECTURE.md` or by searching for common roots (`src/`, `infra/`, `lib/`).
 
-Discover candidates with the `Glob` tool (e.g. `{path}/**/*.ts`, `**/*.svelte`, `**/*.rs`), then drop, in context, any path that is a test or generated file or sits under `node_modules/`, `target/`, or `.git/` — `__tests__/`, `.test.`, `.spec.`. `Glob` already returns sorted results, so no `find | grep | sort` pipeline (which would prompt on every run) is needed.
+Discover candidates with the `Glob` tool (e.g. `{path}/**/*.ts`, `**/*.tsx`, `**/*.rs`), then drop, in context, any path that is a test or generated file or sits under `node_modules/`, `target/`, or `.git/` — `__tests__/`, `.test.`, `.spec.`. `Glob` already returns sorted results, so no `find | grep | sort` pipeline (which would prompt on every run) is needed.
 
 ---
 
@@ -140,7 +140,7 @@ Detection:
 
 1. Extract all top-level definition names from the discovered source files.
 2. For each name, use the `Grep` tool to find its definition (not just usage) across the project. Scope by file type and read the matches in context — no shell `grep | grep -v` pipeline (it would prompt on every call):
-   - **TypeScript/Svelte** — pattern `^\s*(export )?(function|const|async function) {SYMBOL}`, `glob: "*.{ts,svelte}"`; ignore matches in `.test.` / `.spec.` / `__tests__` paths.
+   - **TypeScript/TSX** — pattern `^\s*(export )?(function|const|async function) {SYMBOL}`, `glob: "*.{ts,tsx}"`; ignore matches in `.test.` / `.spec.` / `__tests__` paths.
    - **Rust** — pattern `^\s*(pub )?(fn|const) {SYMBOL}`, `glob: "*.rs"`; ignore matches under `/tests/`.
 3. If a name appears as a definition in 2+ files → read both implementations fully → compare bodies.
 4. Only flag when implementations are **substantially similar** (same logic, possibly different variable names or minor adaptations). Skip if the bodies serve clearly different purposes despite sharing a name.

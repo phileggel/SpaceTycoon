@@ -28,7 +28,7 @@ export function bodyName(world: WorldSnapshot | null, bodyId: string): string {
   return world?.bodies.find((body) => body.id === bodyId)?.name ?? bodyId;
 }
 
-export function routeName(world: WorldSnapshot | null, routeId: string): string {
+function routeName(world: WorldSnapshot | null, routeId: string): string {
   return world?.routes.find((route) => route.id === routeId)?.name ?? routeId;
 }
 
@@ -93,7 +93,8 @@ export interface MainState {
   world: WorldSnapshot | null;
   errorMessage: string | null;
   isBusy: boolean;
-  refresh: () => Promise<void>;
+  /** `isAlive` lets a mount effect cancel state writes after unmount (F20). */
+  refresh: (isAlive?: () => boolean) => Promise<void>;
   tick: () => Promise<void>;
   assignToLine: (shipId: string, lineId: string) => Promise<void>;
   unassign: (shipId: string) => Promise<void>;
@@ -108,20 +109,26 @@ export function useMainState(): MainState {
   const [errorMessage, setErrorMessage] = useState<string | null>(null);
   const [isBusy, setIsBusy] = useState(false);
 
-  const run = useCallback(async (command: () => Promise<WorldSnapshot>) => {
-    setIsBusy(true);
-    setErrorMessage(null);
-    try {
-      setWorld(await command());
-    } catch (error) {
-      setErrorMessage(error instanceof Error ? error.message : "World command failed");
-      logger.error("world command failed", { error });
-    } finally {
-      setIsBusy(false);
-    }
-  }, []);
+  const run = useCallback(
+    async (command: () => Promise<WorldSnapshot>, isAlive: () => boolean = () => true) => {
+      setIsBusy(true);
+      setErrorMessage(null);
+      try {
+        const next = await command();
+        if (isAlive()) setWorld(next);
+      } catch (error) {
+        if (isAlive()) {
+          setErrorMessage(error instanceof Error ? error.message : "World command failed");
+        }
+        logger.error("world command failed", { error });
+      } finally {
+        if (isAlive()) setIsBusy(false);
+      }
+    },
+    [],
+  );
 
-  const refresh = useCallback(() => run(getWorldSnapshot), [run]);
+  const refresh = useCallback((isAlive?: () => boolean) => run(getWorldSnapshot, isAlive), [run]);
   const tick = useCallback(() => run(advanceTick), [run]);
   const assignToLine = useCallback(
     (shipId: string, lineId: string) => run(() => assignShipToLine(shipId, lineId)),

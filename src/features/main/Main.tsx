@@ -23,8 +23,12 @@ export function Main() {
   const { world, errorMessage, isBusy, refresh, tick, assignToLine, unassign } = useMainState();
 
   useEffect(() => {
+    let isMounted = true;
     logger.info("main mounted");
-    void refresh();
+    void refresh(() => isMounted);
+    return () => {
+      isMounted = false;
+    };
   }, [refresh]);
 
   const ship = world?.ships[0];

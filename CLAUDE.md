@@ -1,8 +1,8 @@
 # SpaceTycoon
 
-2D interplanetary transport tycoon. Tauri 2 + Svelte 5 + Tailwind v4 +
+2D interplanetary transport tycoon. Tauri 2 + React 19 + Tailwind v4 +
 PixiJS + Rust, scaffolded with
-[claude-kit](https://github.com/phileggel/claude-kit) — Svelte branch,
+[claude-kit](https://github.com/phileggel/claude-kit) — React stream,
 pinned via `.claude/kit.config.json`.
 
 > **This is a game project, not a CRUD app.** Several kit defaults are
@@ -49,7 +49,7 @@ and full quality suite pre-push. To opt out, pre-set
    `npm install`, `cargo test`) when a recipe exists in `common.just`
    or `justfile`. The recipes encode quality discipline.
 3. **Plan before implementation.** An implementation task is any code
-   file change (`.rs`, `.ts`, `.svelte`, `.svelte.ts`, `.css`,
+   file change (`.rs`, `.ts`, `.tsx`, `.css`,
    migrations, configs). Before touching code: list exact file paths,
    name specific functions/methods/components, separate by
    architectural layer (backend / frontend / E2E / docs), call out
@@ -151,7 +151,8 @@ refactor.
 2. **Frontend layout** — kit F1 + F28 in `docs/frontend-rules.md`.
    Four buckets `features/` / `shell/` / `ui/` / `infra/` +
    framework-resource exception (`styles/`, `assets/`, `public/`).
-   Reactive state in `.svelte.ts`; `$state` never in plain `.ts`.
+   Component logic in colocated hooks (`useX.ts`); app-wide state in
+   Zustand stores under `infra/`.
 
 **Pre-V0 prototype exception**: `src-tauri/src/use_cases/tick_world/world.rs`
 currently holds all domain types. Intentional scaffolding — types
@@ -224,10 +225,10 @@ Kit convention docs (`backend-rules.md`, `frontend-rules.md`,
 
 - **Commits** — Conventional (`feat:`, `fix:`, `chore:`, …). ≤72-char
   title, ≤5-line body (enforced by the kit's `commit-msg` hook).
-- **Style** — Svelte 5 (runes, `.svelte.ts` reactive modules); Rust
+- **Style** — React 19 (function components, colocated hooks); Rust
   traits for repositories; pure functions for presenters.
 - **Lints** — Oxlint + Biome (FE), Clippy + rustfmt (BE),
-  `svelte-check` (FE types). All must pass.
+  `tsc --noEmit` (FE types). All must pass.
 - **Documentation language** — English.
 - **Decisions** — edit `docs/roadmap.md` directly for SpaceTycoon-level
   choices; reserve `/adr-writer` for cross-cutting architectural
@@ -239,7 +240,7 @@ Kit convention docs (`backend-rules.md`, `frontend-rules.md`,
 
 ```bash
 just sync-kit                          # latest release on the pinned stream
-just sync-kit svelte-v0.2.0+4.7.2      # pin to a specific tag (Svelte stream)
+just sync-kit v4.18.1                   # pin to a specific tag (React stream)
 ```
 
 `.claude/kit.config.json` selects the tag stream (`svelte-v*` vs

@@ -22,6 +22,7 @@ not _what to do_.
 - Context: branch `ci/adapt-gold-ci` @ `70f3baa`
 - Severity: 🟡
 - Observation: `npm audit --omit=dev` reports a production advisory — a ReDoS in Svelte's `<svelte:element>` tag validation — meaning the resolved `svelte@5` is below the patched release. The new cron-only security-audit workflow will flag this on its first scheduled run.
+- Resolved: 2026-06-20 — the React migration removed `svelte` from `package.json` entirely, eliminating the advisory.
 
 ## 2026-06-07 — the entire World lives behind one global RwLock
 
@@ -61,12 +62,12 @@ not _what to do_.
 - Where: src/infra/gateway/world.ts (`unwrap`)
 - Context: branch `feat/ship-lines` @ `0ca24be`
 - Severity: 🟡
-- Observation: The gateway `unwrap` throws `new Error(error.code)` for the typed `TickWorldError`/`LogisticsError` union, discarding the structured `code` before it reaches the viewmodel — so `MainState.errorMessage` holds a raw code string (e.g. `"ShipNotAtLineStop"`) rendered verbatim in the error alert. Low-frequency in V0 because line eligibility pre-screens these errors and disables the assign button before they can fire. A presenter mapping `LogisticsError.code → i18n` (the F27 pipeline) is the post-V0 fix as the logistics command set grows. Related: `MainState.shipStatus` resolves via `t()` directly instead of returning an i18n key like the reworked `blockerReason` — same presenter-purity gap.
+- Observation: The gateway `unwrap` throws `new Error(error.code)` for the typed `TickWorldError`/`LogisticsError` union, discarding the structured `code` before it reaches the viewmodel — so `useMainState`'s `errorMessage` holds a raw code string (e.g. `"ShipNotAtLineStop"`) rendered verbatim in the error alert. Low-frequency in V0 because line eligibility pre-screens these errors and disables the assign button before they can fire. A presenter mapping `LogisticsError.code → i18n` (the F27 pipeline) is the post-V0 fix as the logistics command set grows. Related: the `shipStatus` presenter resolves via `t()` directly instead of returning an i18n key like the reworked `blockerReason` — same presenter-purity gap.
 
 ## 2026-06-07 — visual proof not captured for the Main UI (infra absent)
 
 - Found by: manual (Phase 3)
-- Where: src/features/main/Main.svelte / scripts/visual-proof-capture.mjs
+- Where: src/features/main/Main.tsx / scripts/visual-proof-capture.mjs
 - Context: branch `feat/ship-lines` @ `0ca24be`
 - Severity: 🔵
-- Observation: `/visual-proof` was skipped for this feature: Playwright is not installed and there is no per-component preview harness, so capturing screenshots of the idle / running / ineligible-with-reason states would require a one-time `/setup`-style bootstrap. The states are behaviour-verified by the 9 `Main.svelte` integration tests in the interim. A future `/setup-visual-proof` would install Playwright + a preview harness and let the screenshot artifact be generated.
+- Observation: `/visual-proof` was skipped for this feature: Playwright is not installed and there is no per-component preview harness, so capturing screenshots of the idle / running / ineligible-with-reason states would require a one-time `/setup`-style bootstrap. The states are behaviour-verified by the 9 `Main.integration.test.tsx` integration tests in the interim. A future `/setup-visual-proof` would install Playwright + a preview harness and let the screenshot artifact be generated.

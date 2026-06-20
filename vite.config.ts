@@ -1,14 +1,11 @@
 import path from "node:path";
-import { svelte } from "@sveltejs/vite-plugin-svelte";
+import react from "@vitejs/plugin-react";
 import tailwindcss from "@tailwindcss/vite";
 /// <reference types="vitest" />
-import { svelteTesting } from "@testing-library/svelte/vite";
 import { defineConfig } from "vite";
 
 export default defineConfig({
-  // `svelteTesting` adds the browser resolve condition + auto-cleanup that
-  // @testing-library/svelte component mounting needs under vitest/jsdom.
-  plugins: [svelte(), tailwindcss(), svelteTesting()],
+  plugins: [react(), tailwindcss()],
   clearScreen: false,
   server: {
     port: 1420,
@@ -22,15 +19,15 @@ export default defineConfig({
   },
   test: {
     environment: "jsdom",
-    include: ["src/**/*.{test,spec}.{ts,svelte.ts}"],
+    include: ["src/**/*.{test,spec}.{ts,tsx}"],
     globals: false,
     setupFiles: ["./src/vitest-setup.ts"],
     coverage: {
       provider: "v8",
       reporter: ["lcov", "text-summary"],
       reportsDirectory: "./coverage/frontend",
-      include: ["src/**/*.{ts,svelte,svelte.ts}"],
-      exclude: ["src/bindings.ts", "src/vitest-setup.ts", "src/**/*.{test,spec}.{ts,svelte.ts}"],
+      include: ["src/**/*.{ts,tsx}"],
+      exclude: ["src/bindings.ts", "src/vitest-setup.ts", "src/**/*.{test,spec}.{ts,tsx}"],
     },
   },
 });

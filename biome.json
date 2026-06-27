@@ -1,7 +1,14 @@
 {
   "$schema": "https://biomejs.dev/schemas/1.9.4/schema.json",
   "files": {
-    "ignore": ["dist", "node_modules", "src-tauri/target", "src-tauri/gen", "src/bindings.ts"]
+    "ignore": [
+      "dist",
+      "node_modules",
+      "coverage",
+      "src-tauri/target",
+      "src-tauri/gen",
+      "src/bindings.ts"
+    ]
   },
   "formatter": {
     "enabled": true,

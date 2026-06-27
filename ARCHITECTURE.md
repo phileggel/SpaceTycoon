@@ -14,13 +14,15 @@ code state) do not require an entry.
 
 ## Status
 
-**Pre-V0 — manual-tick prototype running the Earth↔Station ship line.**
-A user-driven "advance tick" button shuttles a ferry along a **Line**
-(a cyclic itinerary of routes) on the Earth↔Station loop. The player
-assigns the ship to a Line once; it auto-shuttles
+**Pre-V0 — auto-ticking prototype running the Earth↔Station ship line.**
+A frontend speed control (pause / slow / medium / fast) advances the world
+clock by driving `advance_tick` on a timed loop. A ferry shuttles along a
+**Line** (a cyclic itinerary of routes) on the Earth↔Station loop: the
+player assigns the ship once and it auto-shuttles
 (`Loading → InTransit → arrive(+reward) → Loading …`) until unassigned.
 The player can also **build** ships (engine + payload) and **scrap** them.
-Seven Tauri commands wired. No persistence, no real-time scheduler.
+Seven Tauri commands wired. No persistence; the real-time tick is
+FE-driven (the backend scheduler remains deferred).
 
 What works end-to-end:
 
@@ -46,9 +48,10 @@ The ship builder ships end-to-end: the `shipyard` feature's inline
 `BuilderPanel` previews a candidate (engine + payload) and builds it; the
 fleet list shows each ship's blocks + age with a confirm-gated scrap.
 
-What's missing for V0: real-time tick scheduler, save/load, economy
-(stockpiles + prices + closed loop), multi-ship line assignment (V0.1
-assigns the first ship only), multi-engine progression (Mk II+).
+What's missing for V0: backend real-time scheduler (the tick is
+FE-driven for now), save/load, economy (stockpiles + prices + closed
+loop), multi-ship line assignment (V0.1 assigns the first ship only),
+multi-engine progression (Mk II+).
 
 ---
 
@@ -187,6 +190,7 @@ src/
 │   ├── main/
 │   │   ├── Main.tsx                    # ★ the manual-tick page UI (fleet list + scrap; reads useMainState)
 │   │   ├── useMainState.ts             # useMainState hook + pure display presenters
+│   │   ├── useTicker.ts                # FE world-clock: speed control drives advance_tick
 │   │   ├── useMainState.test.ts        # ★ hook + presenter suite
 │   │   └── Main.integration.test.tsx   # ★ component suite (testing-library/react)
 │   ├── shipyard/                       # ★ inline ship builder (SHB-060)

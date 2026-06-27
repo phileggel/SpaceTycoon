@@ -80,6 +80,22 @@ not _what to do_.
 - Severity: 🔵
 - Observation: Error/destructive surfaces use raw `text-red-100` / `border-red-400/60` / `bg-red-950/40` rather than a shared M3 error token (e.g. a `text-error` alias). The pattern pre-dates this branch (the main error alert); the SHB builder + scrap-confirm follow it for consistency. Best fixed as one M3-token migration across all error surfaces, not per-component.
 
+## 2026-06-27 — i18n keys use kebab-case, not the F-rules snake_case
+
+- Found by: reviewer-frontend, reviewer-arch
+- Where: src/infra/i18n/locales/en.json (whole file)
+- Context: branch `feat/v0.1.0` @ SHB / tick-speed
+- Severity: 🔵
+- Observation: `docs/i18n-rules.md` prescribes snake_case for every key segment (`auth.login_form.submit_button`); the locale file is uniformly kebab-case for multi-word segments (`main.ship.idle-at`, `simulation.speed-label`, `builder.build-cost`). New SHB/ticker keys followed the established kebab pattern to keep the file internally consistent rather than introduce a mixed standard. A one-shot rename of the whole file to snake_case (keys + all `t("…")` call sites) is the gold fix.
+
+## 2026-06-27 — `features/main/` sub-features are not in their own subfolders (F2)
+
+- Found by: reviewer-arch
+- Where: src/features/main/ (Main.tsx, useMainState.ts, useTicker.ts at the feature root)
+- Context: branch `feat/v0.1.0` @ tick-speed
+- Severity: 🔵
+- Observation: F2 wants each sub-feature in its own snake_case subfolder (e.g. `features/main/game_view/`) with its component + hooks + tests colocated. `features/main/` keeps everything flat at the root. Harmless at current size; revisit if the main view splits into multiple distinct surfaces.
+
 ## 2026-06-27 — features lack an `index.ts` public surface (F1)
 
 - Found by: reviewer-arch

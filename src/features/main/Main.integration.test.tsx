@@ -295,4 +295,31 @@ describe("Main component", () => {
     await screen.findByTestId("main-unassign-ship1");
     expect(screen.queryByTestId("main-scrap-ship1")).not.toBeInTheDocument();
   });
+
+  // ── Tick speed control (replaces the manual advance-tick button) ─────────
+
+  it("renders the four speed controls with pause active by default", async () => {
+    vi.mocked(gateway.getWorldSnapshot).mockResolvedValue(makeSnapshot());
+
+    render(<Main />);
+
+    await screen.findByTestId("simulation-speed-pause");
+    for (const speed of ["pause", "slow", "medium", "fast"]) {
+      expect(screen.getByTestId(`simulation-speed-${speed}`)).toBeInTheDocument();
+    }
+    expect(screen.getByTestId("simulation-speed-pause")).toHaveAttribute("aria-checked", "true");
+    expect(screen.getByTestId("simulation-speed-fast")).toHaveAttribute("aria-checked", "false");
+  });
+
+  it("marks the selected speed active when clicked", async () => {
+    vi.mocked(gateway.getWorldSnapshot).mockResolvedValue(makeSnapshot());
+
+    render(<Main />);
+
+    const fast = await screen.findByTestId("simulation-speed-fast");
+    fireEvent.click(fast);
+
+    expect(fast).toHaveAttribute("aria-checked", "true");
+    expect(screen.getByTestId("simulation-speed-pause")).toHaveAttribute("aria-checked", "false");
+  });
 });

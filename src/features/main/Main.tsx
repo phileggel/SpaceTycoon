@@ -14,6 +14,7 @@ import {
   shipStatus,
   useMainState,
 } from "./useMainState";
+import { TICK_SPEEDS, useTicker } from "./useTicker";
 
 /** The line a ship is currently running, if any (Loading / InTransit). */
 function assignedLineId(shipState: ShipView["state"]): string | null {
@@ -32,6 +33,7 @@ export function Main() {
     scrap,
     applySnapshot,
   } = useMainState();
+  const { speed, setSpeed } = useTicker(tick);
 
   useEffect(() => {
     let isMounted = true;
@@ -66,15 +68,28 @@ export function Main() {
             <p className="text-xs uppercase text-slate-400">{t("main.tick.label")}</p>
             <p className="text-2xl font-bold text-accent">{world?.tick ?? "-"}</p>
           </div>
-          <button
-            id="simulation-advance-tick"
-            className="border border-white/20 px-4 py-2 font-semibold text-slate-100 disabled:cursor-not-allowed disabled:opacity-50"
-            disabled={isBusy}
-            onClick={() => tick()}
-            type="button"
+          <div
+            className="flex items-stretch overflow-hidden border border-white/20"
+            role="radiogroup"
+            aria-label={t("main.simulation.speed-label")}
           >
-            {t("main.simulation.advance-tick")}
-          </button>
+            {TICK_SPEEDS.map((option) => (
+              <button
+                key={option}
+                id={`simulation-speed-${option}`}
+                data-testid={`simulation-speed-${option}`}
+                className={`px-3 py-2 text-sm font-semibold ${
+                  speed === option ? "bg-accent text-deep" : "text-slate-300 hover:bg-white/10"
+                }`}
+                role="radio"
+                aria-checked={speed === option}
+                onClick={() => setSpeed(option)}
+                type="button"
+              >
+                {t(`main.simulation.${option}`)}
+              </button>
+            ))}
+          </div>
         </div>
       </header>
 

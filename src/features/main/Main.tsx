@@ -54,6 +54,15 @@ export function Main() {
             <p className="text-xs uppercase text-slate-400">{t("main.tick.label")}</p>
             <p className="text-2xl font-bold text-accent">{world?.tick ?? "-"}</p>
           </div>
+          <button
+            id="simulation-advance-tick"
+            className="border border-white/20 px-4 py-2 font-semibold text-slate-100 disabled:cursor-not-allowed disabled:opacity-50"
+            disabled={isBusy}
+            onClick={() => tick()}
+            type="button"
+          >
+            {t("main.simulation.advance-tick")}
+          </button>
         </div>
       </header>
 
@@ -116,15 +125,6 @@ export function Main() {
                       {t("main.lines.unassign")}
                     </button>
                   )}
-                  <button
-                    id="simulation-advance-tick"
-                    className="border border-white/20 px-4 py-2 font-semibold text-slate-100 disabled:cursor-not-allowed disabled:opacity-50"
-                    disabled={isBusy}
-                    onClick={() => tick()}
-                    type="button"
-                  >
-                    {t("main.ship.advance-tick")}
-                  </button>
                 </div>
               </div>
 

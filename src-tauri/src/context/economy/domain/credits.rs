@@ -24,10 +24,11 @@ impl Credits {
     pub const fn add(self, other: Credits) -> Credits {
         Credits(self.0 + other.0)
     }
-}
 
-/// Flat reward granted on every completed journey (InTransit →
-/// IdleAtBody transition). V0 has one fixed amount; tier- or
-/// distance-weighted rewards will replace this constant when the
-/// pricing model arrives.
-pub const JOURNEY_REWARD: Credits = Credits::new(1000);
+    /// Deduct `amount`. The balance may go below zero — operating costs can
+    /// leave the player in debt and there is no bankruptcy state in V1
+    /// (SHB-036). Build affordability is gated separately (SHB-012).
+    pub const fn spend(self, amount: Credits) -> Credits {
+        Credits(self.0 - amount.0)
+    }
+}

@@ -49,6 +49,7 @@ enum ShipState {
         line_id: LineId,
         route_id: RouteId,
         body_id: BodyId,
+        dwell_ticks: Tick,   // ticks spent in the turnaround dwell (SHB-051)
     },
     InTransit {
         line_id: LineId,
@@ -61,15 +62,19 @@ enum ShipState {
 }
 
 // World projection returned by every command. Adds `lines` + `line_eligibilities`;
-// `route_eligibilities` is removed with per-route assignment.
+// `route_eligibilities` is removed with per-route assignment. SHB makes `ships`
+// a resolved `ShipView` (engine/payload/age) and adds the two build catalogs —
+// see the fleet contract for those shapes.
 struct WorldSnapshot {
     tick: Tick,
     credits: Credits,
     bodies: Vec<Body>,
     routes: Vec<Route>,
-    ships: Vec<Ship>,
+    ships: Vec<ShipView>,                  // SHB: resolved engine + payload + age
     lines: Vec<Line>,
     line_eligibilities: Vec<LineEligibility>,
+    engine_catalog: Vec<EngineSpec>,       // SHB-060 (fleet contract)
+    payload_catalog: Vec<PayloadSpec>,     // SHB-060 (fleet contract)
 }
 ```
 
@@ -86,3 +91,4 @@ struct WorldSnapshot {
 ## Changelog
 
 - 2026-06-06 — Added by `ship-lines` (LIN): `assign_ship_to_line`, `unassign_ship`. Removed `assign_ship_to_route`. `WorldSnapshot` gains `lines` + `line_eligibilities` (drops `route_eligibilities`); `ShipState.Loading` / `InTransit` gain `line_id`. `LineEligibility.blocker` modeled as `Option<EligibilityBlocker>` (matches existing route-eligibility shape; per contract-reviewer).
+- 2026-06-27 — Amended by `ship-builder` (SHB): `ShipState.Loading` gains `dwell_ticks` (SHB-051); `WorldSnapshot.ships` becomes `Vec<ShipView>` and the snapshot gains `engine_catalog` + `payload_catalog` (shapes owned by the fleet contract).

@@ -35,18 +35,18 @@ not _what to do_.
 ## 2026-06-07 — tick_world read commands still use Result<\_, String>
 
 - Found by: reviewer-backend, reviewer-arch
-- Where: src-tauri/src/use_cases/tick_world/api.rs (`get_world_snapshot`, `advance_tick`) + world.rs (`snapshot_for_ship` returns anyhow::Result)
-- Context: branch `feat/ship-lines` @ `0ca24be`
+- Where: src-tauri/src/use_cases/tick_world/api.rs (`get_world_snapshot`, `advance_tick`)
+- Context: branch `feat/ship-lines` @ `0ca24be`; still open on `feat/v0.1.0` (SHB)
 - Severity: 🟡
-- Observation: `get_world_snapshot` and `advance_tick` predate the typed-error work and still return `Result<WorldSnapshot, String>`, collapsing failures into an opaque string the FE cannot narrow on a `code`. Now that `TickWorldError` exists (built for assign/unassign), these two and the underlying `snapshot_for_ship` (anyhow) could migrate to the same composite for a uniform typed wire surface.
+- Observation: `get_world_snapshot` and `advance_tick` predate the typed-error work and still return `Result<WorldSnapshot, String>`, collapsing failures into an opaque string the FE cannot narrow on a `code`. SHB made the underlying `World::snapshot` / `advance_tick` infallible (the `anyhow`/`snapshot_for_ship` seam is gone), so the only remaining issue is the `String` lock-poison wrapper in these two commands — they could surface `TickWorldError::UnknownError` like the mutating commands for a uniform typed wire.
 
 ## 2026-06-07 — capability tier is a stringly-typed rank with a duplicated ladder
 
 - Found by: reviewer-backend, reviewer-arch
-- Where: src-tauri/src/use_cases/tick_world/world.rs (`TIERS` + `tier_rank`) and context/logistics/domain/line.rs (`required_tier`'s local `TIERS`)
-- Context: branch `feat/ship-lines` @ `0ca24be`
+- Where: context/logistics (`LogisticsError::TierTooLow`, `EligibilityBlocker::TierTooLow`) + context/logistics/domain/line.rs (`required_tier`'s local `TIERS`)
+- Context: branch `feat/ship-lines` @ `0ca24be`; partially resolved on `feat/v0.1.0` (SHB)
 - Severity: 🟡
-- Observation: Capability tier is a `&str` ranked against a `TIERS` slice now defined twice (world.rs and line.rs), and several `tier_rank(...).expect("validated at boot")` calls rely on a load-time invariant. A `Tier` value object (`#[derive(PartialOrd, Ord)] enum Tier { Ferry, Lunar, … }`) in one shared location would remove the duplication and the runtime `expect`s.
+- Observation: SHB introduced `fleet::Tier` (`#[derive(Ord)] enum Tier { Ferry, … }`) and `world.rs` now ranks via it, removing that duplication. **Remaining**: `LogisticsError`/`EligibilityBlocker` still carry tier as `String`, and `line.rs::required_tier` still returns a `&str` from a local `TIERS` slice — bridged to `Tier` in the `tick_world` aggregator. A `[DECISION]` is open on whether `Tier` is fleet-owned or belongs in `shared/domain/` (shared kernel) so logistics can reference it without a cross-context import (kit B13).
 
 ## 2026-06-07 — Line couples to cartography Route; stops/required_tier panic on missing routes
 
@@ -71,3 +71,27 @@ not _what to do_.
 - Context: branch `feat/ship-lines` @ `0ca24be`
 - Severity: 🔵
 - Observation: `/visual-proof` was skipped for this feature: Playwright is not installed and there is no per-component preview harness, so capturing screenshots of the idle / running / ineligible-with-reason states would require a one-time `/setup`-style bootstrap. The states are behaviour-verified by the 9 `Main.integration.test.tsx` integration tests in the interim. A future `/setup-visual-proof` would install Playwright + a preview harness and let the screenshot artifact be generated.
+
+## 2026-06-27 — backend `tracing` logs lack the `target: BACKEND` field
+
+- Found by: reviewer-backend
+- Where: src-tauri/src/use_cases/tick_world/api.rs (all `tracing::error!` lock-poison calls)
+- Context: branch `feat/v0.1.0` @ SHB
+- Severity: 🔵
+- Observation: kit B29/B30 want backend-specific logs tagged `target: BACKEND` against a named `BACKEND` constant in `shared::infrastructure::logger`. That constant does not exist yet, so every `tracing::error!` (the pre-existing assign/unassign ones and the three new build/preview/scrap ones) omits the target. Introducing the logger constant + tagging all call sites is a single small infra sweep.
+
+## 2026-06-27 — orchestrator/composite typed-error seams
+
+- Found by: reviewer-arch, reviewer-backend
+- Where: src-tauri/src/use_cases/tick_world/orchestrator.rs + context/fleet/application/error.rs
+- Context: branch `feat/v0.1.0` @ SHB
+- Severity: 🔵
+- Observation: Two small seams in the use-case error model. (1) The `orchestrator` functions return BC-specific errors (`LogisticsError` / `FleetError`) rather than the `TickWorldError` composite; the conversion happens via `?` + `#[from]` at the api.rs boundary. Consistent, but means the aggregator leaks BC error types. (2) `FleetError::ShipNotFound` shares its wire `code` + shape (`{ code, ship_id }`) with `LogisticsError::ShipNotFound` — a deliberate, FE-transparent overlap (identical concept → identical message), kept because renaming has no user-facing benefit; revisit only if the two ever need to diverge.
+
+## 2026-06-27 — fleet `BalanceConfig` holds non-fleet config
+
+- Found by: reviewer-arch
+- Where: src-tauri/src/context/fleet/domain/config.rs (`TimeConfig`, `EconomyConfig.starting_credits`)
+- Context: branch `feat/v0.1.0` @ SHB
+- Severity: 🔵
+- Observation: `BalanceConfig` lives in `fleet/domain` (defensible — its `EngineSpec`/`PayloadSpec` reference `Tier`, so `shared/domain` ownership would invert the dependency). But two sub-fields read cross-cutting: `TimeConfig` (`tick_hours`, `turnaround_ticks` — scheduler concerns) and `EconomyConfig.starting_credits` (an economy seed). When a dedicated tick/economy config type is formalized, these could migrate to `shared/domain/`, leaving `BalanceConfig` holding only the catalogs.

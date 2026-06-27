@@ -4,6 +4,7 @@
 //! `TickWorldTask` sub-enum. The composite is `#[serde(untagged)]` so the
 //! wrappers vanish on the wire — every variant emits `{ "code": "..." }`.
 
+use crate::context::fleet::FleetError;
 use crate::context::logistics::LogisticsError;
 
 /// tick_world-specific failure codes (catch-alls / cross-cutting guards).
@@ -24,6 +25,8 @@ pub enum TickWorldTask {
 pub enum TickWorldError {
     #[error(transparent)]
     Logistics(#[from] LogisticsError),
+    #[error(transparent)]
+    Fleet(#[from] FleetError),
     #[error(transparent)]
     Task(#[from] TickWorldTask),
 }

@@ -9,16 +9,19 @@
 | --------------- | -------------------------------------------- | --------------- | ---------------------------------------------------------- |
 | `build_ship`    | `BuildShipArgs { engine_id, payload_id }`    | `WorldSnapshot` | `EngineNotFound`, `PayloadNotFound`, `InsufficientCredits` |
 | `preview_build` | `PreviewBuildArgs { engine_id, payload_id }` | `BuildPreview`  | `EngineNotFound`, `PayloadNotFound`                        |
-| `scrap_ship`    | `ScrapShipArgs { ship_id }`                  | `WorldSnapshot` | `ShipNotFound`, `ShipBusy`                                 |
+| `scrap_ship`    | `ScrapShipArgs { ship_id }`                  | `WorldSnapshot` | `ShipNotFound`, `ShipNotIdle`                              |
 
 > `build_ship` (SHB-010/011/012/013/015) assembles one engine + one payload,
 > debits the combined build cost, and spawns the ship idle at Earth.
 > `preview_build` (SHB-017) is a pure read — it derives the candidate's stats
 > and costs without creating a ship or charging credits, so it carries no
-> credit error. `scrap_ship` (SHB-040/041) removes an idle ship; `ShipBusy`
-> rejects a ship that is loading or in transit (mirrors the logistics
-> not-idle vocabulary — a scrappable ship must be idle and therefore
-> unassigned).
+> credit error. `scrap_ship` (SHB-040/041) removes an idle ship; `ShipNotIdle`
+> rejects a ship that is loading or in transit (a scrappable ship must be idle
+> and therefore unassigned). The code is distinct from `LogisticsError::ShipBusy`
+> so the composite `TickWorldError` keeps unique discriminants (error-model.md).
+> `ShipNotFound` is shared by name with `LogisticsError::ShipNotFound`: identical
+> concept, identical wire shape (`{ code, ship_id }`), so the FE maps both to one
+> message — a deliberate, FE-transparent overlap.
 >
 > `get_world_snapshot` and `advance_tick` keep their existing no-arg →
 > `WorldSnapshot` signatures. Their _behavior_ changes — per-tick maintenance,
@@ -79,8 +82,9 @@ enum Tier {
 }
 
 // Catalog entries the builder lists (SHB-060). Fixed reference data (SHB-014),
-// carried additively on every `WorldSnapshot`.
-struct EngineCatalogEntry {
+// carried additively on every `WorldSnapshot`. (Wire names `EngineSpec` /
+// `PayloadSpec` — the catalog spec doubles as the wire entry.)
+struct EngineSpec {
     id: EngineId,
     brand: String,
     model: String,
@@ -90,7 +94,7 @@ struct EngineCatalogEntry {
     build_cost: Credits,
 }
 
-struct PayloadCatalogEntry {
+struct PayloadSpec {
     id: PayloadId,
     payload_type: PayloadType,
     size: u32,
@@ -115,8 +119,8 @@ struct BuildPreview {
 struct WorldSnapshot {
     // …existing fields (tick, credits, bodies, routes, ships, lines,
     //   line_eligibilities)…
-    engine_catalog: Vec<EngineCatalogEntry>,
-    payload_catalog: Vec<PayloadCatalogEntry>,
+    engine_catalog: Vec<EngineSpec>,
+    payload_catalog: Vec<PayloadSpec>,
 }
 ```
 
@@ -140,3 +144,4 @@ struct WorldSnapshot {
 ## Changelog
 
 - 2026-06-27 — Added by `ship-builder` (SHB): `build_ship`, `preview_build`, `scrap_ship`. `WorldSnapshot` gains `engine_catalog` + `payload_catalog`, and each `Ship` gains `engine` (`ShipEngine`) + `payload` (`ShipPayload`) with per-block `age`. New shared types: `ShipEngine`, `ShipPayload`, `PayloadType`, `Tier`, `EngineCatalogEntry`, `PayloadCatalogEntry`, `BuildPreview`.
+- 2026-06-27 — Reconciled with implementation: catalog wire types are `EngineSpec` / `PayloadSpec` (not `EngineCatalogEntry` / `PayloadCatalogEntry`); `scrap_ship` busy error is `ShipNotIdle` (distinct code from `LogisticsError::ShipBusy`).

@@ -1,0 +1,90 @@
+{
+  "time": {
+    "tick_hours": 6,
+    "turnaround_ticks": 4
+  },
+  "economy": {
+    "starting_credits": 0,
+    "base_fare": 1000,
+    "fuel_leg_factor": 200,
+    "engine_maint_base": 20,
+    "payload_maint_base": 5,
+    "aging_ticks": {
+      "engine": 7300,
+      "payload": 14600
+    }
+  },
+  "engines": [
+    {
+      "id": "chemical-mk1",
+      "brand": "Tsiolkovsky Dynamics",
+      "model": "TD-1 Pioneer",
+      "mark": "Mk I",
+      "power": 1,
+      "tier": "ferry",
+      "build_cost": 400000
+    },
+    {
+      "id": "ntr-mk1",
+      "brand": "Orion Atomics",
+      "model": "OA-2 Nerva",
+      "mark": "Mk I",
+      "power": 2,
+      "tier": "ferry",
+      "build_cost": 600000
+    },
+    {
+      "id": "plasma-mk1",
+      "brand": "Ad Astra",
+      "model": "AX-3 Helios",
+      "mark": "Mk I",
+      "power": 3,
+      "tier": "ferry",
+      "build_cost": 800000
+    }
+  ],
+  "payloads": [
+    {
+      "id": "passenger-1",
+      "payload_type": "passenger",
+      "size": 1,
+      "capacity": 10,
+      "build_cost": 170000
+    },
+    {
+      "id": "passenger-2",
+      "payload_type": "passenger",
+      "size": 2,
+      "capacity": 25,
+      "build_cost": 300000
+    },
+    {
+      "id": "passenger-3",
+      "payload_type": "passenger",
+      "size": 3,
+      "capacity": 60,
+      "build_cost": 500000
+    },
+    {
+      "id": "freight-1",
+      "payload_type": "freight",
+      "size": 1,
+      "capacity": 10,
+      "build_cost": 170000
+    },
+    {
+      "id": "freight-2",
+      "payload_type": "freight",
+      "size": 2,
+      "capacity": 25,
+      "build_cost": 300000
+    },
+    {
+      "id": "freight-3",
+      "payload_type": "freight",
+      "size": 3,
+      "capacity": 60,
+      "build_cost": 500000
+    }
+  ]
+}

@@ -13,9 +13,28 @@ vi.mock("@/infra/logger", () => ({
   logger: { info: vi.fn(), error: vi.fn(), warn: vi.fn(), debug: vi.fn() },
 }));
 
-import type { WorldSnapshot } from "@/infra/gateway/world";
+import type { ShipView, WorldSnapshot } from "@/infra/gateway/world";
 import * as gateway from "@/infra/gateway/world";
 import { Main } from "./Main";
+
+// A resolved fleet ship (ShipView) carrying the baseline engine + payload.
+function makeShip(state: ShipView["state"]): ShipView {
+  return {
+    id: "ship1",
+    name: "Pioneer",
+    engine: {
+      id: "chemical-mk1",
+      brand: "Tsiolkovsky Dynamics",
+      model: "TD-1 Pioneer",
+      mark: "Mk I",
+      power: 1,
+      tier: "ferry",
+      age: 0,
+    },
+    payload: { id: "passenger-1", payload_type: "passenger", size: 1, capacity: 10, age: 0 },
+    state,
+  };
+}
 
 function makeSnapshot(overrides: Partial<WorldSnapshot> = {}): WorldSnapshot {
   return {
@@ -31,18 +50,13 @@ function makeSnapshot(overrides: Partial<WorldSnapshot> = {}): WorldSnapshot {
         name: "Earth → Station",
         from_body_id: "earth",
         to_body_id: "earth-station",
-        duration_ticks: 5,
+        duration_ticks: 3,
         min_tier: "ferry",
       },
     ],
-    ships: [
-      {
-        id: "ship1",
-        name: "Pioneer",
-        class: "ferry",
-        state: { kind: "IdleAtBody", body_id: "earth" },
-      },
-    ],
+    ships: [makeShip({ kind: "IdleAtBody", body_id: "earth" })],
+    engine_catalog: [],
+    payload_catalog: [],
     lines: [
       { id: "line-alpha", name: "Alpha Loop", route_ids: ["r1"] },
       { id: "line-beta", name: "Beta Circuit", route_ids: ["r1"] },
@@ -98,17 +112,13 @@ describe("Main component", () => {
   it("shows an unassign button when the ship is Loading on a line", async () => {
     const snapshot = makeSnapshot({
       ships: [
-        {
-          id: "ship1",
-          name: "Pioneer",
-          class: "ferry",
-          state: {
-            kind: "Loading",
-            line_id: "line-alpha",
-            route_id: "r1",
-            body_id: "earth",
-          },
-        },
+        makeShip({
+          kind: "Loading",
+          line_id: "line-alpha",
+          route_id: "r1",
+          body_id: "earth",
+          dwell_ticks: 0,
+        }),
       ],
     });
     vi.mocked(gateway.getWorldSnapshot).mockResolvedValue(snapshot);
@@ -122,20 +132,15 @@ describe("Main component", () => {
   it("shows an unassign button when the ship is InTransit on a line", async () => {
     const snapshot = makeSnapshot({
       ships: [
-        {
-          id: "ship1",
-          name: "Pioneer",
-          class: "ferry",
-          state: {
-            kind: "InTransit",
-            line_id: "line-alpha",
-            route_id: "r1",
-            from_body_id: "earth",
-            to_body_id: "earth-station",
-            progress_ticks: 1,
-            duration_ticks: 5,
-          },
-        },
+        makeShip({
+          kind: "InTransit",
+          line_id: "line-alpha",
+          route_id: "r1",
+          from_body_id: "earth",
+          to_body_id: "earth-station",
+          progress_ticks: 1,
+          duration_ticks: 3,
+        }),
       ],
     });
     vi.mocked(gateway.getWorldSnapshot).mockResolvedValue(snapshot);
@@ -161,17 +166,13 @@ describe("Main component", () => {
   it("renders the ship cycle status when the ship is Loading", async () => {
     const snapshot = makeSnapshot({
       ships: [
-        {
-          id: "ship1",
-          name: "Pioneer",
-          class: "ferry",
-          state: {
-            kind: "Loading",
-            line_id: "line-alpha",
-            route_id: "r1",
-            body_id: "earth",
-          },
-        },
+        makeShip({
+          kind: "Loading",
+          line_id: "line-alpha",
+          route_id: "r1",
+          body_id: "earth",
+          dwell_ticks: 0,
+        }),
       ],
     });
     vi.mocked(gateway.getWorldSnapshot).mockResolvedValue(snapshot);
@@ -206,17 +207,13 @@ describe("Main component", () => {
   it("calls unassignShip with the ship id when unassign is clicked", async () => {
     const snapshot = makeSnapshot({
       ships: [
-        {
-          id: "ship1",
-          name: "Pioneer",
-          class: "ferry",
-          state: {
-            kind: "Loading",
-            line_id: "line-alpha",
-            route_id: "r1",
-            body_id: "earth",
-          },
-        },
+        makeShip({
+          kind: "Loading",
+          line_id: "line-alpha",
+          route_id: "r1",
+          body_id: "earth",
+          dwell_ticks: 0,
+        }),
       ],
     });
     vi.mocked(gateway.getWorldSnapshot).mockResolvedValue(snapshot);

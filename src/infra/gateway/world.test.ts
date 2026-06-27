@@ -22,6 +22,8 @@ function makeSnapshot(overrides: Partial<WorldSnapshot> = {}): WorldSnapshot {
     ships: [],
     lines: [{ id: "line-alpha", name: "Alpha Loop", route_ids: ["r1", "r2"] }],
     line_eligibilities: [{ line_id: "line-alpha", eligible: true, blocker: null }],
+    engine_catalog: [],
+    payload_catalog: [],
     ...overrides,
   };
 }

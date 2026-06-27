@@ -5,8 +5,8 @@ import {
   type Line,
   type LineEligibility,
   type Route,
-  type Ship,
   type ShipState,
+  type ShipView,
   type WorldSnapshot,
   commands,
 } from "@/bindings";
@@ -18,8 +18,8 @@ export type {
   Line,
   LineEligibility,
   Route,
-  Ship,
   ShipState,
+  ShipView,
   WorldSnapshot,
 };
 

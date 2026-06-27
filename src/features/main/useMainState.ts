@@ -2,7 +2,7 @@ import {
   type Credits,
   type EligibilityBlocker,
   type LineEligibility,
-  type Ship,
+  type ShipView,
   type WorldSnapshot,
   advanceTick,
   assignShipToLine,
@@ -36,7 +36,7 @@ export function lineName(world: WorldSnapshot | null, lineId: string): string {
   return world?.lines.find((line) => line.id === lineId)?.name ?? lineId;
 }
 
-export function shipStatus(world: WorldSnapshot | null, ship: Ship): string {
+export function shipStatus(world: WorldSnapshot | null, ship: ShipView): string {
   switch (ship.state.kind) {
     case "IdleAtBody":
       return t("main.ship.idle-at", { bodyName: bodyName(world, ship.state.body_id) });

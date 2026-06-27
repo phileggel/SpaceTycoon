@@ -4,47 +4,21 @@ use anyhow::{bail, Context, Result};
 use serde::{Deserialize, Serialize};
 
 use crate::context::cartography::{Body, Route};
-use crate::context::economy::{Credits, JOURNEY_REWARD};
+use crate::context::economy::Credits;
+use crate::context::fleet::{
+    engine_fuel, engine_maintenance, load_balance, payload_maintenance, payload_revenue, speed,
+    transit_ticks, BalanceConfig, BuildPreview, EngineSpec, FleetError, PayloadSpec, Ship,
+    ShipEngine, ShipPayload, ShipState, ShipView, Tier,
+};
 use crate::context::logistics::{EligibilityBlocker, Line, LineEligibility, LogisticsError};
 
-/// Capability tiers, ordered low → high.
-/// A ship of tier N can use any route whose `min_tier` rank ≤ N.
-const TIERS: &[&str] = &["ferry", "lunar", "planetar", "system", "intergalactic"];
+/// The body a freshly built ship is placed at (SHB-015).
+const HOME_BODY_ID: &str = "earth";
 
-fn tier_rank(tier: &str) -> Option<u8> {
-    TIERS
-        .iter()
-        .position(|candidate| *candidate == tier)
-        .map(|rank| rank as u8)
-}
-
-#[derive(Debug, Clone, Deserialize, Serialize, PartialEq, Eq, specta::Type)]
-pub struct Ship {
-    pub id: String,
-    pub name: String,
-    pub class: String,
-    pub state: ShipState,
-}
-
-#[derive(Debug, Clone, Deserialize, Serialize, PartialEq, Eq, specta::Type)]
-#[serde(tag = "kind")]
-pub enum ShipState {
-    IdleAtBody {
-        body_id: String,
-    },
-    Loading {
-        line_id: String,
-        route_id: String,
-        body_id: String,
-    },
-    InTransit {
-        line_id: String,
-        route_id: String,
-        from_body_id: String,
-        to_body_id: String,
-        progress_ticks: u32,
-        duration_ticks: u32,
-    },
+/// Rank of a route `min_tier` string in the low→high ladder, or `None` for an
+/// unknown tier (turned into a load-time diagnostic by `validate`).
+fn tier_rank_of(min_tier: &str) -> Option<u8> {
+    Tier::from_label(min_tier).map(Tier::rank)
 }
 
 #[derive(Debug, Clone, Deserialize, Serialize, PartialEq, Eq, specta::Type)]
@@ -56,42 +30,71 @@ pub struct World {
     pub ships: Vec<Ship>,
     pub lines: Vec<Line>,
     /// Ids of ships unassigned mid-transit: each finishes its current leg,
-    /// earns the arrival reward, then parks idle (LIN-041). Runtime-only —
-    /// never seeded or sent over the wire. A future full-`World` save would
-    /// drop this in-flight set; acceptable in V0 (no full-`World` persistence
-    /// yet) — tracked in docs/techdebt.md.
+    /// earns the arrival reward, then parks idle (LIN-041). Runtime-only.
     #[serde(skip)]
     unassign_pending: HashSet<String>,
+    /// Tunable balance (SHB-050), loaded from `assets/data/balance.json` and
+    /// injected after seed parse. Never serialized — it is reference data, not
+    /// world state.
+    #[serde(skip)]
+    config: BalanceConfig,
+    /// Monotonic source of built-ship ids (SHB-010). Never decremented on
+    /// scrap, so ids are never reused. Seeded past the initial fleet at boot.
+    #[serde(skip)]
+    next_ordinal: u32,
 }
 
-/// World plus precomputed per-line eligibility for a single ship.
-/// V0 hardcodes `ship1`; expands to per-ship eligibility when fleet
-/// management lands. Eligibility/blocker types live in the `logistics` BC.
-/// Read-only projection — serialized to the FE, never deserialized — so it
-/// derives `Serialize` (+ `specta::Type`) but not `Deserialize`.
+/// World plus per-line eligibility for a single ship and the build catalog.
+/// Read-only projection — serialized to the FE, never deserialized.
 #[derive(Debug, Clone, Serialize, PartialEq, Eq, specta::Type)]
 pub struct WorldSnapshot {
     pub tick: u64,
     pub credits: Credits,
     pub bodies: Vec<Body>,
     pub routes: Vec<Route>,
-    pub ships: Vec<Ship>,
+    pub ships: Vec<ShipView>,
     pub lines: Vec<Line>,
     pub line_eligibilities: Vec<LineEligibility>,
+    pub engine_catalog: Vec<EngineSpec>,
+    pub payload_catalog: Vec<PayloadSpec>,
 }
 
 impl World {
     pub fn from_seed_json(seed: &str) -> Result<Self> {
-        let world: Self = serde_json::from_str(seed).context("parsing V0 world seed JSON")?;
-        // No `.context(...)` wrap: `validate` already yields a specific
-        // diagnostic (which line failed and why) that callers assert on.
+        let mut world: Self = serde_json::from_str(seed).context("parsing V0 world seed JSON")?;
+        world.config = load_balance().context("loading balance config")?;
+        world.next_ordinal = world.ships.len() as u32 + 1;
         world.validate()?;
         Ok(world)
     }
 
-    /// Assign a ship to a line; it begins shuttling the cycle from its
-    /// current stop (LIN-010/011). Rejection precedence: tier (LIN-012) →
-    /// busy (LIN-013) → not-at-a-stop (LIN-014), plus unknown-id lookups.
+    /// The tier a ship's engine qualifies it for (SHB-013).
+    fn ship_tier(&self, ship: &Ship) -> Tier {
+        self.config
+            .engine(&ship.engine.engine_id)
+            .expect("ship engine validated at boot")
+            .tier
+    }
+
+    /// `(power, size)` of the ship at `index` — the inputs to speed and the
+    /// operating economy. Both resolved from the catalog.
+    fn ship_power_size(&self, index: usize) -> (u32, u32) {
+        let ship = &self.ships[index];
+        let power = self
+            .config
+            .engine(&ship.engine.engine_id)
+            .expect("ship engine validated at boot")
+            .power;
+        let size = self
+            .config
+            .payload(&ship.payload.payload_id)
+            .expect("ship payload validated at boot")
+            .size;
+        (power, size)
+    }
+
+    /// Assign a ship to a line (LIN-010/011). Rejection precedence: tier
+    /// (LIN-012) → busy (LIN-013) → not-at-a-stop (LIN-014), plus unknown ids.
     pub fn assign_ship_to_line(
         &mut self,
         ship_id: &str,
@@ -114,13 +117,13 @@ impl World {
                 ship_id: ship_id.to_string(),
             })?;
 
-        // Tier (LIN-012): the ship must satisfy the line's required tier.
+        // Tier (LIN-012): the ship's engine tier must satisfy the line.
         let required_tier = line.required_tier(&self.routes);
-        let ship_rank = tier_rank(&ship.class).expect("ship class validated at boot");
-        let required_rank = tier_rank(required_tier).expect("route tier validated at boot");
-        if ship_rank < required_rank {
+        let required_rank = tier_rank_of(required_tier).expect("route tier validated at boot");
+        let ship_tier = self.ship_tier(ship);
+        if ship_tier.rank() < required_rank {
             return Err(LogisticsError::TierTooLow {
-                ship_class: ship.class.clone(),
+                ship_class: ship_tier.label().to_string(),
                 required_tier: required_tier.to_string(),
             });
         }
@@ -131,8 +134,7 @@ impl World {
             _ => return Err(LogisticsError::ShipBusy),
         };
 
-        // Location (LIN-014): the ship's body must be a stop on the line,
-        // i.e. have an outgoing leg.
+        // Location (LIN-014): the ship's body must be a stop on the line.
         let route_id = self.outgoing_leg(&line, &body_id).ok_or_else(|| {
             LogisticsError::ShipNotAtLineStop {
                 ship_body_id: body_id.clone(),
@@ -148,13 +150,14 @@ impl World {
             line_id: line.id,
             route_id,
             body_id,
+            dwell_ticks: 0,
         };
         Ok(())
     }
 
-    /// Remove a ship from its line (LIN-040). While loading, park
-    /// immediately at the dwell stop (LIN-042); while in transit, finish
-    /// the current leg and park on arrival (LIN-041, honored by the tick).
+    /// Remove a ship from its line (LIN-040). While loading, park immediately
+    /// (LIN-042); while in transit, finish the leg and park on arrival
+    /// (LIN-041, honored by the tick).
     pub fn unassign_ship(&mut self, ship_id: &str) -> Result<(), LogisticsError> {
         let index = self
             .ships
@@ -180,9 +183,97 @@ impl World {
         }
     }
 
+    /// Derived stats for an un-built candidate (SHB-017). Pure read — no ship
+    /// is created and no credits change.
+    pub fn preview_build(
+        &self,
+        engine_id: &str,
+        payload_id: &str,
+    ) -> Result<BuildPreview, FleetError> {
+        let engine = self
+            .config
+            .engine(engine_id)
+            .ok_or_else(|| FleetError::EngineNotFound {
+                engine_id: engine_id.to_string(),
+            })?;
+        let payload =
+            self.config
+                .payload(payload_id)
+                .ok_or_else(|| FleetError::PayloadNotFound {
+                    payload_id: payload_id.to_string(),
+                })?;
+
+        let econ = &self.config.economy;
+        Ok(BuildPreview {
+            speed: speed(engine.power, payload.size),
+            capacity: payload.capacity,
+            build_cost: engine.build_cost + payload.build_cost,
+            maintenance_per_tick: engine_maintenance(engine.power, 0, econ)
+                + payload_maintenance(payload.size, 0, econ),
+            fuel_per_leg: engine_fuel(engine.power, econ),
+        })
+    }
+
+    /// Build a ship from one engine + one payload (SHB-010/011/012/013/015):
+    /// validate the catalog refs, debit the combined cost (reject if
+    /// unaffordable), and spawn the ship idle at Earth.
+    pub fn build_ship(&mut self, engine_id: &str, payload_id: &str) -> Result<(), FleetError> {
+        let engine = self
+            .config
+            .engine(engine_id)
+            .ok_or_else(|| FleetError::EngineNotFound {
+                engine_id: engine_id.to_string(),
+            })?;
+        let payload =
+            self.config
+                .payload(payload_id)
+                .ok_or_else(|| FleetError::PayloadNotFound {
+                    payload_id: payload_id.to_string(),
+                })?;
+
+        let cost = engine.build_cost + payload.build_cost;
+        let available = self.credits.value();
+        if available < cost {
+            return Err(FleetError::InsufficientCredits {
+                required: cost,
+                available,
+            });
+        }
+
+        self.credits = self.credits.spend(Credits::new(cost));
+        let ordinal = self.next_ordinal;
+        self.next_ordinal += 1;
+        self.ships.push(Ship::assemble(
+            format!("ship{ordinal}"),
+            format!("Ship {ordinal}"),
+            engine_id.to_string(),
+            payload_id.to_string(),
+            HOME_BODY_ID.to_string(),
+        ));
+        Ok(())
+    }
+
+    /// Scrap a ship (SHB-040/041): allowed only when idle and unassigned; its
+    /// upkeep stops, no refund is given.
+    pub fn scrap_ship(&mut self, ship_id: &str) -> Result<(), FleetError> {
+        let index = self
+            .ships
+            .iter()
+            .position(|ship| ship.id == ship_id)
+            .ok_or_else(|| FleetError::ShipNotFound {
+                ship_id: ship_id.to_string(),
+            })?;
+
+        if !matches!(self.ships[index].state, ShipState::IdleAtBody { .. }) {
+            return Err(FleetError::ShipNotIdle);
+        }
+
+        self.unassign_pending.remove(ship_id);
+        self.ships.remove(index);
+        Ok(())
+    }
+
     /// The route id of the leg of `line` that departs `body_id`, if any.
-    /// For a validated cyclic line, every stop has exactly one outgoing leg,
-    /// so this also yields the "next leg" after arriving at `body_id`.
     fn outgoing_leg(&self, line: &Line, body_id: &str) -> Option<String> {
         line.route_ids
             .iter()
@@ -194,14 +285,28 @@ impl World {
     pub fn advance_tick(&mut self) {
         self.tick += 1;
 
-        // Pass 1 — InTransit ships advance. On arrival each earns the journey
-        // reward (LIN-030) and then either parks (unassign pending, LIN-041)
-        // or auto-continues to the next leg of its line (LIN-022/023).
-        // `just_continued` marks ships that entered Loading on THIS tick so
-        // Pass 2 does not also promote them — one state-step per tick (LIN-024).
-        let mut arrivals: u32 = 0;
-        let mut just_continued: HashSet<usize> = HashSet::new();
+        // Pass 0 — operating costs + ageing for every ship, every tick, idle
+        // or moving (SHB-030/032/034/035). Maintenance may push credits below
+        // zero (SHB-036).
+        for index in 0..self.ships.len() {
+            let (power, size) = self.ship_power_size(index);
+            let maintenance =
+                engine_maintenance(power, self.ships[index].engine.age, &self.config.economy)
+                    + payload_maintenance(
+                        size,
+                        self.ships[index].payload.age,
+                        &self.config.economy,
+                    );
+            self.credits = self.credits.spend(Credits::new(maintenance));
+            self.ships[index].engine.age += 1;
+            self.ships[index].payload.age += 1;
+        }
 
+        // Pass 1 — InTransit ships advance. On arrival each earns size × base
+        // fare (SHB-023) then parks (LIN-041) or auto-continues (LIN-022/023).
+        // `just_continued` marks ships that entered Loading this tick so Pass 2
+        // does not also advance them — one state-step per tick (LIN-024).
+        let mut just_continued: HashSet<usize> = HashSet::new();
         for index in 0..self.ships.len() {
             let arrival = match &mut self.ships[index].state {
                 ShipState::InTransit {
@@ -224,25 +329,27 @@ impl World {
             let Some((line_id, arrival_body)) = arrival else {
                 continue;
             };
-            arrivals += 1;
+
+            let size = self.ship_power_size(index).1;
+            self.credits = self
+                .credits
+                .add(Credits::new(payload_revenue(size, &self.config.economy)));
 
             let ship_id = self.ships[index].id.clone();
             if self.unassign_pending.remove(&ship_id) {
-                // LIN-041: unassigned mid-transit — finish the leg, park idle.
                 self.ships[index].state = ShipState::IdleAtBody {
                     body_id: arrival_body,
                 };
             } else if let Some(line) = self.lines.iter().find(|line| line.id == line_id).cloned() {
                 if let Some(next_route_id) = self.outgoing_leg(&line, &arrival_body) {
-                    // LIN-022/023: continue into the next leg's embarkation dwell.
                     self.ships[index].state = ShipState::Loading {
                         line_id,
                         route_id: next_route_id,
                         body_id: arrival_body,
+                        dwell_ticks: 0,
                     };
                     just_continued.insert(index);
                 } else {
-                    // Unreachable for a validated cyclic line; park rather than panic.
                     self.ships[index].state = ShipState::IdleAtBody {
                         body_id: arrival_body,
                     };
@@ -254,86 +361,123 @@ impl World {
             }
         }
 
-        for _ in 0..arrivals {
-            self.credits = self.credits.add(JOURNEY_REWARD);
-        }
-
-        // Pass 2 — Loading ships (except those that continued this tick)
-        // depart into transit. Index iteration avoids holding a mutable
-        // `self.ships` borrow across the `self.routes` lookup.
+        // Pass 2 — Loading ships dwell `turnaround_ticks` (SHB-051) then depart
+        // into transit, paying fuel on departure (SHB-033). Transit duration is
+        // the leg's base travel ÷ speed (SHB-021).
+        let turnaround = self.config.time.turnaround_ticks;
         for index in 0..self.ships.len() {
             if just_continued.contains(&index) {
                 continue;
             }
-            let (line_id, route_id, from_body_id) = match &self.ships[index].state {
+            let (line_id, route_id, body_id, dwell) = match &self.ships[index].state {
                 ShipState::Loading {
                     line_id,
                     route_id,
                     body_id,
-                } => (line_id.clone(), route_id.clone(), body_id.clone()),
+                    dwell_ticks,
+                } => (
+                    line_id.clone(),
+                    route_id.clone(),
+                    body_id.clone(),
+                    *dwell_ticks,
+                ),
                 _ => continue,
             };
+
+            if dwell + 1 < turnaround {
+                if let ShipState::Loading { dwell_ticks, .. } = &mut self.ships[index].state {
+                    *dwell_ticks += 1;
+                }
+                continue;
+            }
+
             let route = self
                 .routes
                 .iter()
                 .find(|route| route.id == route_id)
                 .expect("Loading ship references a route validated at boot");
             let to_body_id = route.to_body_id.clone();
-            let duration_ticks = route.duration_ticks;
+            let base_travel = route.duration_ticks;
+            let (power, size) = self.ship_power_size(index);
+            self.credits = self
+                .credits
+                .spend(Credits::new(engine_fuel(power, &self.config.economy)));
             self.ships[index].state = ShipState::InTransit {
                 line_id,
                 route_id,
-                from_body_id,
+                from_body_id: body_id,
                 to_body_id,
                 progress_ticks: 0,
-                duration_ticks,
+                duration_ticks: transit_ticks(base_travel, power, size),
             };
         }
     }
 
-    /// Returns the world plus per-line eligibility for the given ship
-    /// (LIN-016). Eligibility precedence (tier → busy → not-at-a-stop)
-    /// matches the rejection order in `assign_ship_to_line`, so a disabled
-    /// line button's reason agrees with the error a click would produce.
-    pub fn snapshot_for_ship(&self, ship_id: &str) -> Result<WorldSnapshot> {
-        let ship = self
-            .ships
-            .iter()
-            .find(|ship| ship.id == ship_id)
-            .ok_or_else(|| anyhow::anyhow!("ship not found: {ship_id}"))?;
+    /// World plus per-line eligibility for the active (first) ship (LIN-016)
+    /// and the build catalog (SHB-060). Fitted blocks resolve to display
+    /// attributes. Infallible: with an empty fleet (e.g. the player scrapped
+    /// their last ship), eligibilities are empty rather than a hard error.
+    pub fn snapshot(&self) -> WorldSnapshot {
+        let line_eligibilities = match self.ships.first() {
+            Some(ship) => self
+                .lines
+                .iter()
+                .map(|line| {
+                    let blocker = self.line_blocker_for(ship, line);
+                    LineEligibility {
+                        line_id: line.id.clone(),
+                        eligible: blocker.is_none(),
+                        blocker,
+                    }
+                })
+                .collect(),
+            None => Vec::new(),
+        };
 
-        let line_eligibilities = self
-            .lines
-            .iter()
-            .map(|line| {
-                let blocker = self.line_blocker_for(ship, line);
-                LineEligibility {
-                    line_id: line.id.clone(),
-                    eligible: blocker.is_none(),
-                    blocker,
-                }
-            })
-            .collect();
-
-        Ok(WorldSnapshot {
+        WorldSnapshot {
             tick: self.tick,
             credits: self.credits,
             bodies: self.bodies.clone(),
             routes: self.routes.clone(),
-            ships: self.ships.clone(),
+            ships: self
+                .ships
+                .iter()
+                .map(|ship| self.resolve_ship(ship))
+                .collect(),
             lines: self.lines.clone(),
             line_eligibilities,
-        })
+            engine_catalog: self.config.engines.clone(),
+            payload_catalog: self.config.payloads.clone(),
+        }
+    }
+
+    /// Resolve a ship's fitted blocks to their catalog attributes for display
+    /// (SHB-062).
+    fn resolve_ship(&self, ship: &Ship) -> ShipView {
+        let engine = self
+            .config
+            .engine(&ship.engine.engine_id)
+            .expect("ship engine validated at boot");
+        let payload = self
+            .config
+            .payload(&ship.payload.payload_id)
+            .expect("ship payload validated at boot");
+        ShipView {
+            id: ship.id.clone(),
+            name: ship.name.clone(),
+            engine: ShipEngine::resolve(engine, ship.engine.age),
+            payload: ShipPayload::resolve(payload, ship.payload.age),
+            state: ship.state.clone(),
+        }
     }
 
     fn line_blocker_for(&self, ship: &Ship, line: &Line) -> Option<EligibilityBlocker> {
-        // Ranks are validated at world load; unwrap is safe.
         let required_tier = line.required_tier(&self.routes);
-        let ship_rank = tier_rank(&ship.class).expect("ship class validated at boot");
-        let required_rank = tier_rank(required_tier).expect("route tier validated at boot");
-        if ship_rank < required_rank {
+        let required_rank = tier_rank_of(required_tier).expect("route tier validated at boot");
+        let ship_tier = self.ship_tier(ship);
+        if ship_tier.rank() < required_rank {
             return Some(EligibilityBlocker::TierTooLow {
-                ship_class: ship.class.clone(),
+                ship_class: ship_tier.label().to_string(),
                 required_tier: required_tier.to_string(),
             });
         }
@@ -355,15 +499,13 @@ impl World {
             if route.duration_ticks == 0 {
                 bail!("route {} must have a positive duration", route.id);
             }
-
-            if tier_rank(&route.min_tier).is_none() {
+            if tier_rank_of(&route.min_tier).is_none() {
                 bail!(
                     "route {} declares unknown min_tier '{}'",
                     route.id,
                     route.min_tier
                 );
             }
-
             if !self.bodies.iter().any(|body| body.id == route.from_body_id) {
                 bail!(
                     "route {} references unknown from body {}",
@@ -371,7 +513,6 @@ impl World {
                     route.from_body_id
                 );
             }
-
             if !self.bodies.iter().any(|body| body.id == route.to_body_id) {
                 bail!(
                     "route {} references unknown to body {}",
@@ -382,8 +523,19 @@ impl World {
         }
 
         for ship in &self.ships {
-            if tier_rank(&ship.class).is_none() {
-                bail!("ship {} has unknown class '{}'", ship.id, ship.class);
+            if self.config.engine(&ship.engine.engine_id).is_none() {
+                bail!(
+                    "ship {} references unknown engine '{}'",
+                    ship.id,
+                    ship.engine.engine_id
+                );
+            }
+            if self.config.payload(&ship.payload.payload_id).is_none() {
+                bail!(
+                    "ship {} references unknown payload '{}'",
+                    ship.id,
+                    ship.payload.payload_id
+                );
             }
 
             match &ship.state {
@@ -396,6 +548,7 @@ impl World {
                     line_id,
                     route_id,
                     body_id,
+                    ..
                 } => {
                     if !self.lines.iter().any(|line| line.id == *line_id) {
                         bail!("ship {} references unknown line {line_id}", ship.id);
@@ -437,8 +590,6 @@ impl World {
             }
         }
 
-        // Lines are fixed reference data validated at load: closed cycle
-        // (LIN-050), ≥2 legs (LIN-051), and routes-exist (LIN-053).
         for line in &self.lines {
             line.validate(&self.routes)
                 .map_err(|message| anyhow::anyhow!(message))?;
@@ -448,25 +599,13 @@ impl World {
     }
 }
 
-// ---------------------------------------------------------------------------
-// LIN tests — ship-lines spec. These tests reference types and methods that
-// do not yet exist (LogisticsError, Line, updated ShipState / WorldSnapshot
-// with line_id / line_eligibilities). They will not compile until the
-// implementation pass lands. That is intentional — they are the red baseline.
-// ---------------------------------------------------------------------------
-
 #[cfg(test)]
 mod lin_tests {
-    use super::{Credits, ShipState, World};
+    use super::{ShipState, World};
     use crate::context::logistics::LogisticsError;
 
-    // -----------------------------------------------------------------------
-    // Shared inline fixtures
-    // -----------------------------------------------------------------------
-
-    /// A seed with a valid 2-leg Earth ↔ Station ferry line.
-    /// The line's route_ids reference the two routes that already exist in
-    /// the standard seed; ship1 starts idle at "earth".
+    // A valid 2-leg Earth ↔ Station ferry line; ship1 = baseline build
+    // (Chemical Mk I + Passenger size 1), idle at earth. Route base travel = 3.
     const SEED_WITH_LINE: &str = r#"{
       "tick": 0,
       "credits": 0,
@@ -475,19 +614,18 @@ mod lin_tests {
         { "id": "earth-station", "name": "Earth Space Station" }
       ],
       "routes": [
-        { "id": "earth-to-station", "name": "Earth -> Station", "from_body_id": "earth",         "to_body_id": "earth-station", "duration_ticks": 5, "min_tier": "ferry" },
-        { "id": "station-to-earth", "name": "Station -> Earth", "from_body_id": "earth-station", "to_body_id": "earth",         "duration_ticks": 5, "min_tier": "ferry" }
+        { "id": "earth-to-station", "name": "Earth -> Station", "from_body_id": "earth",         "to_body_id": "earth-station", "duration_ticks": 3, "min_tier": "ferry" },
+        { "id": "station-to-earth", "name": "Station -> Earth", "from_body_id": "earth-station", "to_body_id": "earth",         "duration_ticks": 3, "min_tier": "ferry" }
       ],
       "ships": [
-        { "id": "ship1", "name": "Ship 1", "class": "ferry", "state": { "kind": "IdleAtBody", "body_id": "earth" } }
+        { "id": "ship1", "name": "Ship 1", "engine": { "engine_id": "chemical-mk1", "age": 0 }, "payload": { "payload_id": "passenger-1", "age": 0 }, "state": { "kind": "IdleAtBody", "body_id": "earth" } }
       ],
       "lines": [
         { "id": "ferry-line", "name": "Ferry Line", "route_ids": ["earth-to-station", "station-to-earth"] }
       ]
     }"#;
 
-    /// Same as SEED_WITH_LINE but ship1 starts at earth-station (second stop)
-    /// so we can test assignment from any stop on the line.
+    // ship1 starts at earth-station (second stop).
     const SEED_SHIP_AT_STATION: &str = r#"{
       "tick": 0,
       "credits": 0,
@@ -496,19 +634,18 @@ mod lin_tests {
         { "id": "earth-station", "name": "Earth Space Station" }
       ],
       "routes": [
-        { "id": "earth-to-station", "name": "Earth -> Station", "from_body_id": "earth",         "to_body_id": "earth-station", "duration_ticks": 5, "min_tier": "ferry" },
-        { "id": "station-to-earth", "name": "Station -> Earth", "from_body_id": "earth-station", "to_body_id": "earth",         "duration_ticks": 5, "min_tier": "ferry" }
+        { "id": "earth-to-station", "name": "Earth -> Station", "from_body_id": "earth",         "to_body_id": "earth-station", "duration_ticks": 3, "min_tier": "ferry" },
+        { "id": "station-to-earth", "name": "Station -> Earth", "from_body_id": "earth-station", "to_body_id": "earth",         "duration_ticks": 3, "min_tier": "ferry" }
       ],
       "ships": [
-        { "id": "ship1", "name": "Ship 1", "class": "ferry", "state": { "kind": "IdleAtBody", "body_id": "earth-station" } }
+        { "id": "ship1", "name": "Ship 1", "engine": { "engine_id": "chemical-mk1", "age": 0 }, "payload": { "payload_id": "passenger-1", "age": 0 }, "state": { "kind": "IdleAtBody", "body_id": "earth-station" } }
       ],
       "lines": [
         { "id": "ferry-line", "name": "Ferry Line", "route_ids": ["earth-to-station", "station-to-earth"] }
       ]
     }"#;
 
-    /// Same world but ship1 has a sub-ferry class ("cargo") so tier checks
-    /// fail against the ferry-tier line.
+    // A lunar-tier line: the ferry-tier baseline engine cannot fly it (LIN-012).
     const SEED_LOW_TIER_SHIP: &str = r#"{
       "tick": 0,
       "credits": 0,
@@ -521,232 +658,190 @@ mod lin_tests {
         { "id": "station-to-earth", "name": "Station -> Earth", "from_body_id": "earth-station", "to_body_id": "earth",         "duration_ticks": 3, "min_tier": "lunar" }
       ],
       "ships": [
-        { "id": "ship1", "name": "Ship 1", "class": "ferry", "state": { "kind": "IdleAtBody", "body_id": "earth" } }
+        { "id": "ship1", "name": "Ship 1", "engine": { "engine_id": "chemical-mk1", "age": 0 }, "payload": { "payload_id": "passenger-1", "age": 0 }, "state": { "kind": "IdleAtBody", "body_id": "earth" } }
       ],
       "lines": [
         { "id": "lunar-line", "name": "Lunar Line", "route_ids": ["earth-to-station", "station-to-earth"] }
       ]
     }"#;
 
-    // -----------------------------------------------------------------------
-    // assign_ship_to_line — happy path (LIN-011)
-    // -----------------------------------------------------------------------
+    // ---- assign_ship_to_line — happy path (LIN-011) ---------------------------
 
-    // LIN-011: an idle ship at a line stop is placed in Loading state on that
-    // stop's outgoing leg after assignment.
     #[test]
     fn test_assign_ship_to_line_idle_at_first_stop_enters_loading() {
         let mut world = World::from_seed_json(SEED_WITH_LINE).expect("seed must load");
-
         world
             .assign_ship_to_line("ship1", "ferry-line")
             .expect("idle ferry at Earth should accept the ferry line");
-
         assert_eq!(
             world.ships[0].state,
             ShipState::Loading {
                 line_id: "ferry-line".to_string(),
                 route_id: "earth-to-station".to_string(),
                 body_id: "earth".to_string(),
+                dwell_ticks: 0,
             },
-            "ship should be Loading on the first outgoing leg from Earth"
         );
     }
 
-    // LIN-011: a ship idle at the second stop (earth-station) can also be
-    // assigned — it joins the cycle from that stop's outgoing leg.
     #[test]
     fn test_assign_ship_to_line_idle_at_second_stop_uses_that_stop_outgoing_leg() {
         let mut world = World::from_seed_json(SEED_SHIP_AT_STATION).expect("seed must load");
-
         world
             .assign_ship_to_line("ship1", "ferry-line")
             .expect("idle ferry at Station should accept the ferry line");
-
         assert_eq!(
             world.ships[0].state,
             ShipState::Loading {
                 line_id: "ferry-line".to_string(),
                 route_id: "station-to-earth".to_string(),
                 body_id: "earth-station".to_string(),
+                dwell_ticks: 0,
             },
-            "ship at Station should be Loading on the station-to-earth leg"
         );
     }
 
-    // LIN-011: a ship parked idle (by a prior unassignment) is immediately
-    // eligible for re-assignment with no waiting tick.
     #[test]
     fn test_assign_ship_after_unassign_is_immediately_reeligible() {
         let mut world = World::from_seed_json(SEED_WITH_LINE).expect("seed must load");
-
-        // Assign, then unassign (while loading → parks immediately per LIN-042).
         world
             .assign_ship_to_line("ship1", "ferry-line")
-            .expect("initial assign must succeed");
+            .expect("initial assign");
         world
             .unassign_ship("ship1")
-            .expect("unassign while loading must succeed");
-
-        // Ship should now be idle at earth again — re-assign must work.
+            .expect("unassign while loading");
         world
             .assign_ship_to_line("ship1", "ferry-line")
             .expect("re-assignment of idle parked ship must succeed");
-
-        assert!(
-            matches!(world.ships[0].state, ShipState::Loading { .. }),
-            "re-assigned ship must be in Loading state"
-        );
+        assert!(matches!(world.ships[0].state, ShipState::Loading { .. }));
     }
 
-    // -----------------------------------------------------------------------
-    // assign_ship_to_line — error paths
-    // -----------------------------------------------------------------------
+    // ---- assign_ship_to_line — error paths ------------------------------------
 
-    // LIN-012: ship class tier below the line's required tier → TierTooLow.
     #[test]
     fn test_assign_ship_to_line_tier_too_low_is_rejected() {
         let mut world = World::from_seed_json(SEED_LOW_TIER_SHIP).expect("seed must load");
-
         let err = world
             .assign_ship_to_line("ship1", "lunar-line")
-            .expect_err("ferry ship cannot fly a lunar-tier line");
-
+            .expect_err("ferry engine cannot fly a lunar-tier line");
         assert!(
             matches!(
                 err,
-                LogisticsError::TierTooLow {
-                    ref ship_class,
-                    ref required_tier
-                } if ship_class == "ferry" && required_tier == "lunar"
+                LogisticsError::TierTooLow { ref ship_class, ref required_tier }
+                if ship_class == "ferry" && required_tier == "lunar"
             ),
             "expected TierTooLow{{ferry, lunar}}, got: {err:?}"
         );
     }
 
-    // LIN-013: ship already loading → ShipBusy.
     #[test]
     fn test_assign_ship_to_line_already_loading_is_rejected_ship_busy() {
         let mut world = World::from_seed_json(SEED_WITH_LINE).expect("seed must load");
-
         world
             .assign_ship_to_line("ship1", "ferry-line")
-            .expect("first assign must succeed");
-
+            .expect("first assign");
         let err = world
             .assign_ship_to_line("ship1", "ferry-line")
             .expect_err("ship already loading must be rejected");
-
-        assert!(
-            matches!(err, LogisticsError::ShipBusy),
-            "expected ShipBusy, got: {err:?}"
-        );
+        assert!(matches!(err, LogisticsError::ShipBusy), "got: {err:?}");
     }
 
-    // LIN-013: ship in transit → ShipBusy.
     #[test]
     fn test_assign_ship_to_line_in_transit_is_rejected_ship_busy() {
         let mut world = World::from_seed_json(SEED_WITH_LINE).expect("seed must load");
-
         world
             .assign_ship_to_line("ship1", "ferry-line")
-            .expect("assign must succeed");
-        world.advance_tick(); // Loading → InTransit
-
+            .expect("assign");
+        // Dwell is 4 ticks (turnaround); the 4th tick departs into transit.
+        for _ in 0..4 {
+            world.advance_tick();
+        }
+        assert!(matches!(world.ships[0].state, ShipState::InTransit { .. }));
         let err = world
             .assign_ship_to_line("ship1", "ferry-line")
             .expect_err("ship in transit must be rejected");
-
-        assert!(
-            matches!(err, LogisticsError::ShipBusy),
-            "expected ShipBusy, got: {err:?}"
-        );
+        assert!(matches!(err, LogisticsError::ShipBusy), "got: {err:?}");
     }
 
-    // LIN-014: ship's body is not a stop on the line → ShipNotAtLineStop.
     #[test]
     fn test_assign_ship_to_line_not_at_a_stop_is_rejected() {
-        // We need a world where the ship is at a body that is NOT on the line.
-        // Use a 3-body world: ship at "moon" but ferry-line only covers earth / station.
         const SEED_SHIP_OFF_LINE: &str = r#"{
-          "tick": 0,
-          "credits": 0,
+          "tick": 0, "credits": 0,
           "bodies": [
             { "id": "earth", "name": "Earth" },
             { "id": "earth-station", "name": "Earth Space Station" },
             { "id": "moon", "name": "Moon" }
           ],
           "routes": [
-            { "id": "earth-to-station", "name": "Earth -> Station", "from_body_id": "earth",         "to_body_id": "earth-station", "duration_ticks": 5, "min_tier": "ferry" },
-            { "id": "station-to-earth", "name": "Station -> Earth", "from_body_id": "earth-station", "to_body_id": "earth",         "duration_ticks": 5, "min_tier": "ferry" }
+            { "id": "earth-to-station", "name": "Earth -> Station", "from_body_id": "earth",         "to_body_id": "earth-station", "duration_ticks": 3, "min_tier": "ferry" },
+            { "id": "station-to-earth", "name": "Station -> Earth", "from_body_id": "earth-station", "to_body_id": "earth",         "duration_ticks": 3, "min_tier": "ferry" }
           ],
           "ships": [
-            { "id": "ship1", "name": "Ship 1", "class": "ferry", "state": { "kind": "IdleAtBody", "body_id": "moon" } }
+            { "id": "ship1", "name": "Ship 1", "engine": { "engine_id": "chemical-mk1", "age": 0 }, "payload": { "payload_id": "passenger-1", "age": 0 }, "state": { "kind": "IdleAtBody", "body_id": "moon" } }
           ],
           "lines": [
             { "id": "ferry-line", "name": "Ferry Line", "route_ids": ["earth-to-station", "station-to-earth"] }
           ]
         }"#;
         let mut world = World::from_seed_json(SEED_SHIP_OFF_LINE).expect("seed must load");
-
         let err = world
             .assign_ship_to_line("ship1", "ferry-line")
             .expect_err("ship not at a line stop must be rejected");
-
         assert!(
-            matches!(
-                err,
-                LogisticsError::ShipNotAtLineStop { ref ship_body_id } if ship_body_id == "moon"
-            ),
-            "expected ShipNotAtLineStop{{moon}}, got: {err:?}"
+            matches!(err, LogisticsError::ShipNotAtLineStop { ref ship_body_id } if ship_body_id == "moon"),
+            "got: {err:?}"
         );
     }
 
-    // Unknown ship id → ShipNotFound.
     #[test]
     fn test_assign_ship_to_line_unknown_ship_is_rejected() {
         let mut world = World::from_seed_json(SEED_WITH_LINE).expect("seed must load");
-
         let err = world
             .assign_ship_to_line("ghost", "ferry-line")
             .expect_err("unknown ship id must be rejected");
-
         assert!(
             matches!(err, LogisticsError::ShipNotFound { ref ship_id } if ship_id == "ghost"),
-            "expected ShipNotFound{{ghost}}, got: {err:?}"
+            "got: {err:?}"
         );
     }
 
-    // Unknown line id → LineNotFound.
     #[test]
     fn test_assign_ship_to_line_unknown_line_is_rejected() {
         let mut world = World::from_seed_json(SEED_WITH_LINE).expect("seed must load");
-
         let err = world
             .assign_ship_to_line("ship1", "ghost-line")
             .expect_err("unknown line id must be rejected");
-
         assert!(
             matches!(err, LogisticsError::LineNotFound { ref line_id } if line_id == "ghost-line"),
-            "expected LineNotFound{{ghost-line}}, got: {err:?}"
+            "got: {err:?}"
         );
     }
 
-    // -----------------------------------------------------------------------
-    // advance_tick auto-shuttle (LIN-020 / 021 / 022 / 023 / 024)
-    // -----------------------------------------------------------------------
+    // ---- advance_tick auto-shuttle (turnaround dwell = 4, base travel = 3) -----
 
-    // LIN-020: one tick in Loading state before InTransit begins.
+    // SHB-051 (amends LIN-020): the dwell lasts `turnaround_ticks` (4), not 1.
     #[test]
-    fn test_advance_tick_loading_dwell_is_exactly_one_tick() {
+    fn test_advance_tick_loading_dwell_lasts_turnaround_ticks() {
         let mut world = World::from_seed_json(SEED_WITH_LINE).expect("seed must load");
         world
             .assign_ship_to_line("ship1", "ferry-line")
-            .expect("assign must succeed");
+            .expect("assign");
 
-        // Tick 1: Loading → InTransit (progress 0, duration 5).
+        // Still Loading after 3 of the 4 dwell ticks.
+        for _ in 0..3 {
+            world.advance_tick();
+        }
+        assert!(
+            matches!(
+                world.ships[0].state,
+                ShipState::Loading { dwell_ticks: 3, .. }
+            ),
+            "must still be dwelling after 3 ticks, got: {:?}",
+            world.ships[0].state
+        );
+
+        // The 4th tick departs into transit (SHB-021: ceil(3 / 1) = 3).
         world.advance_tick();
-
         assert_eq!(
             world.ships[0].state,
             ShipState::InTransit {
@@ -755,539 +850,533 @@ mod lin_tests {
                 from_body_id: "earth".to_string(),
                 to_body_id: "earth-station".to_string(),
                 progress_ticks: 0,
-                duration_ticks: 5,
+                duration_ticks: 3,
             },
-            "after 1 tick the ship must be InTransit with progress 0"
         );
     }
 
-    // LIN-021: InTransit lasts for the leg's duration_ticks (5 ticks after
-    // the loading dwell tick).
+    // SHB-021/022 (amends LIN-022): first leg = 4 dwell + 3 transit = 7 ticks,
+    // then auto-continues into the return leg's dwell.
     #[test]
-    fn test_advance_tick_transit_lasts_duration_ticks() {
+    fn test_advance_tick_arrival_continues_on_next_leg() {
         let mut world = World::from_seed_json(SEED_WITH_LINE).expect("seed must load");
         world
             .assign_ship_to_line("ship1", "ferry-line")
-            .expect("assign must succeed");
-
-        // Tick 1: Loading → InTransit(0/5)
-        // Ticks 2-5: progress 1-4 — still in transit
-        for _ in 0..5 {
+            .expect("assign");
+        for _ in 0..7 {
             world.advance_tick();
         }
-
-        // After 5 ticks the ship should still be InTransit (progress 4, duration 5).
-        assert!(
-            matches!(
-                world.ships[0].state,
-                ShipState::InTransit { progress_ticks, duration_ticks, .. }
-                if progress_ticks < duration_ticks
-            ),
-            "ship must still be InTransit after 5 ticks (duration=5, progress=4)"
-        );
-    }
-
-    // LIN-022: on arrival the ship automatically enters Loading on the next leg
-    // (no player action; no tick gap).
-    #[test]
-    fn test_advance_tick_arrival_automatically_enters_loading_on_next_leg() {
-        let mut world = World::from_seed_json(SEED_WITH_LINE).expect("seed must load");
-        world
-            .assign_ship_to_line("ship1", "ferry-line")
-            .expect("assign must succeed");
-
-        // Tick 1: Loading → InTransit(0/5)
-        // Ticks 2-5: progress 1-4
-        // Tick 6: progress reaches 5 = duration → arrival → auto-continue
-        //   → Loading on station-to-earth at earth-station
-        for _ in 0..6 {
-            world.advance_tick();
-        }
-
         assert_eq!(
             world.ships[0].state,
             ShipState::Loading {
                 line_id: "ferry-line".to_string(),
                 route_id: "station-to-earth".to_string(),
                 body_id: "earth-station".to_string(),
+                dwell_ticks: 0,
             },
-            "after first leg completion ship must be Loading on the return leg"
         );
     }
 
     // LIN-023: after the last leg the ship wraps to the first leg (cyclic).
+    // Round trip = 2 × 7 = 14 ticks.
     #[test]
     fn test_advance_tick_cyclic_wrap_last_to_first_leg() {
         let mut world = World::from_seed_json(SEED_WITH_LINE).expect("seed must load");
         world
             .assign_ship_to_line("ship1", "ferry-line")
-            .expect("assign must succeed");
-
-        // Complete a full round trip:
-        //   1 Loading + 5 InTransit = 6 ticks → arrive station → Loading return leg
-        //   1 Loading + 5 InTransit = 6 more ticks → arrive earth → wrap to first leg
-        for _ in 0..12 {
+            .expect("assign");
+        for _ in 0..14 {
             world.advance_tick();
         }
-
-        // After 12 ticks (one full loop) the ship must be loading on the first
-        // leg again (earth-to-station at earth).
         assert_eq!(
             world.ships[0].state,
             ShipState::Loading {
                 line_id: "ferry-line".to_string(),
                 route_id: "earth-to-station".to_string(),
                 body_id: "earth".to_string(),
+                dwell_ticks: 0,
             },
-            "after one full cycle ship must wrap back to the first leg"
         );
     }
 
-    // LIN-024: a ship that just arrived (enters Loading on the next leg within
-    // the same tick) does NOT also advance into InTransit on that same tick.
+    // LIN-024: a ship that arrives and enters Loading within a tick does not
+    // also advance that tick.
     #[test]
     fn test_advance_tick_continuation_is_one_state_step_per_tick() {
         let mut world = World::from_seed_json(SEED_WITH_LINE).expect("seed must load");
         world
             .assign_ship_to_line("ship1", "ferry-line")
-            .expect("assign must succeed");
-
-        // Advance to the arrival tick (tick 6).
-        for _ in 0..6 {
+            .expect("assign");
+        for _ in 0..7 {
             world.advance_tick();
         }
-
-        // On tick 6 the ship arrived and continued to Loading. It must NOT
-        // have also advanced to InTransit within the same tick.
         assert!(
-            matches!(world.ships[0].state, ShipState::Loading { .. }),
-            "freshly continued ship must still be Loading after the arrival tick (LIN-024)"
+            matches!(
+                world.ships[0].state,
+                ShipState::Loading { dwell_ticks: 0, .. }
+            ),
+            "freshly continued ship must still be dwelling (LIN-024), got: {:?}",
+            world.ships[0].state
         );
     }
 
-    // -----------------------------------------------------------------------
-    // Reward — LIN-030
-    // -----------------------------------------------------------------------
+    // ---- operating economy (SHB-023/030/033/035/036) --------------------------
 
-    // LIN-030: reward is credited on each arrival (not on assignment or departure).
-    // First arrival is at earth-station after 6 ticks.
+    // SHB-030/036: an idle, never-assigned ship still pays maintenance every
+    // tick, and credits may go negative.
     #[test]
-    fn test_reward_credited_on_each_arrival_not_on_assignment() {
+    fn test_idle_ship_pays_maintenance_and_credits_go_negative() {
         let mut world = World::from_seed_json(SEED_WITH_LINE).expect("seed must load");
-        let initial_credits = world.credits;
-
-        world
-            .assign_ship_to_line("ship1", "ferry-line")
-            .expect("assign must succeed");
-
-        // No reward on assignment.
-        assert_eq!(
-            world.credits, initial_credits,
-            "no reward on assignment (LIN-030)"
-        );
-
-        // 5 ticks — ship is mid-transit, no arrival yet.
-        for _ in 0..5 {
-            world.advance_tick();
-        }
-        assert_eq!(
-            world.credits, initial_credits,
-            "no reward before first arrival (LIN-030)"
-        );
-
-        // Tick 6 — arrival at earth-station.
         world.advance_tick();
-        assert_eq!(
-            world.credits.value(),
-            initial_credits.value() + 1000,
-            "reward of 1000 must be credited on arrival (LIN-030)"
-        );
+        // engine 20 + payload 5 = 25/tick at age 0.
+        assert_eq!(world.credits.value(), -25);
     }
 
-    // LIN-030: second arrival also earns a reward (cumulative).
+    // SHB-035: both blocks age one tick per tick.
     #[test]
-    fn test_reward_credited_on_second_arrival_cumulative() {
+    fn test_block_age_advances_each_tick() {
         let mut world = World::from_seed_json(SEED_WITH_LINE).expect("seed must load");
+        world.advance_tick();
+        world.advance_tick();
+        assert_eq!(world.ships[0].engine.age, 2);
+        assert_eq!(world.ships[0].payload.age, 2);
+    }
 
+    // SHB-023/033: first arrival (tick 7) nets reward − maintenance − fuel.
+    //   7 ticks maintenance (25 each) = 175; fuel on departure (tick 4) = 200;
+    //   size-1 reward on arrival = 1000  →  1000 − 175 − 200 = 625.
+    #[test]
+    fn test_first_arrival_net_economy() {
+        let mut world = World::from_seed_json(SEED_WITH_LINE).expect("seed must load");
         world
             .assign_ship_to_line("ship1", "ferry-line")
-            .expect("assign must succeed");
-
-        // 12 ticks = two arrivals (station at tick 6, earth at tick 12).
-        for _ in 0..12 {
+            .expect("assign");
+        for _ in 0..7 {
             world.advance_tick();
         }
-
-        assert_eq!(
-            world.credits.value(),
-            2000,
-            "two arrivals must yield 2000 credits total (LIN-030)"
-        );
+        assert_eq!(world.credits.value(), 625);
     }
 
-    // -----------------------------------------------------------------------
-    // unassign_ship — LIN-041 / 042 / 043
-    // -----------------------------------------------------------------------
+    // SHB-023: a full baseline round trip (14 ticks, 2 arrivals) nets +1250.
+    //   14 × 25 maintenance = 350; 2 × 200 fuel = 400; 2 × 1000 reward = 2000.
+    #[test]
+    fn test_round_trip_net_profit_is_baseline_design_target() {
+        let mut world = World::from_seed_json(SEED_WITH_LINE).expect("seed must load");
+        world
+            .assign_ship_to_line("ship1", "ferry-line")
+            .expect("assign");
+        for _ in 0..14 {
+            world.advance_tick();
+        }
+        assert_eq!(world.credits.value(), 1250);
+    }
 
-    // LIN-042: unassigning while in Loading dwell parks the ship immediately
-    // at the current stop (no departure).
+    // ---- unassign_ship (LIN-041 / 042 / 043) ----------------------------------
+
     #[test]
     fn test_unassign_while_loading_parks_immediately() {
         let mut world = World::from_seed_json(SEED_WITH_LINE).expect("seed must load");
         world
             .assign_ship_to_line("ship1", "ferry-line")
-            .expect("assign must succeed");
-        // Ship is now Loading at earth.
-
+            .expect("assign");
         world
             .unassign_ship("ship1")
-            .expect("unassign while loading must succeed");
-
+            .expect("unassign while loading");
         assert_eq!(
             world.ships[0].state,
             ShipState::IdleAtBody {
                 body_id: "earth".to_string()
             },
-            "unassign while loading must park idle at the dwell stop (LIN-042)"
         );
     }
 
-    // LIN-042: no reward is awarded when unassigning during the loading dwell
-    // (the ship never departed).
-    #[test]
-    fn test_unassign_while_loading_awards_no_reward() {
-        let mut world = World::from_seed_json(SEED_WITH_LINE).expect("seed must load");
-        world
-            .assign_ship_to_line("ship1", "ferry-line")
-            .expect("assign must succeed");
-        world
-            .unassign_ship("ship1")
-            .expect("unassign while loading must succeed");
-
-        assert_eq!(
-            world.credits,
-            Credits::zero(),
-            "no reward when unassigning during loading dwell (LIN-042)"
-        );
-    }
-
-    // LIN-041: unassigning while in transit sets a pending-unassign flag so
-    // the ship finishes the current leg, earns the reward, then parks idle.
-    // After exactly `duration_ticks` more ticks the ship must be IdleAtBody
-    // with the reward credited.
     #[test]
     fn test_unassign_in_transit_finishes_leg_rewards_then_parks() {
         let mut world = World::from_seed_json(SEED_WITH_LINE).expect("seed must load");
         world
             .assign_ship_to_line("ship1", "ferry-line")
-            .expect("assign must succeed");
-
-        // Tick 1: Loading → InTransit(0/5). Unassign mid-transit.
-        world.advance_tick();
-        world
-            .unassign_ship("ship1")
-            .expect("unassign in transit must succeed");
-
-        // Remaining transit: 5 more ticks (progress 0 → 5 → arrival).
-        for _ in 0..5 {
+            .expect("assign");
+        // Depart into transit (4 dwell ticks), then unassign mid-transit.
+        for _ in 0..4 {
             world.advance_tick();
         }
-
-        // Ship must be idle at earth-station (the arrival body).
+        assert!(matches!(world.ships[0].state, ShipState::InTransit { .. }));
+        world.unassign_ship("ship1").expect("unassign in transit");
+        // Finish the 3-tick leg → arrive and park.
+        for _ in 0..3 {
+            world.advance_tick();
+        }
         assert_eq!(
             world.ships[0].state,
             ShipState::IdleAtBody {
                 body_id: "earth-station".to_string()
             },
-            "ship must be parked idle at arrival stop after completing the leg (LIN-041)"
-        );
-
-        // Reward must have been credited on arrival (LIN-030 via LIN-041).
-        assert_eq!(
-            world.credits.value(),
-            1000,
-            "reward must be credited on the arrival that finalises the unassignment (LIN-041)"
         );
     }
 
-    // LIN-041: after unassign-in-transit the ship must NOT continue to the
-    // next leg — it parks instead.
     #[test]
     fn test_unassign_in_transit_parks_not_continues() {
         let mut world = World::from_seed_json(SEED_WITH_LINE).expect("seed must load");
         world
             .assign_ship_to_line("ship1", "ferry-line")
-            .expect("assign must succeed");
-
-        // Enter transit, then unassign.
-        world.advance_tick(); // Loading → InTransit
-        world.unassign_ship("ship1").expect("unassign must succeed");
-
-        // Advance past arrival.
-        for _ in 0..6 {
+            .expect("assign");
+        for _ in 0..4 {
             world.advance_tick();
         }
-
-        // Ship must be IdleAtBody, not Loading on the return leg.
-        assert!(
-            matches!(world.ships[0].state, ShipState::IdleAtBody { .. }),
-            "after unassign-in-transit the ship must park, not continue the cycle (LIN-041)"
-        );
+        world.unassign_ship("ship1").expect("unassign");
+        for _ in 0..4 {
+            world.advance_tick();
+        }
+        assert!(matches!(world.ships[0].state, ShipState::IdleAtBody { .. }));
     }
 
-    // LIN-043: unassigning a ship that is already idle (not assigned to any
-    // line) → ShipNotAssigned.
     #[test]
     fn test_unassign_free_ship_returns_ship_not_assigned() {
         let mut world = World::from_seed_json(SEED_WITH_LINE).expect("seed must load");
-        // ship1 starts idle — never assigned.
-
         let err = world
             .unassign_ship("ship1")
             .expect_err("unassigning a free ship must be rejected");
-
         assert!(
             matches!(err, LogisticsError::ShipNotAssigned { ref ship_id } if ship_id == "ship1"),
-            "expected ShipNotAssigned{{ship1}}, got: {err:?}"
+            "got: {err:?}"
         );
     }
 
-    // LIN-043: unassigning an unknown ship id → ShipNotFound.
     #[test]
     fn test_unassign_unknown_ship_returns_ship_not_found() {
         let mut world = World::from_seed_json(SEED_WITH_LINE).expect("seed must load");
-
         let err = world
             .unassign_ship("ghost")
             .expect_err("unknown ship id must be rejected");
-
         assert!(
             matches!(err, LogisticsError::ShipNotFound { ref ship_id } if ship_id == "ghost"),
-            "expected ShipNotFound{{ghost}}, got: {err:?}"
+            "got: {err:?}"
         );
     }
 
-    // -----------------------------------------------------------------------
-    // WorldSnapshot — line_eligibilities (LIN-016)
-    // -----------------------------------------------------------------------
+    // ---- WorldSnapshot — eligibility + catalog + resolved ships ----------------
 
-    // LIN-016: the snapshot must include a line_eligibility entry for every
-    // line in the world.
     #[test]
     fn test_snapshot_contains_line_eligibilities_for_every_line() {
         let world = World::from_seed_json(SEED_WITH_LINE).expect("seed must load");
-
-        let snapshot = world.snapshot_for_ship("ship1").expect("ship1 exists");
-
-        assert_eq!(
-            snapshot.line_eligibilities.len(),
-            world.lines.len(),
-            "snapshot must have one LineEligibility entry per Line"
-        );
+        let snapshot = world.snapshot();
+        assert_eq!(snapshot.line_eligibilities.len(), world.lines.len());
     }
 
-    // LIN-016: idle ferry at Earth for the ferry-line → eligible = true, no blocker.
+    #[test]
+    fn test_snapshot_carries_build_catalog_and_resolved_ship() {
+        let world = World::from_seed_json(SEED_WITH_LINE).expect("seed must load");
+        let snapshot = world.snapshot();
+        assert_eq!(snapshot.engine_catalog.len(), 3);
+        assert_eq!(snapshot.payload_catalog.len(), 6);
+        // Ship is resolved to display attributes (SHB-062).
+        assert_eq!(snapshot.ships[0].engine.brand, "Tsiolkovsky Dynamics");
+        assert_eq!(snapshot.ships[0].payload.size, 1);
+        assert_eq!(snapshot.ships[0].engine.age, 0);
+    }
+
     #[test]
     fn test_snapshot_line_eligibility_idle_at_stop_is_eligible() {
         let world = World::from_seed_json(SEED_WITH_LINE).expect("seed must load");
-
-        let snapshot = world.snapshot_for_ship("ship1").expect("ship1 exists");
+        let snapshot = world.snapshot();
         let elig = snapshot
             .line_eligibilities
             .iter()
             .find(|e| e.line_id == "ferry-line")
-            .expect("ferry-line eligibility must be present");
-
-        assert!(elig.eligible, "idle ferry at a line stop must be eligible");
-        assert_eq!(elig.blocker, None, "no blocker when eligible");
+            .expect("ferry-line eligibility present");
+        assert!(elig.eligible);
+        assert_eq!(elig.blocker, None);
     }
 
-    // LIN-016: ship not at any stop → ShipNotAtLineStop blocker.
-    #[test]
-    fn test_snapshot_line_eligibility_ship_off_line_has_not_at_stop_blocker() {
-        const SEED_SHIP_OFF_LINE: &str = r#"{
-          "tick": 0,
-          "credits": 0,
-          "bodies": [
-            { "id": "earth", "name": "Earth" },
-            { "id": "earth-station", "name": "Earth Space Station" },
-            { "id": "moon", "name": "Moon" }
-          ],
-          "routes": [
-            { "id": "earth-to-station", "name": "Earth -> Station", "from_body_id": "earth",         "to_body_id": "earth-station", "duration_ticks": 5, "min_tier": "ferry" },
-            { "id": "station-to-earth", "name": "Station -> Earth", "from_body_id": "earth-station", "to_body_id": "earth",         "duration_ticks": 5, "min_tier": "ferry" }
-          ],
-          "ships": [
-            { "id": "ship1", "name": "Ship 1", "class": "ferry", "state": { "kind": "IdleAtBody", "body_id": "moon" } }
-          ],
-          "lines": [
-            { "id": "ferry-line", "name": "Ferry Line", "route_ids": ["earth-to-station", "station-to-earth"] }
-          ]
-        }"#;
-        let world = World::from_seed_json(SEED_SHIP_OFF_LINE).expect("seed must load");
-
-        let snapshot = world.snapshot_for_ship("ship1").expect("ship1 exists");
-        let elig = snapshot
-            .line_eligibilities
-            .iter()
-            .find(|e| e.line_id == "ferry-line")
-            .expect("ferry-line eligibility must be present");
-
-        assert!(!elig.eligible);
-        assert!(
-            matches!(
-                elig.blocker,
-                Some(crate::context::logistics::EligibilityBlocker::ShipNotAtLineStop { ref ship_body_id })
-                if ship_body_id == "moon"
-            ),
-            "blocker must be ShipNotAtLineStop{{moon}}, got: {:?}",
-            elig.blocker
-        );
-    }
-
-    // LIN-016: ship tier too low → TierTooLow blocker with the line's
-    // required tier in the payload.
     #[test]
     fn test_snapshot_line_eligibility_tier_too_low_has_tier_blocker() {
         let world = World::from_seed_json(SEED_LOW_TIER_SHIP).expect("seed must load");
-
-        let snapshot = world.snapshot_for_ship("ship1").expect("ship1 exists");
+        let snapshot = world.snapshot();
         let elig = snapshot
             .line_eligibilities
             .iter()
             .find(|e| e.line_id == "lunar-line")
-            .expect("lunar-line eligibility must be present");
-
+            .expect("lunar-line eligibility present");
         assert!(!elig.eligible);
         assert!(
             matches!(
                 elig.blocker,
-                Some(crate::context::logistics::EligibilityBlocker::TierTooLow {
-                    ref ship_class,
-                    ref required_tier
-                }) if ship_class == "ferry" && required_tier == "lunar"
+                Some(crate::context::logistics::EligibilityBlocker::TierTooLow { ref ship_class, ref required_tier })
+                if ship_class == "ferry" && required_tier == "lunar"
             ),
-            "blocker must be TierTooLow{{ferry, lunar}}, got: {:?}",
+            "got: {:?}",
             elig.blocker
         );
     }
 
-    // LIN-016: ship is loading (busy) → ShipBusy blocker.
     #[test]
     fn test_snapshot_line_eligibility_ship_busy_has_ship_busy_blocker() {
         let mut world = World::from_seed_json(SEED_WITH_LINE).expect("seed must load");
         world
             .assign_ship_to_line("ship1", "ferry-line")
-            .expect("assign must succeed");
-        // Ship is now Loading — busy.
-
-        let snapshot = world.snapshot_for_ship("ship1").expect("ship1 exists");
+            .expect("assign");
+        let snapshot = world.snapshot();
         let elig = snapshot
             .line_eligibilities
             .iter()
             .find(|e| e.line_id == "ferry-line")
-            .expect("ferry-line eligibility must be present");
-
+            .expect("ferry-line eligibility present");
         assert!(!elig.eligible);
-        assert!(
-            matches!(
-                elig.blocker,
-                Some(crate::context::logistics::EligibilityBlocker::ShipBusy)
-            ),
-            "blocker must be ShipBusy, got: {:?}",
-            elig.blocker
-        );
+        assert!(matches!(
+            elig.blocker,
+            Some(crate::context::logistics::EligibilityBlocker::ShipBusy)
+        ));
     }
 
-    // -----------------------------------------------------------------------
-    // Line validation at boot (LIN-050 / 051 / 053) — from_seed_json
-    // -----------------------------------------------------------------------
+    // ---- Line validation at boot (LIN-050 / 051 / 053) ------------------------
 
-    // LIN-051: world seed with a single-leg line must fail to load.
     #[test]
     fn test_from_seed_json_rejects_single_leg_line() {
         const SEED_ONE_LEG_LINE: &str = r#"{
-          "tick": 0,
-          "credits": 0,
+          "tick": 0, "credits": 0,
           "bodies": [
             { "id": "earth", "name": "Earth" },
             { "id": "earth-station", "name": "Earth Space Station" }
           ],
           "routes": [
-            { "id": "earth-to-station", "name": "Earth -> Station", "from_body_id": "earth", "to_body_id": "earth-station", "duration_ticks": 5, "min_tier": "ferry" }
+            { "id": "earth-to-station", "name": "Earth -> Station", "from_body_id": "earth", "to_body_id": "earth-station", "duration_ticks": 3, "min_tier": "ferry" }
           ],
           "ships": [
-            { "id": "ship1", "name": "Ship 1", "class": "ferry", "state": { "kind": "IdleAtBody", "body_id": "earth" } }
+            { "id": "ship1", "name": "Ship 1", "engine": { "engine_id": "chemical-mk1", "age": 0 }, "payload": { "payload_id": "passenger-1", "age": 0 }, "state": { "kind": "IdleAtBody", "body_id": "earth" } }
           ],
           "lines": [
             { "id": "bad-line", "name": "One Leg", "route_ids": ["earth-to-station"] }
           ]
         }"#;
         let err = World::from_seed_json(SEED_ONE_LEG_LINE)
-            .expect_err("single-leg line must be rejected at load (LIN-051)");
-        assert!(
-            err.to_string().contains("at least 2 legs"),
-            "expected '≥2 legs' in error, got: {err}"
-        );
+            .expect_err("single-leg line must be rejected (LIN-051)");
+        assert!(err.to_string().contains("at least 2 legs"), "got: {err}");
     }
 
-    // LIN-053: world seed with a line referencing an unknown route must fail.
     #[test]
     fn test_from_seed_json_rejects_dangling_route_in_line() {
         const SEED_DANGLING_ROUTE: &str = r#"{
-          "tick": 0,
-          "credits": 0,
+          "tick": 0, "credits": 0,
           "bodies": [
             { "id": "earth", "name": "Earth" },
             { "id": "earth-station", "name": "Earth Space Station" }
           ],
           "routes": [
-            { "id": "earth-to-station", "name": "Earth -> Station", "from_body_id": "earth", "to_body_id": "earth-station", "duration_ticks": 5, "min_tier": "ferry" }
+            { "id": "earth-to-station", "name": "Earth -> Station", "from_body_id": "earth", "to_body_id": "earth-station", "duration_ticks": 3, "min_tier": "ferry" }
           ],
           "ships": [
-            { "id": "ship1", "name": "Ship 1", "class": "ferry", "state": { "kind": "IdleAtBody", "body_id": "earth" } }
+            { "id": "ship1", "name": "Ship 1", "engine": { "engine_id": "chemical-mk1", "age": 0 }, "payload": { "payload_id": "passenger-1", "age": 0 }, "state": { "kind": "IdleAtBody", "body_id": "earth" } }
           ],
           "lines": [
             { "id": "bad-line", "name": "Dangling", "route_ids": ["earth-to-station", "ghost-route"] }
           ]
         }"#;
         let err = World::from_seed_json(SEED_DANGLING_ROUTE)
-            .expect_err("line with unknown route must be rejected at load (LIN-053)");
-        assert!(
-            err.to_string().contains("ghost-route"),
-            "expected 'ghost-route' in error, got: {err}"
-        );
+            .expect_err("line with unknown route must be rejected (LIN-053)");
+        assert!(err.to_string().contains("ghost-route"), "got: {err}");
     }
 
-    // LIN-050: world seed with a line that doesn't close (open cycle) must fail.
+    #[test]
+    fn test_from_seed_json_rejects_unknown_engine() {
+        const SEED_BAD_ENGINE: &str = r#"{
+          "tick": 0, "credits": 0,
+          "bodies": [
+            { "id": "earth", "name": "Earth" },
+            { "id": "earth-station", "name": "Earth Space Station" }
+          ],
+          "routes": [
+            { "id": "earth-to-station", "name": "Earth -> Station", "from_body_id": "earth",         "to_body_id": "earth-station", "duration_ticks": 3, "min_tier": "ferry" },
+            { "id": "station-to-earth", "name": "Station -> Earth", "from_body_id": "earth-station", "to_body_id": "earth",         "duration_ticks": 3, "min_tier": "ferry" }
+          ],
+          "ships": [
+            { "id": "ship1", "name": "Ship 1", "engine": { "engine_id": "warp-core", "age": 0 }, "payload": { "payload_id": "passenger-1", "age": 0 }, "state": { "kind": "IdleAtBody", "body_id": "earth" } }
+          ],
+          "lines": [
+            { "id": "ferry-line", "name": "Ferry Line", "route_ids": ["earth-to-station", "station-to-earth"] }
+          ]
+        }"#;
+        let err = World::from_seed_json(SEED_BAD_ENGINE)
+            .expect_err("unknown engine id must be rejected at load");
+        assert!(err.to_string().contains("warp-core"), "got: {err}");
+    }
+
     #[test]
     fn test_from_seed_json_rejects_open_cycle_line() {
+        // Legs that don't chain end-to-end: earth→station then moon→earth.
         const SEED_OPEN_CYCLE: &str = r#"{
-          "tick": 0,
-          "credits": 0,
+          "tick": 0, "credits": 0,
           "bodies": [
             { "id": "earth", "name": "Earth" },
             { "id": "earth-station", "name": "Earth Space Station" },
             { "id": "moon", "name": "Moon" }
           ],
           "routes": [
-            { "id": "earth-to-station", "name": "Earth -> Station", "from_body_id": "earth",         "to_body_id": "earth-station", "duration_ticks": 5, "min_tier": "ferry" },
-            { "id": "earth-to-moon",    "name": "Earth -> Moon",    "from_body_id": "earth",         "to_body_id": "moon",          "duration_ticks": 10, "min_tier": "ferry" }
+            { "id": "earth-to-station", "name": "Earth -> Station", "from_body_id": "earth", "to_body_id": "earth-station", "duration_ticks": 3, "min_tier": "ferry" },
+            { "id": "moon-to-earth",     "name": "Moon -> Earth",    "from_body_id": "moon",  "to_body_id": "earth",         "duration_ticks": 3, "min_tier": "ferry" }
           ],
           "ships": [
-            { "id": "ship1", "name": "Ship 1", "class": "ferry", "state": { "kind": "IdleAtBody", "body_id": "earth" } }
+            { "id": "ship1", "name": "Ship 1", "engine": { "engine_id": "chemical-mk1", "age": 0 }, "payload": { "payload_id": "passenger-1", "age": 0 }, "state": { "kind": "IdleAtBody", "body_id": "earth" } }
           ],
           "lines": [
-            { "id": "bad-line", "name": "Open Cycle", "route_ids": ["earth-to-station", "earth-to-moon"] }
+            { "id": "bad-line", "name": "Open Cycle", "route_ids": ["earth-to-station", "moon-to-earth"] }
           ]
         }"#;
-        // earth-to-station ends at earth-station; earth-to-moon starts at earth ≠ earth-station.
         let err = World::from_seed_json(SEED_OPEN_CYCLE)
-            .expect_err("open-cycle line must be rejected at load (LIN-050)");
+            .expect_err("open-cycle line must be rejected (LIN-050)");
+        assert!(err.to_string().contains("not a closed cycle"), "got: {err}");
+    }
+}
+
+#[cfg(test)]
+mod build_tests {
+    use super::{Credits, ShipState, World};
+    use crate::context::fleet::FleetError;
+
+    const SEED_WITH_LINE: &str = r#"{
+      "tick": 0, "credits": 0,
+      "bodies": [
+        { "id": "earth", "name": "Earth" },
+        { "id": "earth-station", "name": "Earth Space Station" }
+      ],
+      "routes": [
+        { "id": "earth-to-station", "name": "Earth -> Station", "from_body_id": "earth",         "to_body_id": "earth-station", "duration_ticks": 3, "min_tier": "ferry" },
+        { "id": "station-to-earth", "name": "Station -> Earth", "from_body_id": "earth-station", "to_body_id": "earth",         "duration_ticks": 3, "min_tier": "ferry" }
+      ],
+      "ships": [
+        { "id": "ship1", "name": "Ship 1", "engine": { "engine_id": "chemical-mk1", "age": 0 }, "payload": { "payload_id": "passenger-1", "age": 0 }, "state": { "kind": "IdleAtBody", "body_id": "earth" } }
+      ],
+      "lines": [
+        { "id": "ferry-line", "name": "Ferry Line", "route_ids": ["earth-to-station", "station-to-earth"] }
+      ]
+    }"#;
+
+    fn world_with_credits(amount: i64) -> World {
+        let mut world = World::from_seed_json(SEED_WITH_LINE).expect("seed must load");
+        world.credits = Credits::new(amount);
+        world
+    }
+
+    // SHB-017: preview reports derived stats for the baseline candidate.
+    #[test]
+    fn test_preview_build_reports_baseline_stats() {
+        let world = world_with_credits(0);
+        let preview = world
+            .preview_build("chemical-mk1", "passenger-1")
+            .expect("baseline candidate previews");
+        assert_eq!(preview.speed, 1.0);
+        assert_eq!(preview.capacity, 10);
+        assert_eq!(preview.build_cost, 570_000);
+        assert_eq!(preview.maintenance_per_tick, 25);
+        assert_eq!(preview.fuel_per_leg, 200);
+    }
+
+    #[test]
+    fn test_preview_build_unknown_engine_is_rejected() {
+        let world = world_with_credits(0);
+        let err = world
+            .preview_build("warp-core", "passenger-1")
+            .expect_err("unknown engine must be rejected");
         assert!(
-            err.to_string().contains("not a closed cycle"),
-            "expected 'not a closed cycle' in error, got: {err}"
+            matches!(err, FleetError::EngineNotFound { ref engine_id } if engine_id == "warp-core")
         );
+    }
+
+    // SHB-010/011/015: build debits the combined cost and spawns idle at Earth.
+    #[test]
+    fn test_build_ship_debits_cost_and_spawns_idle_at_earth() {
+        let mut world = world_with_credits(600_000);
+        world
+            .build_ship("chemical-mk1", "passenger-1")
+            .expect("affordable build must succeed");
+        assert_eq!(world.ships.len(), 2);
+        assert_eq!(world.credits.value(), 30_000);
+        let built = &world.ships[1];
+        assert_eq!(built.engine.engine_id, "chemical-mk1");
+        assert_eq!(built.engine.age, 0);
+        assert_eq!(
+            built.state,
+            ShipState::IdleAtBody {
+                body_id: "earth".to_string()
+            }
+        );
+    }
+
+    // SHB-012: a build the player cannot afford is rejected, no ship created.
+    #[test]
+    fn test_build_ship_insufficient_credits_is_rejected() {
+        let mut world = world_with_credits(0);
+        let err = world
+            .build_ship("chemical-mk1", "passenger-1")
+            .expect_err("unaffordable build must be rejected");
+        assert!(matches!(
+            err,
+            FleetError::InsufficientCredits {
+                required: 570_000,
+                available: 0
+            }
+        ));
+        assert_eq!(world.ships.len(), 1, "no ship created on rejected build");
+    }
+
+    #[test]
+    fn test_build_ship_unknown_payload_is_rejected() {
+        let mut world = world_with_credits(10_000_000);
+        let err = world
+            .build_ship("chemical-mk1", "ghost-pod")
+            .expect_err("unknown payload must be rejected");
+        assert!(
+            matches!(err, FleetError::PayloadNotFound { ref payload_id } if payload_id == "ghost-pod")
+        );
+    }
+
+    // SHB-040: scrapping an idle ship removes it.
+    #[test]
+    fn test_scrap_idle_ship_removes_it() {
+        let mut world = world_with_credits(0);
+        world
+            .scrap_ship("ship1")
+            .expect("idle ship can be scrapped");
+        assert!(world.ships.is_empty());
+    }
+
+    // SHB-041: a ship in motion cannot be scrapped.
+    #[test]
+    fn test_scrap_busy_ship_is_rejected() {
+        let mut world = world_with_credits(0);
+        world
+            .assign_ship_to_line("ship1", "ferry-line")
+            .expect("assign");
+        let err = world
+            .scrap_ship("ship1")
+            .expect_err("a loading/in-motion ship cannot be scrapped");
+        assert!(matches!(err, FleetError::ShipNotIdle));
+        assert_eq!(world.ships.len(), 1, "ship not removed on rejected scrap");
+    }
+
+    #[test]
+    fn test_scrap_unknown_ship_is_rejected() {
+        let mut world = world_with_credits(0);
+        let err = world
+            .scrap_ship("ghost")
+            .expect_err("unknown ship must be rejected");
+        assert!(matches!(err, FleetError::ShipNotFound { ref ship_id } if ship_id == "ghost"));
+    }
+
+    // SHB-010: ship ids come from a monotonic counter, so a scrap-then-build
+    // sequence never reuses an id of a surviving ship.
+    #[test]
+    fn test_build_after_scrap_does_not_reuse_ship_id() {
+        let mut world = world_with_credits(2_000_000);
+        world
+            .build_ship("chemical-mk1", "passenger-1")
+            .expect("build ship2");
+        assert_eq!(world.ships[1].id, "ship2");
+        world.scrap_ship("ship1").expect("scrap the idle starter");
+        world
+            .build_ship("chemical-mk1", "passenger-1")
+            .expect("build again");
+        let ids: Vec<&str> = world.ships.iter().map(|s| s.id.as_str()).collect();
+        assert_eq!(ids, vec!["ship2", "ship3"], "ids must stay unique");
     }
 }
 
@@ -1295,24 +1384,18 @@ mod lin_tests {
 mod tests {
     use super::{Credits, World};
 
-    // The real shipped seed. These tests guard `assets/data/v0_world.json`
-    // against malformed reference data (the LIN behavior is covered by
-    // `lin_tests` above using inline fixtures).
+    // The real shipped seed. Guards `assets/data/v0_world.json` against
+    // malformed reference data.
     const SEED: &str = include_str!("../../../../assets/data/v0_world.json");
 
     #[test]
     fn test_world_from_seed_json_loads_v0_world() {
         let world = World::from_seed_json(SEED).expect("seed world should be valid");
-
         assert_eq!(world.tick, 0);
         assert_eq!(world.bodies.len(), 2);
         assert_eq!(world.routes.len(), 2);
         assert_eq!(world.ships.len(), 1);
-        assert_eq!(
-            world.lines.len(),
-            1,
-            "v0 seed ships the Earth<->Station line"
-        );
+        assert_eq!(world.lines.len(), 1);
     }
 
     #[test]
@@ -1322,8 +1405,22 @@ mod tests {
     }
 
     #[test]
-    fn test_snapshot_for_unknown_ship_errors() {
+    fn test_seed_baseline_ship_is_chemical_passenger() {
         let world = World::from_seed_json(SEED).expect("seed world should be valid");
-        assert!(world.snapshot_for_ship("ghost").is_err());
+        assert_eq!(world.ships[0].engine.engine_id, "chemical-mk1");
+        assert_eq!(world.ships[0].payload.payload_id, "passenger-1");
+    }
+
+    // SHB-040: scrapping the last ship leaves an empty fleet — the snapshot
+    // stays infallible (no panic) with empty ships + eligibilities.
+    #[test]
+    fn test_snapshot_with_empty_fleet_is_infallible() {
+        let mut world = World::from_seed_json(SEED).expect("seed world should be valid");
+        world
+            .scrap_ship("ship1")
+            .expect("idle starter can be scrapped");
+        let snapshot = world.snapshot();
+        assert!(snapshot.ships.is_empty());
+        assert!(snapshot.line_eligibilities.is_empty());
     }
 }

@@ -3,4 +3,4 @@
 
 pub mod domain;
 
-pub use domain::{Credits, JOURNEY_REWARD};
+pub use domain::Credits;

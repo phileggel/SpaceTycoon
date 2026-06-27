@@ -1,3 +1,3 @@
 mod credits;
 
-pub use credits::{Credits, JOURNEY_REWARD};
+pub use credits::Credits;

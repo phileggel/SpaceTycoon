@@ -32,6 +32,30 @@ async unassignShip(shipId: string) : Promise<Result<WorldSnapshot, TickWorldErro
     else return { status: "error", error: e  as any };
 }
 },
+async buildShip(engineId: string, payloadId: string) : Promise<Result<WorldSnapshot, TickWorldError>> {
+    try {
+    return { status: "ok", data: await TAURI_INVOKE("build_ship", { engineId, payloadId }) };
+} catch (e) {
+    if(e instanceof Error) throw e;
+    else return { status: "error", error: e  as any };
+}
+},
+async previewBuild(engineId: string, payloadId: string) : Promise<Result<BuildPreview, TickWorldError>> {
+    try {
+    return { status: "ok", data: await TAURI_INVOKE("preview_build", { engineId, payloadId }) };
+} catch (e) {
+    if(e instanceof Error) throw e;
+    else return { status: "error", error: e  as any };
+}
+},
+async scrapShip(shipId: string) : Promise<Result<WorldSnapshot, TickWorldError>> {
+    try {
+    return { status: "ok", data: await TAURI_INVOKE("scrap_ship", { shipId }) };
+} catch (e) {
+    if(e instanceof Error) throw e;
+    else return { status: "error", error: e  as any };
+}
+},
 async advanceTick() : Promise<Result<WorldSnapshot, string>> {
     try {
     return { status: "ok", data: await TAURI_INVOKE("advance_tick") };
@@ -56,6 +80,12 @@ async advanceTick() : Promise<Result<WorldSnapshot, string>> {
  * A celestial location ships can be at or transit between.
  */
 export type Body = { id: string; name: string }
+/**
+ * Derived stats for an un-built candidate (SHB-017), shown by the builder
+ * before committing. `speed` is the rendered `power / size` ratio; the money
+ * fields are credits.
+ */
+export type BuildPreview = { speed: number; capacity: number; build_cost: number; maintenance_per_tick: number; fuel_per_leg: number }
 /**
  * Monetary value the player accumulates. V0 newtype over `i64` —
  * negative values are not produced today (no spending surface) but
@@ -82,6 +112,51 @@ export type EligibilityBlocker =
  * Ship's current body is not one of the line's stops (LIN-014).
  */
 { kind: "ship-not-at-line-stop"; ship_body_id: string }
+/**
+ * A catalog engine — fixed reference data loaded from configuration
+ * (SHB-014). Doubles as the wire catalog entry the builder lists (SHB-060).
+ */
+export type EngineSpec = { id: string; brand: string; model: string; mark: string; power: number; tier: Tier; build_cost: number }
+/**
+ * An engine fitted to a ship: a catalog reference plus its in-service age
+ * (SHB-035). Static attributes are resolved from the catalog; only `age` is
+ * per-ship state.
+ */
+export type FittedEngine = { engine_id: string; age: number }
+/**
+ * A payload fitted to a ship: a catalog reference plus its in-service age
+ * (SHB-035).
+ */
+export type FittedPayload = { payload_id: string; age: number }
+/**
+ * Typed error enum for the `fleet` bounded context (error-model.md).
+ * Every build/scrap failure the BC can raise lives flat here.
+ * Wire shape: `{ "code": "VariantName", ...fields }`.
+ */
+export type FleetError = 
+/**
+ * Build/preview referenced an engine not in the catalog (SHB-014).
+ */
+{ code: "EngineNotFound"; engine_id: string } | 
+/**
+ * Build/preview referenced a payload not in the catalog (SHB-014).
+ */
+{ code: "PayloadNotFound"; payload_id: string } | 
+/**
+ * Credits are below the combined build cost (SHB-012).
+ */
+{ code: "InsufficientCredits"; required: number; available: number } | 
+/**
+ * Scrap referenced an unknown ship id.
+ */
+{ code: "ShipNotFound"; ship_id: string } | 
+/**
+ * Scrap targeted a ship that is loading or in transit (SHB-041) — it must
+ * be unassigned (idle) first. Distinct code from `LogisticsError::ShipBusy`
+ * so the composite `TickWorldError` keeps unique discriminants
+ * (error-model.md).
+ */
+{ code: "ShipNotIdle" }
 /**
  * A fixed, ordered, cyclic sequence of routes that a ship traverses
  * repeatedly. Reference data in V0 — players assign ships to Lines
@@ -126,19 +201,52 @@ export type LogisticsError = { code: "ShipNotFound"; ship_id: string } | { code:
  */
 { code: "ShipNotAssigned"; ship_id: string }
 /**
+ * A catalog payload — fixed reference data (SHB-014). Doubles as the wire
+ * catalog entry the builder lists (SHB-060).
+ */
+export type PayloadSpec = { id: string; payload_type: PayloadType; size: number; capacity: number; build_cost: number }
+/**
+ * Whether a payload bay carries passengers or freight. Economically identical
+ * in V1 (SHB-023); the distinction is reserved for a later pricing model.
+ */
+export type PayloadType = "passenger" | "freight"
+/**
  * A directed traversal between two bodies, with a transit duration
  * and a minimum capability tier the ship's class must meet or
  * exceed. Tier validation lives in the world validator (kit B5
  * rules will move this into a dedicated value object later).
  */
 export type Route = { id: string; name: string; from_body_id: string; to_body_id: string; duration_ticks: number; min_tier: string }
-export type Ship = { id: string; name: string; class: string; state: ShipState }
-export type ShipState = { kind: "IdleAtBody"; body_id: string } | { kind: "Loading"; line_id: string; route_id: string; body_id: string } | { kind: "InTransit"; line_id: string; route_id: string; from_body_id: string; to_body_id: string; progress_ticks: number; duration_ticks: number }
+/**
+ * A vessel assembled from one engine and one payload (SHB-010). The fitted
+ * blocks are catalog references carrying their own age; static attributes
+ * resolve from the catalog at projection time.
+ */
+export type Ship = { id: string; name: string; engine: FittedEngine; payload: FittedPayload; state: ShipState }
+/**
+ * A fitted engine resolved for display (SHB-062): catalog attributes + age.
+ * Wire-out only.
+ */
+export type ShipEngine = { id: string; brand: string; model: string; mark: string; power: number; tier: Tier; age: number }
+/**
+ * A fitted payload resolved for display (SHB-062). Wire-out only.
+ */
+export type ShipPayload = { id: string; payload_type: PayloadType; size: number; capacity: number; age: number }
+/**
+ * A ship's activity. `Loading` is the turnaround dwell (SHB-051); `InTransit`
+ * carries its assigned line so the FE can render position-in-cycle (LIN-016).
+ */
+export type ShipState = { kind: "IdleAtBody"; body_id: string } | { kind: "Loading"; line_id: string; route_id: string; body_id: string; dwell_ticks: number } | { kind: "InTransit"; line_id: string; route_id: string; from_body_id: string; to_body_id: string; progress_ticks: number; duration_ticks: number }
+/**
+ * A ship resolved for the wire (SHB-062): fitted blocks expanded to their
+ * catalog attributes + age. Wire-out only.
+ */
+export type ShipView = { id: string; name: string; engine: ShipEngine; payload: ShipPayload; state: ShipState }
 /**
  * Composite error returned by the mutating tick_world commands. Untagged so
  * the inner `code` discriminator is what reaches the FE.
  */
-export type TickWorldError = LogisticsError | TickWorldTask
+export type TickWorldError = LogisticsError | FleetError | TickWorldTask
 /**
  * tick_world-specific failure codes (catch-alls / cross-cutting guards).
  * Tagged so each variant serializes to `{ "code": "..." }`.
@@ -149,15 +257,21 @@ export type TickWorldTask =
  * internal state. Surfaced to the FE as an opaque internal error.
  */
 { code: "UnknownError" }
+/**
+ * Capability tiers, ordered low → high. A ship of tier N may fly any route
+ * whose required tier rank ≤ N (SHB-013, consumed by LIN-012). V1 populates
+ * only `Ferry`; the higher rungs await later route/engine content.
+ * 
+ * Serializes lowercase (`"ferry"`) to match the seed/config strings and the
+ * existing logistics tier vocabulary.
+ */
+export type Tier = "ferry" | "lunar" | "planetar" | "system" | "intergalactic"
 export type World = { tick: number; credits: Credits; bodies: Body[]; routes: Route[]; ships: Ship[]; lines: Line[] }
 /**
- * World plus precomputed per-line eligibility for a single ship.
- * V0 hardcodes `ship1`; expands to per-ship eligibility when fleet
- * management lands. Eligibility/blocker types live in the `logistics` BC.
- * Read-only projection — serialized to the FE, never deserialized — so it
- * derives `Serialize` (+ `specta::Type`) but not `Deserialize`.
+ * World plus per-line eligibility for a single ship and the build catalog.
+ * Read-only projection — serialized to the FE, never deserialized.
  */
-export type WorldSnapshot = { tick: number; credits: Credits; bodies: Body[]; routes: Route[]; ships: Ship[]; lines: Line[]; line_eligibilities: LineEligibility[] }
+export type WorldSnapshot = { tick: number; credits: Credits; bodies: Body[]; routes: Route[]; ships: ShipView[]; lines: Line[]; line_eligibilities: LineEligibility[]; engine_catalog: EngineSpec[]; payload_catalog: PayloadSpec[] }
 
 /** tauri-specta globals **/
 

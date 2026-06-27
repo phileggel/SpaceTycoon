@@ -17,7 +17,7 @@
       "name": "Earth -> Station",
       "from_body_id": "earth",
       "to_body_id": "earth-station",
-      "duration_ticks": 5,
+      "duration_ticks": 3,
       "min_tier": "ferry"
     },
     {
@@ -25,7 +25,7 @@
       "name": "Station -> Earth",
       "from_body_id": "earth-station",
       "to_body_id": "earth",
-      "duration_ticks": 5,
+      "duration_ticks": 3,
       "min_tier": "ferry"
     }
   ],
@@ -33,7 +33,14 @@
     {
       "id": "ship1",
       "name": "Ship 1",
-      "class": "ferry",
+      "engine": {
+        "engine_id": "chemical-mk1",
+        "age": 0
+      },
+      "payload": {
+        "payload_id": "passenger-1",
+        "age": 0
+      },
       "state": {
         "kind": "IdleAtBody",
         "body_id": "earth"

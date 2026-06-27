@@ -59,9 +59,9 @@ not author Lines.
 
 ### Auto-shuttle progression (020–029)
 
-**LIN-020 — One-tick embarkation dwell at each departure (backend)**: Before transit on any leg begins, the ship spends exactly one tick loading at the departure stop (embarkation / turnaround). This is the only dwell; turnaround is otherwise instantaneous.
+**LIN-020 — Embarkation dwell at each departure (backend)**: Before transit on any leg begins, the ship spends a fixed dwell loading at the departure stop (embarkation / turnaround / refuel). This is the only dwell. <!-- Amended by SHB-051: the dwell lasts `turnaround_ticks` (configured in `balance.json`, currently 4), not a single tick. -->
 
-**LIN-021 — Transit along the current leg (backend)**: After the embarkation dwell, the ship is in transit along the current leg for that leg's `duration_ticks`.
+**LIN-021 — Transit along the current leg (backend)**: After the embarkation dwell, the ship is in transit along the current leg. <!-- Amended by SHB-021: transit duration is `ceil(leg base_travel × payload size ÷ engine power)` — speed shortens transit; it is no longer simply the leg's `duration_ticks`. -->
 
 **LIN-022 — Automatic continuation at each arrival (backend)**: On arriving at a stop, an assigned ship immediately begins the next leg of the Line — entering the embarkation dwell at the arrival stop — with no player action.
 
@@ -71,13 +71,13 @@ not author Lines.
 
 ### Reward (030–039)
 
-**LIN-030 — Reward on each stop arrival (backend)**: Each time an assigned ship arrives at a stop (completes a leg), the player is credited the journey reward. The initial assignment and each departure do not award; only arrivals do.
+**LIN-030 — Reward on each stop arrival (backend)**: Each time an assigned ship arrives at a stop (completes a leg), the player is credited the journey reward. The initial assignment and each departure do not award; only arrivals do. <!-- Amended by SHB-023: the reward is `payload size × base_fare` (config), not a single flat `JOURNEY_REWARD`. The per-tick maintenance (SHB-030/032) and per-leg fuel (SHB-033) debits net against it. -->
 
 ### Unassignment (040–049)
 
 **LIN-040 — Unassign a ship (frontend + backend)**: A player removes a ship from its Line with a single action; the ship stops shuttling.
 
-**LIN-041 — Unassign in transit finishes the current leg (backend)**: A ship unassigned while in transit completes its current leg, arrives (earning the journey reward per LIN-030), and then parks idle at the arrival stop instead of continuing to the next leg.
+**LIN-041 — Unassign in transit finishes the current leg (backend)**: A ship unassigned while in transit completes its current leg, arrives (earning the arrival reward per LIN-030, as amended by SHB-023), and then parks idle at the arrival stop instead of continuing to the next leg.
 
 **LIN-042 — Unassign while dwelling parks immediately (backend)**: A ship unassigned while in its embarkation dwell (loading, not yet departed) parks idle at that stop without departing.
 

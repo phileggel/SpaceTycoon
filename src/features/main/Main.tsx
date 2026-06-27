@@ -1,4 +1,4 @@
-import type { Ship } from "@/infra/gateway/world";
+import type { ShipView } from "@/infra/gateway/world";
 import { t } from "@/infra/i18n";
 import { logger } from "@/infra/logger";
 import { useEffect } from "react";
@@ -15,7 +15,7 @@ import {
 const PLAYER_SHIP_ID = "ship1";
 
 /** The line a ship is currently running, if any (Loading / InTransit). */
-function assignedLineId(shipState: Ship["state"]): string | null {
+function assignedLineId(shipState: ShipView["state"]): string | null {
   return shipState.kind === "IdleAtBody" ? null : shipState.line_id;
 }
 
@@ -95,10 +95,10 @@ export function Main() {
                   <h2 className="mt-1 text-2xl font-semibold">
                     {ship.name}
                     <span
-                      aria-label={ship.class}
+                      aria-label={ship.engine.tier}
                       className="ml-2 border border-accent/40 px-2 py-0.5 text-xs font-mono uppercase text-accent"
                     >
-                      {ship.class}
+                      {ship.engine.tier}
                     </span>
                   </h2>
                   <p data-testid="main-ship-status" className="mt-2 text-slate-300">

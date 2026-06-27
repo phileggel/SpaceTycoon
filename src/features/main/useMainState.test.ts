@@ -12,7 +12,7 @@ vi.mock("@/infra/logger", () => ({
   logger: { info: vi.fn(), error: vi.fn(), warn: vi.fn(), debug: vi.fn() },
 }));
 
-import type { EligibilityBlocker, Ship, WorldSnapshot } from "@/infra/gateway/world";
+import type { EligibilityBlocker, ShipView, WorldSnapshot } from "@/infra/gateway/world";
 import * as gateway from "@/infra/gateway/world";
 import {
   blockerReason,
@@ -23,6 +23,25 @@ import {
   shipStatus,
   useMainState,
 } from "./useMainState";
+
+// A resolved fleet ship (ShipView) carrying the baseline engine + payload.
+function makeShip(state: ShipView["state"]): ShipView {
+  return {
+    id: "ship1",
+    name: "Pioneer",
+    engine: {
+      id: "chemical-mk1",
+      brand: "Tsiolkovsky Dynamics",
+      model: "TD-1 Pioneer",
+      mark: "Mk I",
+      power: 1,
+      tier: "ferry",
+      age: 0,
+    },
+    payload: { id: "passenger-1", payload_type: "passenger", size: 1, capacity: 10, age: 0 },
+    state,
+  };
+}
 
 function makeSnapshot(overrides: Partial<WorldSnapshot> = {}): WorldSnapshot {
   return {
@@ -38,18 +57,13 @@ function makeSnapshot(overrides: Partial<WorldSnapshot> = {}): WorldSnapshot {
         name: "Earth → Station",
         from_body_id: "earth",
         to_body_id: "earth-station",
-        duration_ticks: 5,
+        duration_ticks: 3,
         min_tier: "ferry",
       },
     ],
-    ships: [
-      {
-        id: "ship1",
-        name: "Pioneer",
-        class: "ferry",
-        state: { kind: "IdleAtBody", body_id: "earth" },
-      },
-    ],
+    ships: [makeShip({ kind: "IdleAtBody", body_id: "earth" })],
+    engine_catalog: [],
+    payload_catalog: [],
     lines: [
       { id: "line-alpha", name: "Alpha Loop", route_ids: ["r1"] },
       { id: "line-beta", name: "Beta Circuit", route_ids: ["r1"] },
@@ -124,45 +138,31 @@ describe("shipStatus", () => {
   const world = makeSnapshot();
 
   it("formats IdleAtBody with the body display name", () => {
-    const ship: Ship = {
-      id: "ship1",
-      name: "Pioneer",
-      class: "ferry",
-      state: { kind: "IdleAtBody", body_id: "earth-station" },
-    };
+    const ship = makeShip({ kind: "IdleAtBody", body_id: "earth-station" });
     expect(shipStatus(world, ship)).toBe("Idle at Earth Space Station");
   });
 
   it("formats Loading with both body and route display names", () => {
-    const ship: Ship = {
-      id: "ship1",
-      name: "Pioneer",
-      class: "ferry",
-      state: {
-        kind: "Loading",
-        line_id: "line-alpha",
-        body_id: "earth",
-        route_id: "r1",
-      },
-    };
+    const ship = makeShip({
+      kind: "Loading",
+      line_id: "line-alpha",
+      body_id: "earth",
+      route_id: "r1",
+      dwell_ticks: 0,
+    });
     expect(shipStatus(world, ship)).toBe("Loading at Earth — preparing Earth → Station");
   });
 
   it("formats InTransit with origin and destination display names", () => {
-    const ship: Ship = {
-      id: "ship1",
-      name: "Pioneer",
-      class: "ferry",
-      state: {
-        kind: "InTransit",
-        line_id: "line-alpha",
-        route_id: "r1",
-        from_body_id: "earth",
-        to_body_id: "earth-station",
-        progress_ticks: 2,
-        duration_ticks: 5,
-      },
-    };
+    const ship = makeShip({
+      kind: "InTransit",
+      line_id: "line-alpha",
+      route_id: "r1",
+      from_body_id: "earth",
+      to_body_id: "earth-station",
+      progress_ticks: 2,
+      duration_ticks: 3,
+    });
     expect(shipStatus(world, ship)).toBe("In transit Earth → Earth Space Station");
   });
 });

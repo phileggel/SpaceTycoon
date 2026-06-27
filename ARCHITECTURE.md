@@ -1,6 +1,6 @@
 # Architecture — current state
 
-Snapshot of the **shipped code** as of 2026-06-20. Describes what the
+Snapshot of the **shipped code** as of 2026-06-27. Describes what the
 codebase **actually is right now**, not what it will be. For target
 layout and gold standard, see [`docs/repo-layout.md`](docs/repo-layout.md)
 and [`docs/backend-rules.md`](docs/backend-rules.md). For locked
@@ -19,7 +19,8 @@ A user-driven "advance tick" button shuttles a ferry along a **Line**
 (a cyclic itinerary of routes) on the Earth↔Station loop. The player
 assigns the ship to a Line once; it auto-shuttles
 (`Loading → InTransit → arrive(+reward) → Loading …`) until unassigned.
-Four Tauri commands wired. No persistence, no real-time scheduler.
+The player can also **build** ships (engine + payload) and **scrap** them.
+Seven Tauri commands wired. No persistence, no real-time scheduler.
 
 What works end-to-end:
 
@@ -29,18 +30,21 @@ What works end-to-end:
 - FE calls `assign_ship_to_line` / `unassign_ship` (the `logistics` BC);
   per-route assignment was removed
 - FE calls `advance_tick`: in-transit ships advance; on arrival they earn
-  the journey reward and auto-continue to the line's next leg (the two
-  tick passes preserve one state-step per tick)
+  a size-scaled fare (net of per-tick maintenance + per-leg fuel) and
+  auto-continue to the line's next leg (the tick passes preserve one
+  state-step per tick)
 - Tier ladder `ferry < lunar < …`: a line's required tier is the highest
   `min_tier` across its legs. The shipped line is ferry-only.
 
-The `logistics` BC is the first populated beyond `cartography`/`economy`:
-it owns the `Line` aggregate + the first typed `{BC}Error`
-(`LogisticsError`), with a `TickWorldError` use-case composite at the
-command boundary. World state moved from `Mutex` to `RwLock`.
+The `fleet` BC (Ship aggregate, build/scrap, `FleetError`, the `Tier`
+enum, and the balance-driven operating economy) and `logistics` (the
+`Line` aggregate + `LogisticsError`) are both populated, with a
+`TickWorldError` use-case composite at the command boundary. World state
+moved from `Mutex` to `RwLock`.
 
 What's missing for V0: real-time tick scheduler, save/load, economy
-(stockpiles + prices + closed loop), `fleet` BC split, multi-class fleet.
+(stockpiles + prices + closed loop), the ship-builder **UI** (backend
+ready), multi-engine progression (Mk II+).
 
 ---
 
@@ -66,10 +70,14 @@ src-tauri/src/
 │   │   └── mod.rs                      # re-exports Body, Route
 │   ├── economy/
 │   │   ├── domain/
-│   │   │   ├── credits.rs              # Credits VO + JOURNEY_REWARD const
+│   │   │   ├── credits.rs              # Credits VO (add + spend; may go negative)
 │   │   │   └── mod.rs
-│   │   └── mod.rs                      # re-exports Credits, JOURNEY_REWARD
-│   ├── fleet/mod.rs                    # empty BC stub (Ship, ShipState still in use_cases/)
+│   │   └── mod.rs                      # re-exports Credits
+│   ├── fleet/                          # ★ Ship aggregate + build/scrap + balance
+│   │   ├── domain/                     # tier, engine, payload, ship, config (pure)
+│   │   ├── application/error.rs        # FleetError (build/scrap typed errors)
+│   │   ├── infrastructure/            # balance_loader (serde_json → BalanceConfig)
+│   │   └── mod.rs                      # re-exports Ship, ShipView, BalanceConfig, …
 │   ├── logistics/                      # ★ Line aggregate + assignment
 │   │   ├── domain/line.rs              # Line VO (id, name, route_ids) + validation
 │   │   ├── application/error.rs        # LogisticsError (first typed {BC}Error)
@@ -80,33 +88,35 @@ src-tauri/src/
     ├── load_game/mod.rs                # empty stub
     ├── save_game/mod.rs                # empty stub
     ├── tick_world/                     # ★ the one populated path
-    │   ├── api.rs                      # 4 Tauri commands + TickWorldState (RwLock)
+    │   ├── api.rs                      # 7 Tauri commands + TickWorldState (RwLock)
     │   ├── error.rs                    # TickWorldError use-case composite
     │   ├── orchestrator.rs             # thin: delegates to World methods
-    │   ├── world.rs                    # World aggregate + Body/Route/Ship/ShipState/Line
+    │   ├── world.rs                    # World aggregate (cross-BC) + per-tick economy
     │   └── mod.rs
     └── mod.rs
 ```
 
 ### Where domain types currently live
 
-Cartography is migrated (Body + Route in `context/cartography/domain/`).
-Fleet types still live in `tick_world/world.rs` as pre-V0 scaffolding;
-`World` stays in `use_cases/` as the cross-BC aggregator. The remaining
-deviation is the **fleet types**, not the whole world.
+Cartography and fleet are both migrated. `Ship` + `ShipState` now live in
+`context/fleet/domain/` (with the `Tier` enum, `Engine`/`Payload` catalog
+specs, and the pure economy formulas). `World` stays in `use_cases/` as the
+cross-BC aggregator that imports `fleet` + `cartography` + `logistics` and
+bridges fleet's `i64` money to economy's `Credits`.
 
-| Type        | Current location                         | Target BC     | Target file                                 |
+| Type        | Location                                 | BC            | Notes                                       |
 | ----------- | ---------------------------------------- | ------------- | ------------------------------------------- |
 | `Body`      | ✅ `context/cartography/domain/body.rs`  | `cartography` | (migrated)                                  |
 | `Route`     | ✅ `context/cartography/domain/route.rs` | `cartography` | (migrated)                                  |
-| `Ship`      | `use_cases/tick_world/world.rs`          | `fleet`       | `context/fleet/domain/ship.rs`              |
-| `ShipState` | `use_cases/tick_world/world.rs`          | `fleet`       | `context/fleet/domain/ship_state.rs`        |
+| `Ship`      | ✅ `context/fleet/domain/ship.rs`        | `fleet`       | (migrated by SHB)                           |
+| `ShipState` | ✅ `context/fleet/domain/ship.rs`        | `fleet`       | (migrated by SHB; `Loading` gains dwell)    |
 | `World`     | `use_cases/tick_world/world.rs`          | use case      | stays in `use_cases/` (cross-BC aggregator) |
 
-The cartography migration was mechanical (move types, no rules touched).
-The fleet migration is deferred to its own PR — likely paired with the
-first fleet spec, which is when `ShipClass`/`Tier` value-object work
-should land.
+Tunable balance (engine/payload catalogs, fares, maintenance/fuel/aging
+rates, tick timing) loads at boot from `assets/data/balance.json` via
+`fleet/infrastructure/balance_loader.rs` into a `BalanceConfig`, injected
+into the otherwise-pure domain (serde derive only — no `serde_json` in
+`domain/`).
 
 ### Tauri command surface
 
@@ -119,23 +129,27 @@ builder is consumed by the live Tauri runtime
 producing `src/bindings.ts`). Debug builds auto-export bindings on
 startup so `just dev` keeps types fresh.
 
-All four commands return `WorldSnapshot` — the world (tick, credits,
-bodies, routes, ships, **lines**) plus precomputed per-**line**
-eligibility for the V0 player ship (`ship1`). The FE consumes
-eligibility directly; no FE-side rule mirroring. Credits accumulate at
-`JOURNEY_REWARD` on each line-arrival.
+All snapshot-returning commands return `WorldSnapshot` — the world (tick,
+credits, bodies, routes, **ships** with resolved engine/payload/age,
+**lines**, engine/payload catalogs) plus precomputed per-**line**
+eligibility for the active (first) ship. The FE consumes eligibility
+directly; no FE-side rule mirroring. Each tick nets per-ship maintenance +
+fuel against the size-scaled arrival reward (SHB economy).
 
-| Command               | Arguments                            | Returns                                 | Purpose                                                       |
-| --------------------- | ------------------------------------ | --------------------------------------- | ------------------------------------------------------------- |
-| `get_world_snapshot`  | —                                    | `WorldSnapshot` / `Err(String)`         | Read current state + line eligibilities                       |
-| `assign_ship_to_line` | `ship_id: String`, `line_id: String` | `WorldSnapshot` / `Err(TickWorldError)` | Start shuttling a Line. Rejects on tier / busy / not-at-stop. |
-| `unassign_ship`       | `ship_id: String`                    | `WorldSnapshot` / `Err(TickWorldError)` | Stop shuttling (finish current leg, then park).               |
-| `advance_tick`        | —                                    | `WorldSnapshot` / `Err(String)`         | Step the world one logical tick (auto-shuttle progression).   |
+| Command               | Arguments                                 | Returns                                 | Purpose                                                       |
+| --------------------- | ----------------------------------------- | --------------------------------------- | ------------------------------------------------------------- |
+| `get_world_snapshot`  | —                                         | `WorldSnapshot` / `Err(String)`         | Read current state + line eligibilities                       |
+| `assign_ship_to_line` | `ship_id: String`, `line_id: String`      | `WorldSnapshot` / `Err(TickWorldError)` | Start shuttling a Line. Rejects on tier / busy / not-at-stop. |
+| `unassign_ship`       | `ship_id: String`                         | `WorldSnapshot` / `Err(TickWorldError)` | Stop shuttling (finish current leg, then park).               |
+| `build_ship`          | `engine_id: String`, `payload_id: String` | `WorldSnapshot` / `Err(TickWorldError)` | Assemble engine + payload, debit cost, spawn idle at Earth.   |
+| `preview_build`       | `engine_id: String`, `payload_id: String` | `BuildPreview` / `Err(TickWorldError)`  | Quote a candidate's derived stats + costs (no ship created).  |
+| `scrap_ship`          | `ship_id: String`                         | `WorldSnapshot` / `Err(TickWorldError)` | Remove an idle ship (no refund).                              |
+| `advance_tick`        | —                                         | `WorldSnapshot` / `Err(String)`         | Step the world one logical tick (auto-shuttle progression).   |
 
-> The two new logistics commands return the typed `TickWorldError`
-> composite (`LogisticsError` + a use-case catch-all); `get_world_snapshot`
-> / `advance_tick` still return `Result<_, String>` (pre-typed-error debt,
-> see `docs/techdebt.md`).
+> The logistics + fleet commands return the typed `TickWorldError`
+> composite (`LogisticsError` + `FleetError` + a use-case catch-all);
+> `get_world_snapshot` / `advance_tick` still return `Result<_, String>`
+> (pre-typed-error debt, see `docs/techdebt.md`).
 
 State is held in `TickWorldState { world: RwLock<World> }`, registered
 via `tauri::Builder::manage`. Reads take a shared lock, mutations
@@ -267,13 +281,13 @@ src/
           │
           ▼
 ┌─────────────────────┐
-│  orchestrator.rs    │  ← advance_tick + snapshot(world) for ship1
+│  orchestrator.rs    │  ← advance_tick + snapshot(world)
 │  -> WorldSnapshot   │
 └─────────┬───────────┘
           │
           ▼
 ┌─────────────────────┐
-│  world.rs           │  ← World::advance_tick + snapshot_for_ship
+│  world.rs           │  ← World::advance_tick + World::snapshot
 │  (mutates state)    │     returns WorldSnapshot incl. eligibilities
 └─────────┬───────────┘
           │
@@ -287,9 +301,10 @@ src/
 
 ## Static data — `assets/data/`
 
-| File            | Loaded by                                                      | Purpose                                                                                               |
-| --------------- | -------------------------------------------------------------- | ----------------------------------------------------------------------------------------------------- |
-| `v0_world.json` | `use_cases::tick_world::load_initial_world` via `include_str!` | Earth + Earth Space Station, 2 routes (Earth↔Station ferry, both directions), one ferry ship at Earth |
+| File            | Loaded by                                                      | Purpose                                                                                                      |
+| --------------- | -------------------------------------------------------------- | ------------------------------------------------------------------------------------------------------------ |
+| `v0_world.json` | `use_cases::tick_world::load_initial_world` via `include_str!` | Earth + Earth Space Station, 2 routes (Earth↔Station ferry, both directions), one ferry ship at Earth        |
+| `balance.json`  | `fleet::infrastructure::load_balance` via `include_str!`       | Tunable balance (SHB-050): engine/payload catalogs + costs, fares, maintenance/fuel/aging rates, tick timing |
 
 `include_str!` bakes the seed at compile time. When persistence
 lands, the runtime save format diverges from this seed (seed = factory
@@ -305,17 +320,16 @@ matching spec runs.
 
 | Deviation                                                                        | Gold target                                                 | Trigger to fix                                                |
 | -------------------------------------------------------------------------------- | ----------------------------------------------------------- | ------------------------------------------------------------- |
-| Fleet types (`Ship`, `ShipState`) still in `use_cases/tick_world/world.rs`       | `context/fleet/domain/`                                     | First fleet spec via `/spec-writer`                           |
-| `anyhow`/`String` errors on `get_world_snapshot` + `advance_tick`                | Typed errors per kit T3 + ddd-reference (done in logistics) | Migrate the tick read commands to `TickWorldError` (techdebt) |
+| `anyhow`/`String` errors on `get_world_snapshot` + `advance_tick`                | Typed errors per kit T3 + ddd-reference (done elsewhere)    | Migrate the tick read commands to `TickWorldError` (techdebt) |
 | Display presenters live in `useMainState.ts` (no separate `shared/presenter.ts`) | Pure `shared/presenter.ts` for error/i18n mapping (kit F27) | First cross-page presenter need (e.g. shared error pipeline)  |
-| Empty BC stub (`fleet`) — `cartography`, `economy`, `logistics` populated        | Each BC owns its layered subtree                            | First fleet spec                                              |
-| Tier strings (`"ferry"` etc.) instead of an enum                                 | Rust `enum Tier { Ferry, Lunar, … }` with `Ord`             | First fleet spec                                              |
-| `ship.class` = tier string (one-to-one)                                          | Distinct `ShipClass` (`ferry_mk1`) with `tier` attribute    | When a second class lands (`ferry_mk2`, `lunar_mk1`, …)       |
+| `LogisticsError::TierTooLow` carries `tier` as `String`, not `fleet::Tier`       | Share the `Tier` enum (shared kernel) or reference it       | When logistics formalizes / `Tier` moves to `shared/domain/`  |
+| `TimeConfig` + `starting_credits` live in fleet's `BalanceConfig`                | Scheduler/economy config in `shared/domain/`                | When a dedicated tick/economy config type is formalized       |
 
-Each item is intentional **scaffolding**, not technical debt — the
-prototype proved the loop runs end-to-end and unblocked design
-conversations. The migration happens **with** the spec workflow, not
-ahead of it.
+The fleet bounded context, `Ship`/`ShipState` migration, and the `Tier`
+enum landed with the Ship Builder spec (SHB) — the prototype scaffolding
+they replaced is gone. The remaining items are intentional and tracked
+here so future sessions don't "fix" them piecemeal; they land with the
+matching spec, not ahead of it.
 
 ---
 

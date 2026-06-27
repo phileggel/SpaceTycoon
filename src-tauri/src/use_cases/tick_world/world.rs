@@ -1329,6 +1329,31 @@ mod build_tests {
         );
     }
 
+    // SHB-025: a ship's loadout is fixed after build — there is no refit path,
+    // so the fitted block ids never change; only their age advances.
+    #[test]
+    fn test_ship_composition_is_fixed_after_build() {
+        let mut world = world_with_credits(1_000_000);
+        world
+            .build_ship("ntr-mk1", "freight-2")
+            .expect("affordable build");
+        let built = &world.ships[1];
+        assert_eq!(built.engine.engine_id, "ntr-mk1");
+        assert_eq!(built.payload.payload_id, "freight-2");
+
+        for _ in 0..5 {
+            world.advance_tick();
+        }
+
+        let aged = &world.ships[1];
+        assert_eq!(aged.engine.engine_id, "ntr-mk1", "engine id is immutable");
+        assert_eq!(
+            aged.payload.payload_id, "freight-2",
+            "payload id is immutable"
+        );
+        assert_eq!(aged.engine.age, 5, "only age advances");
+    }
+
     // SHB-040: scrapping an idle ship removes it.
     #[test]
     fn test_scrap_idle_ship_removes_it() {

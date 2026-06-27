@@ -1,0 +1,252 @@
+# Business Rules — Ship Builder (SHB)
+
+## Context
+
+A **Ship** is assembled from exactly one **Engine** block and one
+**Payload** block. The engine provides drive power (which determines
+speed and the route tier the ship may fly); the payload carries
+passengers or freight (which determines capacity, mass, and per-transit
+revenue). Building a ship debits credits up front, and once built a ship
+incurs an ongoing operating economy — per-tick maintenance that rises as
+its blocks age, plus per-leg fuel that scales with engine power. This is
+the first feature to populate the `fleet` bounded context (ship
+composition + the engine-derived tier) and it extends the `economy`
+context with operating costs alongside the existing journey reward.
+
+This feature **amends three `logistics` rules** to absorb the richer
+time and performance model — see the Cross-spec amendments note under
+Business Rules. All tunable values live in boot-loaded world
+configuration so the economy can be balanced without code changes.
+
+---
+
+## Entity Definition
+
+### Ship
+
+A vessel assembled from one engine and one payload, operated by the
+player across lines. Extends the existing prototype ship.
+
+| Field     | Business meaning                                                            |
+| --------- | --------------------------------------------------------------------------- |
+| `engine`  | The engine block fitted to the ship; sets its power and tier.               |
+| `payload` | The payload block fitted to the ship; sets its capacity, mass, and revenue. |
+
+> The ship's **tier** (route eligibility) is derived from its engine, not
+> stored separately. Existing fields (`id`, `name`, `state`) are unchanged.
+
+### Engine
+
+A propulsion block chosen from a fixed catalog. All current engines are
+ferry-tier and first-generation (`Mk I`).
+
+| Field        | Business meaning                                                      |
+| ------------ | --------------------------------------------------------------------- |
+| `brand`      | Manufacturer name shown to the player (flavor).                       |
+| `model`      | Model designation shown to the player (flavor).                       |
+| `mark`       | Generation of the engine; every engine is `Mk I` today.               |
+| `power`      | Drive rating; higher power moves the ship faster and burns more fuel. |
+| `tier`       | The route tier this engine qualifies the ship to fly.                 |
+| `build_cost` | Credits charged to fit this engine when a ship is built.              |
+| `age`        | Time in service since the ship was built; drives rising maintenance.  |
+
+### Payload
+
+A cargo block chosen from a fixed catalog, carrying either passengers or
+freight.
+
+| Field          | Business meaning                                                       |
+| -------------- | ---------------------------------------------------------------------- |
+| `payload_type` | Whether the bay carries passengers or freight.                         |
+| `size`         | Capacity/mass tier (1–3); larger carries more but is heavier (slower). |
+| `capacity`     | How much the bay can carry (display only in V1).                       |
+| `mass`         | The bay's contribution to ship mass (equals `size`); slows the ship.   |
+| `build_cost`   | Credits charged to fit this payload when a ship is built.              |
+| `age`          | Time in service since the ship was built; drives rising maintenance.   |
+
+> Engine and payload form a fixed reference catalog in V1 — the player
+> selects among them but does not author new blocks. Passenger and
+> freight payloads are economically identical for now; the distinction
+> is reserved for a later pricing model.
+>
+> A ship's fitted engine and payload are identified by their catalog
+> entry; their static attributes (power, tier, size, capacity, mass,
+> build cost…) are resolved from that catalog, while each fitted block
+> carries its own `age` as in-service state. The catalog remains the
+> single source of truth for static attributes — a fitted block is a
+> catalog reference plus age, not an independent copy.
+
+---
+
+## Business Rules
+
+### Building (010–019)
+
+**SHB-010 — Build a ship from one engine and one payload (frontend + backend)**: The player assembles a new ship by choosing exactly one engine and one payload from the catalog; the assembled ship is created idle and unassigned.
+
+**SHB-011 — Build cost is the sum of the chosen blocks, debited up front (backend)**: On building, credits are reduced by the engine's build cost plus the payload's build cost.
+
+**SHB-012 — A build is rejected when credits are insufficient (backend)**: When current credits are below the combined build cost, the build is rejected with a specific error and no ship is created. (The frontend surfacing of this condition is SHB-061.)
+
+**SHB-013 — The engine sets the ship's tier (backend)**: The built ship's tier equals its engine's tier, and that tier governs the ship's line eligibility (consumed by LIN-012). Every catalog engine is ferry-tier in V1.
+
+**SHB-014 — The block catalog is fixed reference data in V1 (backend)**: The set of available engines and payloads is fixed world reference data; the player chooses among them but cannot create, edit, or remove catalog entries.
+
+**SHB-015 — A new ship spawns idle at Earth (backend)**: A freshly built ship is placed idle and unassigned at the Earth body, ready to be assigned to a line.
+
+**SHB-016 — The player starts with a pre-built baseline ship (backend)**: At world load the player owns one ship pre-assembled from the baseline engine (the power-1 Chemical Mk I) and a passenger payload of size 1; its blocks begin at age zero. It is granted directly at world load — not built via SHB-010 — and is therefore exempt from the up-front build debit (SHB-011), which is why the economy can bootstrap from zero credits.
+
+**SHB-017 — Preview a candidate build (backend)**: Given a candidate engine and payload, the system reports the resulting ship's derived speed, payload capacity, combined build cost, and operating costs (per-tick maintenance and per-leg fuel) without creating a ship or charging credits. The builder preview (SHB-060) consumes this; the frontend mirrors no derivation of its own.
+
+### Composition and performance (020–029)
+
+**SHB-020 — Ship speed is engine power divided by payload size (backend)**: A ship's speed equals its engine's `power` divided by its payload's `size`. The baseline ship (power 1, size 1) has speed 1, matching current behavior.
+
+**SHB-021 — Speed shortens leg travel time (backend)**: A leg's transit duration is its base travel time divided by the ship's speed, rounded up to whole ticks. Speed shortens transit only; it does not change the turnaround dwell. _(Amends LIN-021, which used the leg's base travel time directly.)_
+
+**SHB-022 — Payload size sets the ship's mass (backend)**: A payload's `mass` equals its `size`, and that mass is the divisor in the speed calculation (SHB-020); a larger payload therefore moves the ship more slowly.
+
+**SHB-023 — Transit revenue scales with payload size (backend)**: The reward credited on each stop arrival equals payload `size` × the base fare; passenger and freight payloads of the same size earn identically. _(Amends LIN-030, which credited a flat journey reward.)_
+
+**SHB-024 — Payload size sets carrying capacity (backend)**: A payload's `capacity` scales with its `size` from a configured per-size capacity. In V1 `capacity` is presented to the player (SHB-062) but does not otherwise drive revenue, which scales with `size` directly (SHB-023).
+
+**SHB-025 — Ship composition is fixed after build (backend)**: A ship's engine and payload cannot be swapped, upgraded, or refitted after build in V1; changing a loadout means scrapping the ship (SHB-040) and building a new one.
+
+### Operating economy (030–039)
+
+**SHB-030 — Engine maintenance is charged every tick (backend)**: Each tick, credits are reduced by the engine's maintenance cost, charged whether the ship is idle, dwelling, or in transit.
+
+**SHB-031 — Engine maintenance rises with engine age (backend)**: The engine's per-tick maintenance increases linearly with its `age`, doubling after a configured aging interval and continuing to rise without cap beyond it (≈ triple at twice the interval).
+
+**SHB-032 — Payload maintenance is charged every tick and rises more slowly (backend)**: Each tick, credits are reduced by the payload's maintenance cost — smaller than the engine's at equal standing — increasing linearly with payload `age` and doubling after its own configured aging interval, which is longer than the engine's. Like the engine's, it continues to rise without cap beyond that interval.
+
+**SHB-033 — Fuel is charged once per leg and scales with engine power (backend)**: On departing each leg, credits are reduced by the engine's fuel consumption, proportional to engine `power`. Fuel is charged per leg at departure, independent of how many ticks the leg takes.
+
+**SHB-034 — Payload consumes no fuel (backend)**: A payload block incurs maintenance only; it never incurs fuel consumption.
+
+**SHB-035 — Block age advances each tick (backend)**: Each tick, the `age` of a ship's engine and payload increases by one. Age starts at zero when the ship is built.
+
+**SHB-036 — Credits may go negative (backend)**: Operating costs (maintenance and fuel) may reduce credits below zero, leaving the player in debt; there is no clamping and no bankruptcy state in V1. A build remains rejected when unaffordable (SHB-012) — the player may operate at a loss but may not purchase what they cannot afford.
+
+### Scrapping (040–049)
+
+**SHB-040 — Scrap a ship (frontend + backend)**: The player removes a ship from the fleet with a single action; its maintenance and fuel costs stop. No refund is given.
+
+**SHB-041 — Scrapping requires an idle ship (backend)**: A ship may be scrapped only when it is idle and unassigned; a ship that is assigned or in motion must be unassigned first, otherwise the scrap is rejected with a specific error. _(Mirrors the idle precondition of LIN-011.)_
+
+### Configuration (050–059)
+
+**SHB-050 — Tunable values are loaded from configuration at boot (backend)**: Tick length, per-route base travel times, turnaround length, base fare, fuel and maintenance rates, aging intervals, and the engine/payload catalogs (with their costs) are read from world configuration data at startup; changing any of them requires no code change. The previously fixed journey reward becomes part of this configuration.
+
+**SHB-051 — Turnaround dwell at each stop is the configured duration (backend)**: The dwell a ship spends at a stop before departing — covering loading, maintenance, refuelling, and scheduling — is the configured turnaround length. _(Amends LIN-020, which fixed this dwell at a single tick.)_
+
+**SHB-052 — Route base travel time is the configured per-route value (backend)**: Each leg's base travel time (before the speed divisor of SHB-021) is taken from route configuration; the Earth↔Station ferry legs are retuned accordingly.
+
+### UX behavior (060–069)
+
+**SHB-060 — The builder presents the catalog with a live preview (frontend)**: The build interface lets the player choose an engine and a payload and shows the resulting ship's derived speed, payload capacity, total build cost, and operating costs — as computed by the backend preview (SHB-017) — before committing.
+
+**SHB-061 — The build control is disabled with a reason when unaffordable (frontend)**: When the combined build cost exceeds current credits, the build action is disabled and the player is shown the reason, consistent with SHB-012.
+
+**SHB-062 — Each ship shows its blocks and age (frontend)**: A ship is presented with its engine (brand, model, mark), its payload (type and size), and its current age.
+
+**SHB-063 — Scrap is offered only for an idle ship (frontend)**: An idle, unassigned ship offers a scrap control; a ship that is assigned or in motion does not, consistent with SHB-041.
+
+---
+
+> **Cross-spec amendments.** This spec deliberately supersedes three
+> `logistics` rules; the LIN spec must be updated in lockstep during
+> implementation:
+>
+> - **LIN-020** (1-tick embarkation dwell) → **SHB-051** (configured turnaround).
+> - **LIN-021** (transit = leg `duration_ticks`) → **SHB-021** (transit = base travel ÷ speed).
+> - **LIN-030** (flat journey reward) → **SHB-023** (reward = size × base fare).
+> - **LIN-022 / LIN-024** (continuation logic written around the single-tick
+>   dwell) must be reconciled with the multi-tick turnaround of SHB-051 so the
+>   per-tick state machine stays unambiguous.
+> - **LIN-041** (parks after earning "the journey reward per LIN-030") must
+>   repoint to the size-scaled reward of SHB-023.
+>
+> The LIN update must adopt a single term — **turnaround** — for the stop
+> dwell, to avoid cross-spec drift with LIN's "embarkation dwell".
+>
+> **Trigram Registry**: Registered in `docs/spec-index.md` as `SHB`.
+
+---
+
+## Workflow
+
+```
+   build (choose 1 engine + 1 payload, credits ≥ build cost)
+                    │  − engine.build_cost − payload.build_cost (SHB-011)
+                    ▼
+            new ship idle at Earth (SHB-015)
+                    │
+                    ▼
+            assign to a line  ───────────────► (existing LIN flow)
+                    │
+        each tick while it exists:
+          − engine maintenance (rises with age)     (SHB-030/031)
+          − payload maintenance (rises slower)       (SHB-032)
+          + age++ on both blocks                      (SHB-035)
+          on each departure:  − fuel = power×factor   (SHB-033)
+          on each arrival:    + size × base fare       (SHB-023)
+                    │
+        eventually maintenance outweighs revenue (the "pain" point)
+                    │
+                    ▼
+            unassign → idle → scrap (no refund, costs stop)  (SHB-040/041)
+```
+
+---
+
+## UX Draft
+
+### Entry Point
+
+A **Build ship** action in the main view opens the builder. Each ship in
+the fleet listing carries a scrap control when it is idle.
+
+### Main Component
+
+A builder panel. The player picks one engine (from the catalog) and one
+payload (type + size). The panel shows a live preview: derived speed,
+payload capacity, total build cost, per-tick maintenance, and per-leg
+fuel. A **Build** button commits; it is disabled with a reason when the
+player cannot afford the combined cost. The fleet listing shows each
+ship's engine (brand/model/mark), payload (type/size), and age, with a
+scrap control on idle ships.
+
+### States
+
+- **Empty**: no blocks selected — the preview prompts the player to choose an engine and a payload; Build is disabled.
+- **Preview**: both blocks chosen — derived speed, capacity, build cost, and operating costs are shown.
+- **Working**: while a build or scrap is being applied, the action shows as in-progress and its control is disabled to prevent a double submit.
+- **Error**: an unaffordable build is blocked with the insufficient-credits reason; scrapping a non-idle ship is rejected with its reason.
+- **Success**: on build, the new ship appears idle at Earth and credits drop by the build cost; on scrap, the ship disappears and its costs cease.
+
+### User Flow
+
+1. Player opens the builder and selects an engine and a payload.
+2. The preview shows the resulting speed, capacity, build cost, and operating costs.
+3. Player clicks Build; credits drop and the ship appears idle at Earth.
+4. Player assigns the ship to a line (existing flow); it earns on arrivals and bleeds maintenance + fuel as it runs and ages.
+5. When the ship is no longer worth its upkeep, the player unassigns it and scraps it to stop the drain.
+
+---
+
+## Open Questions
+
+- [x] Build location & spawn — building is available anytime; a new ship spawns idle at Earth (SHB-015).
+- [x] Negative credits — operating costs may push credits into debt; no clamp, no bankruptcy in V1 (SHB-036).
+- [x] Removing aged ships — a scrap action removes an idle ship with no refund (SHB-040/041).
+- [x] Starting fleet — the player begins with one pre-built baseline ship (Chemical Mk I + Passenger size 1) since starting credits are zero (SHB-016).
+- [x] Fuel timing — fuel is charged once per leg at departure, not per transit tick (SHB-033).
+- [x] Payload capacity role — `capacity` is display-only in V1; revenue scales with `size` and passenger/freight earn identically (SHB-022/023).
+- [x] Scrapping a busy ship — disallowed; the ship must be unassigned first (SHB-041), mirroring LIN-011.
+- [x] Fitted-block modeling — a ship's engine/payload reference their catalog entry for static attributes and carry their own `age`; the catalog is the single source of truth (Entity Definition note, SHB-025).
+- [x] Refit/upgrade — composition is immutable in V1; a loadout change means scrap + rebuild (SHB-025).
+- [x] Build preview source — derived stats and costs for an un-built candidate are computed backend-side (SHB-017); the frontend mirrors no derivation (SHB-060).
+- [x] Maintenance beyond the aging interval — growth is uncapped linear for both engine and payload (SHB-031/032).
+
+None — all questions have been resolved.

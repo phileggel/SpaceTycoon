@@ -7,6 +7,9 @@ vi.mock("@/infra/gateway/world", () => ({
   assignShipToLine: vi.fn(),
   unassignShip: vi.fn(),
   advanceTick: vi.fn(),
+  buildShip: vi.fn(),
+  previewBuild: vi.fn(),
+  scrapShip: vi.fn(),
 }));
 
 vi.mock("@/infra/logger", () => ({
@@ -180,7 +183,7 @@ describe("Main component", () => {
     render(<Main />);
 
     // The ship status element must be visible with position-in-cycle text
-    const statusEl = await screen.findByTestId("main-ship-status");
+    const statusEl = await screen.findByTestId("main-ship-status-ship1");
     expect(statusEl).toBeInTheDocument();
     // The status string includes the line name (resolved from snapshot)
     expect(statusEl.textContent).toMatch(/Alpha Loop/);
@@ -227,5 +230,69 @@ describe("Main component", () => {
     await vi.waitFor(() => {
       expect(gateway.unassignShip).toHaveBeenCalledWith("ship1");
     });
+  });
+
+  // ── SHB-062: fleet display shows blocks + age ───────────────────────────
+
+  it("renders each ship's engine, payload, and age", async () => {
+    vi.mocked(gateway.getWorldSnapshot).mockResolvedValue(makeSnapshot());
+
+    render(<Main />);
+
+    const card = await screen.findByTestId("main-ship-ship1");
+    expect(card.textContent).toContain("Tsiolkovsky Dynamics TD-1 Pioneer Mk I");
+    expect(card.textContent).toContain("Passenger · size 1 · cap 10");
+    expect(card.textContent).toContain("Age 0");
+  });
+
+  // ── SHB-063: scrap offered only on an idle ship ─────────────────────────
+
+  it("scraps an idle ship only after the inline confirm step", async () => {
+    vi.mocked(gateway.getWorldSnapshot).mockResolvedValue(makeSnapshot());
+    vi.mocked(gateway.scrapShip).mockResolvedValue(makeSnapshot({ ships: [] }));
+
+    render(<Main />);
+
+    // First click only arms the confirm — no gateway call yet.
+    const scrapBtn = await screen.findByTestId("main-scrap-ship1");
+    fireEvent.click(scrapBtn);
+    expect(gateway.scrapShip).not.toHaveBeenCalled();
+
+    fireEvent.click(screen.getByTestId("main-scrap-confirm-ship1"));
+    await vi.waitFor(() => {
+      expect(gateway.scrapShip).toHaveBeenCalledWith("ship1");
+    });
+  });
+
+  it("cancels the scrap confirm without calling the gateway", async () => {
+    vi.mocked(gateway.getWorldSnapshot).mockResolvedValue(makeSnapshot());
+
+    render(<Main />);
+
+    fireEvent.click(await screen.findByTestId("main-scrap-ship1"));
+    fireEvent.click(screen.getByTestId("main-scrap-cancel-ship1"));
+
+    expect(screen.getByTestId("main-scrap-ship1")).toBeInTheDocument();
+    expect(gateway.scrapShip).not.toHaveBeenCalled();
+  });
+
+  it("does not offer a scrap control for an assigned ship", async () => {
+    const snapshot = makeSnapshot({
+      ships: [
+        makeShip({
+          kind: "Loading",
+          line_id: "line-alpha",
+          route_id: "r1",
+          body_id: "earth",
+          dwell_ticks: 0,
+        }),
+      ],
+    });
+    vi.mocked(gateway.getWorldSnapshot).mockResolvedValue(snapshot);
+
+    render(<Main />);
+
+    await screen.findByTestId("main-unassign-ship1");
+    expect(screen.queryByTestId("main-scrap-ship1")).not.toBeInTheDocument();
   });
 });

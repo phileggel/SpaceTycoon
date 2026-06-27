@@ -72,6 +72,22 @@ not _what to do_.
 - Severity: 🔵
 - Observation: `/visual-proof` was skipped for this feature: Playwright is not installed and there is no per-component preview harness, so capturing screenshots of the idle / running / ineligible-with-reason states would require a one-time `/setup`-style bootstrap. The states are behaviour-verified by the 9 `Main.integration.test.tsx` integration tests in the interim. A future `/setup-visual-proof` would install Playwright + a preview harness and let the screenshot artifact be generated.
 
+## 2026-06-27 — error surfaces use raw Tailwind red, not an M3 token
+
+- Found by: reviewer-frontend
+- Where: src/features/main/Main.tsx (error alert + scrap-confirm) + src/features/shipyard/BuilderPanel.tsx (error `<p>`)
+- Context: branch `feat/v0.1.0` @ SHB-FE
+- Severity: 🔵
+- Observation: Error/destructive surfaces use raw `text-red-100` / `border-red-400/60` / `bg-red-950/40` rather than a shared M3 error token (e.g. a `text-error` alias). The pattern pre-dates this branch (the main error alert); the SHB builder + scrap-confirm follow it for consistency. Best fixed as one M3-token migration across all error surfaces, not per-component.
+
+## 2026-06-27 — features lack an `index.ts` public surface (F1)
+
+- Found by: reviewer-arch
+- Where: src/features/main/ (and the `ledger`/`routes`/`space_view` stubs)
+- Context: branch `feat/v0.1.0` @ SHB-FE
+- Severity: 🔵
+- Observation: F1 wants each feature to expose a controlled public surface via `index.ts`. `features/shipyard/` got one this branch (it is imported cross-feature by `main`), but `features/main/` and the stub features still reach in by file path. Also `infra/gateway/world.ts` is a single shared gateway rather than per-feature `gateway.ts` files — both hooks consume it correctly (no component imports `@/bindings`), so this is a layout-convention gap, not a leak. Add `index.ts` per feature when each is next touched.
+
 ## 2026-06-27 — backend `tracing` logs lack the `target: BACKEND` field
 
 - Found by: reviewer-backend

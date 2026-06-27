@@ -6,6 +6,9 @@ vi.mock("@/bindings", () => ({
     assignShipToLine: vi.fn(),
     unassignShip: vi.fn(),
     advanceTick: vi.fn(),
+    buildShip: vi.fn(),
+    previewBuild: vi.fn(),
+    scrapShip: vi.fn(),
   },
 }));
 
@@ -122,5 +125,74 @@ describe("world gateway", () => {
     });
 
     await expect(gateway.unassignShip("ship1")).rejects.toThrow();
+  });
+
+  // ── buildShip ────────────────────────────────────────────────────────────
+
+  it("buildShip resolves with the snapshot and forwards both ids", async () => {
+    const snapshot = makeSnapshot({ tick: 1 });
+    vi.mocked(commands.buildShip).mockResolvedValue({ status: "ok", data: snapshot });
+
+    const result = await gateway.buildShip("chemical-mk1", "passenger-1");
+
+    expect(result).toEqual(snapshot);
+    expect(commands.buildShip).toHaveBeenCalledWith("chemical-mk1", "passenger-1");
+  });
+
+  it("buildShip throws on InsufficientCredits error result", async () => {
+    vi.mocked(commands.buildShip).mockResolvedValue({
+      status: "error",
+      error: { code: "InsufficientCredits", required: 570000, available: 0 },
+    });
+
+    await expect(gateway.buildShip("chemical-mk1", "passenger-1")).rejects.toThrow();
+  });
+
+  // ── previewBuild ─────────────────────────────────────────────────────────
+
+  it("previewBuild resolves with the preview on ok result", async () => {
+    const preview = {
+      speed: 1,
+      capacity: 10,
+      build_cost: 570000,
+      maintenance_per_tick: 25,
+      fuel_per_leg: 200,
+    };
+    vi.mocked(commands.previewBuild).mockResolvedValue({ status: "ok", data: preview });
+
+    const result = await gateway.previewBuild("chemical-mk1", "passenger-1");
+
+    expect(result).toEqual(preview);
+    expect(commands.previewBuild).toHaveBeenCalledWith("chemical-mk1", "passenger-1");
+  });
+
+  it("previewBuild throws on EngineNotFound error result", async () => {
+    vi.mocked(commands.previewBuild).mockResolvedValue({
+      status: "error",
+      error: { code: "EngineNotFound", engine_id: "warp" },
+    });
+
+    await expect(gateway.previewBuild("warp", "passenger-1")).rejects.toThrow();
+  });
+
+  // ── scrapShip ────────────────────────────────────────────────────────────
+
+  it("scrapShip resolves with the snapshot and forwards the id", async () => {
+    const snapshot = makeSnapshot();
+    vi.mocked(commands.scrapShip).mockResolvedValue({ status: "ok", data: snapshot });
+
+    const result = await gateway.scrapShip("ship2");
+
+    expect(result).toEqual(snapshot);
+    expect(commands.scrapShip).toHaveBeenCalledWith("ship2");
+  });
+
+  it("scrapShip throws on ShipNotIdle error result", async () => {
+    vi.mocked(commands.scrapShip).mockResolvedValue({
+      status: "error",
+      error: { code: "ShipNotIdle" },
+    });
+
+    await expect(gateway.scrapShip("ship1")).rejects.toThrow();
   });
 });

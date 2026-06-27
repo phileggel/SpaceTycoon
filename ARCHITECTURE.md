@@ -42,9 +42,13 @@ enum, and the balance-driven operating economy) and `logistics` (the
 `TickWorldError` use-case composite at the command boundary. World state
 moved from `Mutex` to `RwLock`.
 
+The ship builder ships end-to-end: the `shipyard` feature's inline
+`BuilderPanel` previews a candidate (engine + payload) and builds it; the
+fleet list shows each ship's blocks + age with a confirm-gated scrap.
+
 What's missing for V0: real-time tick scheduler, save/load, economy
-(stockpiles + prices + closed loop), the ship-builder **UI** (backend
-ready), multi-engine progression (Mk II+).
+(stockpiles + prices + closed loop), multi-ship line assignment (V0.1
+assigns the first ship only), multi-engine progression (Mk II+).
 
 ---
 
@@ -181,10 +185,15 @@ src/
 │   ├── shell/
 │   │   └── Shell.tsx                   # layout wrapper (one content slot via children prop)
 │   ├── main/
-│   │   ├── Main.tsx                    # ★ the manual-tick page UI (dumb-ish — reads from useMainState)
+│   │   ├── Main.tsx                    # ★ the manual-tick page UI (fleet list + scrap; reads useMainState)
 │   │   ├── useMainState.ts             # useMainState hook + pure display presenters
-│   │   ├── useMainState.test.ts        # ★ hook + presenter suite (22 tests)
-│   │   └── Main.integration.test.tsx   # ★ component suite (9 tests, testing-library/react)
+│   │   ├── useMainState.test.ts        # ★ hook + presenter suite
+│   │   └── Main.integration.test.tsx   # ★ component suite (testing-library/react)
+│   ├── shipyard/                       # ★ inline ship builder (SHB-060)
+│   │   ├── index.ts                    # feature public surface (exports BuilderPanel)
+│   │   ├── BuilderPanel.tsx            # engine/payload pickers + live preview + Build
+│   │   ├── useShipyard.ts              # selection + preview-fetch + build action
+│   │   └── *.test.ts(x)               # hook + component suites
 │   ├── ledger/                         # empty stubs
 │   ├── routes/                         # empty stubs
 │   └── space_view/                     # empty stubs (PixiJS canvas will land here)
@@ -196,6 +205,7 @@ src/
 │   │   └── locales/en.json             # flat key map (domain.component.element)
 │   └── logger.ts                       # console facade
 ├── ui/
+│   ├── format/credits.ts               # shared money formatter (cross-feature, F26)
 │   └── theme.ts                        # palette mirror (hex consts)
 └── styles/
     └── index.css                       # Tailwind v4 entry + @theme tokens

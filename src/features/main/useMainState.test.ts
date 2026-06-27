@@ -6,6 +6,7 @@ vi.mock("@/infra/gateway/world", () => ({
   assignShipToLine: vi.fn(),
   unassignShip: vi.fn(),
   advanceTick: vi.fn(),
+  scrapShip: vi.fn(),
 }));
 
 vi.mock("@/infra/logger", () => ({
@@ -20,6 +21,8 @@ import {
   eligibilityFor,
   formatCredits,
   lineName,
+  shipEngineLabel,
+  shipPayloadLabel,
   shipStatus,
   useMainState,
 } from "./useMainState";
@@ -239,6 +242,31 @@ describe("useMainState actions", () => {
     expect(result.current.errorMessage).toBeNull();
   });
 
+  it("scrap forwards ship id to the gateway and stores the snapshot", async () => {
+    const snapshot = makeSnapshot({ ships: [] });
+    vi.mocked(gateway.scrapShip).mockResolvedValue(snapshot);
+
+    const { result } = renderHook(() => useMainState());
+    await act(async () => {
+      await result.current.scrap("ship2");
+    });
+
+    expect(gateway.scrapShip).toHaveBeenCalledWith("ship2");
+    expect(result.current.world).toEqual(snapshot);
+    expect(result.current.errorMessage).toBeNull();
+  });
+
+  it("applySnapshot stores a snapshot from a sibling action without a gateway call", () => {
+    const snapshot = makeSnapshot({ tick: 9 });
+
+    const { result } = renderHook(() => useMainState());
+    act(() => {
+      result.current.applySnapshot(snapshot);
+    });
+
+    expect(result.current.world).toEqual(snapshot);
+  });
+
   it("captures error message when the gateway rejects", async () => {
     vi.mocked(gateway.advanceTick).mockRejectedValue(new Error("boom"));
 
@@ -275,5 +303,31 @@ describe("formatCredits", () => {
 
   it("inserts thousands separators for large values", () => {
     expect(formatCredits(1_234_567)).toBe("$1,234,567");
+  });
+});
+
+describe("ship block presenters", () => {
+  const ship: ShipView = {
+    id: "ship1",
+    name: "Pioneer",
+    engine: {
+      id: "chemical-mk1",
+      brand: "Tsiolkovsky Dynamics",
+      model: "TD-1 Pioneer",
+      mark: "Mk I",
+      power: 1,
+      tier: "ferry",
+      age: 12,
+    },
+    payload: { id: "passenger-1", payload_type: "passenger", size: 1, capacity: 10, age: 12 },
+    state: { kind: "IdleAtBody", body_id: "earth" },
+  };
+
+  it("shipEngineLabel joins brand, model, and mark", () => {
+    expect(shipEngineLabel(ship)).toBe("Tsiolkovsky Dynamics TD-1 Pioneer Mk I");
+  });
+
+  it("shipPayloadLabel renders the localised type, size, and capacity", () => {
+    expect(shipPayloadLabel(ship)).toBe("Passenger · size 1 · cap 10");
   });
 });

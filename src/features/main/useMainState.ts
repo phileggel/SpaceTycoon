@@ -1,5 +1,4 @@
 import {
-  type Credits,
   type EligibilityBlocker,
   type LineEligibility,
   type ShipView,
@@ -7,17 +6,15 @@ import {
   advanceTick,
   assignShipToLine,
   getWorldSnapshot,
+  scrapShip,
   unassignShip,
 } from "@/infra/gateway/world";
 import { t } from "@/infra/i18n";
 import { logger } from "@/infra/logger";
 import { useCallback, useState } from "react";
 
-const CREDITS_FORMATTER = new Intl.NumberFormat("en-US");
-
-export function formatCredits(credits: Credits): string {
-  return `$${CREDITS_FORMATTER.format(credits)}`;
-}
+// Shared money formatter (F26: presentational util lives in `ui/`).
+export { formatCredits } from "@/ui/format/credits";
 
 // ── Pure presenters ──────────────────────────────────────────────────────
 // World-derived display lookups. All rules (tier ladder, line eligibility,
@@ -51,6 +48,20 @@ export function shipStatus(world: WorldSnapshot | null, ship: ShipView): string 
         toName: bodyName(world, ship.state.to_body_id),
       });
   }
+}
+
+/** Engine block label (SHB-062): brand + model + mark (proper nouns, no i18n). */
+export function shipEngineLabel(ship: ShipView): string {
+  return `${ship.engine.brand} ${ship.engine.model} ${ship.engine.mark}`;
+}
+
+/** Payload block label (SHB-062): localised type + size + capacity. */
+export function shipPayloadLabel(ship: ShipView): string {
+  return t("main.ship.payload-desc", {
+    type: t(`common.payload.${ship.payload.payload_type}`),
+    size: ship.payload.size,
+    capacity: ship.payload.capacity,
+  });
 }
 
 /** Pure presenter: blocker kind → i18n key (F27). */
@@ -98,6 +109,9 @@ export interface MainState {
   tick: () => Promise<void>;
   assignToLine: (shipId: string, lineId: string) => Promise<void>;
   unassign: (shipId: string) => Promise<void>;
+  scrap: (shipId: string) => Promise<void>;
+  /** Apply a snapshot returned by a sibling action (e.g. the builder). */
+  applySnapshot: (snapshot: WorldSnapshot) => void;
 }
 
 /**
@@ -135,6 +149,18 @@ export function useMainState(): MainState {
     [run],
   );
   const unassign = useCallback((shipId: string) => run(() => unassignShip(shipId)), [run]);
+  const scrap = useCallback((shipId: string) => run(() => scrapShip(shipId)), [run]);
+  const applySnapshot = useCallback((snapshot: WorldSnapshot) => setWorld(snapshot), []);
 
-  return { world, errorMessage, isBusy, refresh, tick, assignToLine, unassign };
+  return {
+    world,
+    errorMessage,
+    isBusy,
+    refresh,
+    tick,
+    assignToLine,
+    unassign,
+    scrap,
+    applySnapshot,
+  };
 }

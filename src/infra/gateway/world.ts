@@ -1,9 +1,12 @@
 import {
   type Body,
+  type BuildPreview,
   type Credits,
   type EligibilityBlocker,
+  type EngineSpec,
   type Line,
   type LineEligibility,
+  type PayloadSpec,
   type Route,
   type ShipState,
   type ShipView,
@@ -13,10 +16,13 @@ import {
 
 export type {
   Body,
+  BuildPreview,
   Credits,
   EligibilityBlocker,
+  EngineSpec,
   Line,
   LineEligibility,
+  PayloadSpec,
   Route,
   ShipState,
   ShipView,
@@ -51,4 +57,16 @@ export function unassignShip(shipId: string): Promise<WorldSnapshot> {
 
 export function advanceTick(): Promise<WorldSnapshot> {
   return commands.advanceTick().then(unwrap);
+}
+
+export function buildShip(engineId: string, payloadId: string): Promise<WorldSnapshot> {
+  return commands.buildShip(engineId, payloadId).then(unwrap);
+}
+
+export function previewBuild(engineId: string, payloadId: string): Promise<BuildPreview> {
+  return commands.previewBuild(engineId, payloadId).then(unwrap);
+}
+
+export function scrapShip(shipId: string): Promise<WorldSnapshot> {
+  return commands.scrapShip(shipId).then(unwrap);
 }

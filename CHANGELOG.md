@@ -5,6 +5,35 @@ All notable changes to this project will be documented in this file.
 The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.0.0/),
 and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 
+## [0.2.0] - 2026-06-28
+
+### Added
+
+- bodies, routes, and the
+  ship gliding along its leg, eased per-frame between the 1-4 Hz ticks so
+  motion stays smooth. Pure geometry is unit-tested; the WebGL shell is
+  mocked under jsdom. Adds pixi.js + @pixi/react (the locked 2D renderer).
+- dedicated build view with pause-on-open
+  Replaces the inline builder: a bottom-right FAB pauses the sim and opens
+  a full view where the ship is composed block-by-block (click a rectangle
+  → pick) against the live backend preview; Cancel or a successful Build
+  returns and resumes the prior speed. Spec: SHB-060/064/065.
+- backend tick scheduler + world-updated stream
+  The world actor is the single source of truth: player intents and the
+  tick are messages on one queue; the looper derives each mutation against
+  live state and publishes the resulting world on one ordered stream. The
+  tick is a fixed backend clock, decoupled from render — the FE renders
+  the published world rather than driving it. Spec: docs/spec/engine.md.
+
+### Fixed
+
+- load world under StrictMode double-mount
+  Remove the useMainState re-entrancy guard: under StrictMode's
+  mount-cleanup-mount it dropped the second snapshot fetch while the
+  first was discarded as stale, sticking the UI on 'Loading world'.
+  Add a StrictMode regression test; log the dropped concurrency guard
+  (and its proper fix) in techdebt.
+
 ## [0.1.0] - 2026-06-28
 
 ### Added

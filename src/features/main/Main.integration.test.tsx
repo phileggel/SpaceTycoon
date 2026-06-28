@@ -1,4 +1,5 @@
 import { fireEvent, render, screen } from "@testing-library/react";
+import { StrictMode } from "react";
 import { beforeEach, describe, expect, it, vi } from "vitest";
 
 // Mock gateway before any imports of the module under test
@@ -78,6 +79,26 @@ function makeSnapshot(overrides: Partial<WorldSnapshot> = {}): WorldSnapshot {
 
 describe("Main component", () => {
   beforeEach(() => vi.clearAllMocks());
+
+  // ── Initial load ────────────────────────────────────────────────────────
+
+  // Regression: React StrictMode double-invokes the mount effect (mount →
+  // cleanup → mount). A re-entrancy guard in `useMainState.run` once dropped
+  // the second fetch while the first — already invalidated by its cleanup —
+  // was in flight, so `world` never populated and the UI stuck on "Loading
+  // world...". Rendering under StrictMode reproduces that double-mount.
+  it("loads the world under StrictMode's double-mount", async () => {
+    vi.mocked(gateway.getWorldSnapshot).mockResolvedValue(makeSnapshot());
+
+    render(
+      <StrictMode>
+        <Main />
+      </StrictMode>,
+    );
+
+    expect(await screen.findByTestId("main-ship-ship1")).toBeInTheDocument();
+    expect(screen.queryByText("Loading world...")).not.toBeInTheDocument();
+  });
 
   // ── LIN-016: per-line assign buttons ────────────────────────────────────
 

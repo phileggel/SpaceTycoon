@@ -11,7 +11,7 @@ import {
 } from "@/infra/gateway/world";
 import { t } from "@/infra/i18n";
 import { logger } from "@/infra/logger";
-import { useCallback, useRef, useState } from "react";
+import { useCallback, useState } from "react";
 
 // Shared money formatter (F26: presentational util lives in `ui/`).
 export { formatCredits } from "@/ui/format/credits";
@@ -122,14 +122,9 @@ export function useMainState(): MainState {
   const [world, setWorld] = useState<WorldSnapshot | null>(null);
   const [errorMessage, setErrorMessage] = useState<string | null>(null);
   const [isBusy, setIsBusy] = useState(false);
-  // Re-entrancy guard: drops a command (e.g. an auto-tick) that fires while
-  // another is in flight, so concurrent calls can't race on the snapshot.
-  const isRunningRef = useRef(false);
 
   const run = useCallback(
     async (command: () => Promise<WorldSnapshot>, isAlive: () => boolean = () => true) => {
-      if (isRunningRef.current) return;
-      isRunningRef.current = true;
       setIsBusy(true);
       setErrorMessage(null);
       try {
@@ -141,7 +136,6 @@ export function useMainState(): MainState {
         }
         logger.error("world command failed", { error });
       } finally {
-        isRunningRef.current = false;
         if (isAlive()) setIsBusy(false);
       }
     },

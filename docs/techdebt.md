@@ -127,3 +127,11 @@ not _what to do_.
 - Context: branch `feat/v0.1.0` @ SHB
 - Severity: 🔵
 - Observation: `BalanceConfig` lives in `fleet/domain` (defensible — its `EngineSpec`/`PayloadSpec` reference `Tier`, so `shared/domain` ownership would invert the dependency). But two sub-fields read cross-cutting: `TimeConfig` (`tick_hours`, `turnaround_ticks` — scheduler concerns) and `EconomyConfig.starting_credits` (an economy seed). When a dedicated tick/economy config type is formalized, these could migrate to `shared/domain/`, leaving `BalanceConfig` holding only the catalogs.
+
+## 2026-06-28 — no concurrency guard between auto-tick and user commands
+
+- Found by: reviewer-frontend (original), manual (regression)
+- Where: src/features/main/useMainState.ts (`run`)
+- Context: branch `feat/v0.2.0`
+- Severity: 🔵
+- Observation: `run` has no re-entrancy guard, so an auto-tick can fire while a user command (assign/scrap/unassign) is in flight; whichever resolves last sets `world`. Benign today because every command returns the full authoritative `WorldSnapshot`, so any transient overwrite self-heals within one tick. A `useRef` guard was tried but **removed** — combined with React StrictMode's double-mount it dropped the initial load's refetch and stuck the UI on "Loading world..." (covered now by a StrictMode regression test in `Main.integration.test.tsx`). The correct fix, if a real race ever surfaces, is a per-request generation token / `AbortController` that ignores stale resolutions without blocking new calls.

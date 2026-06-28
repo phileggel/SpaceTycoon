@@ -145,3 +145,11 @@ not _what to do_.
 - Context: branch `feat/v0.2.0` @ engine PR2
 - Severity: 🔵
 - Observation: both parse bundled `assets/data/*.json` (baked via `include_str!`) and `expect` on parse failure, panicking inside `setup()` before the event loop starts. `include_str!` guarantees the bytes exist + are UTF-8 at compile time but not valid JSON structure — that runs at startup. Practical risk is low: inline tests (`scheduler::tests`, `world` seed tests) parse the same files, so a malformed bundle fails CI before merge. Kept consistent with the established `load_initial_world().expect(...)` startup idiom. The clean fix is to thread `Result` out of both loaders and bubble through the `setup()` closure (which already returns `Result`); migrate both together so the startup path is uniform.
+
+## 2026-06-28 — build view lacks a full focus trap
+
+- Found by: reviewer-frontend
+- Where: src/features/shipyard/BuildView.tsx (overlay) + BlockSlot.tsx (picker)
+- Context: branch `feat/v0.2.0` @ build-view redesign
+- Severity: 🔵
+- Observation: the `role="dialog" aria-modal` overlay now focuses itself on open and closes on Escape (BlockSlot pickers too), but Tab is not trapped — a keyboard user can Tab into the paused standard view behind the `fixed inset-0` surface. Full WAI-ARIA modal behaviour (Tab/Shift-Tab boundary, focus restore to the FAB on close) is deferred; the cheap wins (focus-on-open, Escape-to-cancel) shipped. The block picker was also simplified from an incomplete `role="listbox"` to a plain disclosure (button + list) to avoid an ARIA role conflict; a real listbox with arrow-key nav lands with the a11y pass.

@@ -350,4 +350,34 @@ describe("Main component", () => {
     expect(fast).toHaveAttribute("aria-checked", "true");
     expect(screen.getByTestId("simulation-speed-pause")).toHaveAttribute("aria-checked", "false");
   });
+
+  // ── Build view (SHB-064 / SHB-065): FAB pauses + opens; exit resumes ─────
+
+  it("opens the build view and pauses the sim when the build FAB is clicked", async () => {
+    vi.mocked(gateway.getWorldSnapshot).mockResolvedValue(makeSnapshot());
+
+    render(<Main />);
+
+    fireEvent.click(await screen.findByTestId("build-fab"));
+
+    expect(await screen.findByTestId("build-cancel")).toBeInTheDocument();
+    expect(gateway.setSimSpeed).toHaveBeenCalledWith("pause");
+  });
+
+  it("cancels the build view and resumes the speed selected before opening", async () => {
+    vi.mocked(gateway.getWorldSnapshot).mockResolvedValue(makeSnapshot());
+
+    render(<Main />);
+
+    // Pick a running speed, then open + cancel the build view.
+    fireEvent.click(await screen.findByTestId("simulation-speed-medium"));
+    fireEvent.click(screen.getByTestId("build-fab"));
+    fireEvent.click(await screen.findByTestId("build-cancel"));
+
+    await vi.waitFor(() => {
+      expect(screen.queryByTestId("build-cancel")).not.toBeInTheDocument();
+    });
+    expect(screen.getByTestId("build-fab")).toBeInTheDocument();
+    expect(gateway.setSimSpeed).toHaveBeenLastCalledWith("medium");
+  });
 });

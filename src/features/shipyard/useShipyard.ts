@@ -57,14 +57,18 @@ export function useShipyard(credits: number) {
   const reason = buildBlockReason(engineId, payloadId, preview, credits);
   const canBuild = reason === null && !isBusy;
 
-  const build = useCallback(async () => {
-    if (!engineId || !payloadId || isBusy) return;
+  // Returns whether the build succeeded, so the caller (BuildView) can close
+  // the overlay only on success and keep it open with the error otherwise.
+  const build = useCallback(async (): Promise<boolean> => {
+    if (!engineId || !payloadId || isBusy) return false;
     setIsBusy(true);
     setErrorMessage(null);
     try {
       await buildShip(engineId, payloadId);
+      return true;
     } catch (error) {
       setErrorMessage(error instanceof Error ? error.message : String(error));
+      return false;
     } finally {
       setIsBusy(false);
     }

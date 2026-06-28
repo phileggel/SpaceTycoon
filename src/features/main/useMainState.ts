@@ -139,7 +139,9 @@ export function useMainState(): MainState {
       if (alive) setWorld(next);
     }).catch((error: unknown) => {
       if (alive) {
-        setErrorMessage(error instanceof Error ? error.message : "World stream unavailable");
+        setErrorMessage(
+          error instanceof Error ? error.message : t("main.error.world-stream-unavailable"),
+        );
       }
       logger.error("world stream subscription failed", { error });
       return () => {};
@@ -163,7 +165,7 @@ export function useMainState(): MainState {
         await action(isAlive);
       } catch (error) {
         if (isAlive()) {
-          setErrorMessage(error instanceof Error ? error.message : "World command failed");
+          setErrorMessage(error instanceof Error ? error.message : t("main.error.command-failed"));
         }
         logger.error("world command failed", { error });
       } finally {

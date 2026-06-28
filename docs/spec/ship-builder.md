@@ -144,13 +144,17 @@ freight.
 
 ### UX behavior (060–069)
 
-**SHB-060 — The builder presents the catalog with a live preview (frontend)**: The build interface lets the player choose an engine and a payload and shows the resulting ship's derived speed, payload capacity, total build cost, and operating costs — as computed by the backend preview (SHB-017) — before committing.
+**SHB-060 — A dedicated build view presents the ship with a live preview (frontend)**: A build action opens a dedicated build view showing the ship as two blocks — a payload block and an engine block — each empty until chosen. Choosing a block fills it in draft, and the resulting ship's derived speed, payload capacity, total build cost, and operating costs — as computed by the backend preview (SHB-017) — are shown before committing. The view offers a validate (build) action and a cancel action.
 
 **SHB-061 — The build control is disabled with a reason when unaffordable (frontend)**: When the combined build cost exceeds current credits, the build action is disabled and the player is shown the reason, consistent with SHB-012.
 
 **SHB-062 — Each ship shows its blocks and age (frontend)**: A ship is presented with its engine (brand, model, mark), its payload (type and size), and its current age.
 
 **SHB-063 — Scrap is offered only for an idle ship (frontend)**: An idle, unassigned ship offers a scrap control; a ship that is assigned or in motion does not, consistent with SHB-041.
+
+**SHB-064 — Opening the build view pauses the simulation (frontend)**: Entering the build view sets the simulation speed to pause, so the world does not advance while the player composes a ship.
+
+**SHB-065 — Leaving the build view resumes the prior speed (frontend)**: Both exits — cancelling, and a successful build — return to the standard view and restore the simulation speed that was selected before the build view was opened.
 
 ---
 

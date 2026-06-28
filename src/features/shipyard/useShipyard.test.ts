@@ -82,10 +82,12 @@ describe("useShipyard", () => {
     });
     await waitFor(() => expect(result.current.canBuild).toBe(true));
 
+    let built: boolean | undefined;
     await act(async () => {
-      await result.current.build();
+      built = await result.current.build();
     });
 
+    expect(built).toBe(true);
     expect(gateway.buildShip).toHaveBeenCalledWith("chemical-mk1", "passenger-1");
     expect(result.current.errorMessage).toBeNull();
   });
@@ -128,10 +130,12 @@ describe("useShipyard", () => {
     });
     await waitFor(() => expect(result.current.canBuild).toBe(true));
 
+    let built: boolean | undefined;
     await act(async () => {
-      await result.current.build();
+      built = await result.current.build();
     });
 
+    expect(built).toBe(false);
     expect(result.current.errorMessage).toBe("InsufficientCredits");
   });
 });

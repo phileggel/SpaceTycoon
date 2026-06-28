@@ -1,8 +1,8 @@
-import { BuilderPanel } from "@/features/shipyard";
-import type { ShipView } from "@/infra/gateway/world";
+import { BuildView } from "@/features/shipyard";
+import type { ShipView, SimSpeed } from "@/infra/gateway/world";
 import { t } from "@/infra/i18n";
 import { logger } from "@/infra/logger";
-import { useEffect, useState } from "react";
+import { useEffect, useRef, useState } from "react";
 import {
   SIM_SPEEDS,
   blockerParams,
@@ -33,6 +33,20 @@ export function Main() {
     unassign,
     scrap,
   } = useMainState();
+
+  // Build view: opening pauses the sim (SHB-064); exiting (cancel or built)
+  // restores the speed the player had before opening (SHB-065).
+  const [buildOpen, setBuildOpen] = useState(false);
+  const resumeSpeed = useRef<SimSpeed>("pause");
+  const openBuild = () => {
+    resumeSpeed.current = simSpeed;
+    void setSpeed("pause");
+    setBuildOpen(true);
+  };
+  const closeBuild = () => {
+    setBuildOpen(false);
+    void setSpeed(resumeSpeed.current);
+  };
 
   useEffect(() => {
     let isMounted = true;
@@ -112,12 +126,6 @@ export function Main() {
               </section>
             ))}
           </div>
-
-          <BuilderPanel
-            engineCatalog={world.engine_catalog}
-            payloadCatalog={world.payload_catalog}
-            credits={world.credits}
-          />
 
           <section className="border border-white/10 bg-white/[0.03] p-5">
             <p className="text-xs uppercase text-slate-400">{t("main.fleet.label")}</p>
@@ -259,6 +267,27 @@ export function Main() {
               })}
             </ul>
           </section>
+
+          {!buildOpen && (
+            <button
+              id="build-fab"
+              data-testid="build-fab"
+              className="fixed bottom-6 right-6 z-30 border border-accent bg-accent px-5 py-3 font-semibold text-deep shadow-lg hover:brightness-110"
+              onClick={openBuild}
+              type="button"
+            >
+              {t("main.build.open")}
+            </button>
+          )}
+
+          {buildOpen && (
+            <BuildView
+              engineCatalog={world.engine_catalog}
+              payloadCatalog={world.payload_catalog}
+              credits={world.credits}
+              onClose={closeBuild}
+            />
+          )}
         </>
       ) : (
         <p className="text-slate-300">{t("main.world.loading")}</p>

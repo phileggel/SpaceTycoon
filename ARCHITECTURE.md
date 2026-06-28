@@ -213,13 +213,14 @@ src/
 │   ├── shell/
 │   │   └── Shell.tsx                   # layout wrapper (one content slot via children prop)
 │   ├── main/
-│   │   ├── Main.tsx                    # ★ the game page UI (fleet list + scrap + speed control; reads useMainState)
+│   │   ├── Main.tsx                    # ★ the game page UI (fleet + scrap + speed + build FAB; reads useMainState)
 │   │   ├── useMainState.ts             # useMainState hook (subscribes to world-updated) + pure presenters
 │   │   ├── useMainState.test.ts        # ★ hook + presenter suite
 │   │   └── Main.integration.test.tsx   # ★ component suite (testing-library/react)
-│   ├── shipyard/                       # ★ inline ship builder (SHB-060)
-│   │   ├── index.ts                    # feature public surface (exports BuilderPanel)
-│   │   ├── BuilderPanel.tsx            # engine/payload pickers + live preview + Build
+│   ├── shipyard/                       # ★ full-view ship builder (SHB-060/064/065)
+│   │   ├── index.ts                    # feature public surface (exports BuildView)
+│   │   ├── BuildView.tsx               # paused full-view builder: ship blocks + preview + Build/Cancel
+│   │   ├── BlockSlot.tsx               # one ship block (engine/payload): rectangle + click-to-pick
 │   │   ├── useShipyard.ts              # selection + preview-fetch + build action
 │   │   └── *.test.ts(x)               # hook + component suites
 │   ├── ledger/                         # empty stubs

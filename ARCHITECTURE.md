@@ -1,6 +1,6 @@
 # Architecture — current state
 
-Snapshot of the **shipped code** as of 2026-06-27. Describes what the
+Snapshot of the **shipped code** as of 2026-06-28. Describes what the
 codebase **actually is right now**, not what it will be. For target
 layout and gold standard, see [`docs/repo-layout.md`](docs/repo-layout.md)
 and [`docs/backend-rules.md`](docs/backend-rules.md). For locked
@@ -15,14 +15,16 @@ code state) do not require an entry.
 ## Status
 
 **Pre-V0 — auto-ticking prototype running the Earth↔Station ship line.**
-A frontend speed control (pause / slow / medium / fast) advances the world
-clock by driving `advance_tick` on a timed loop. A ferry shuttles along a
-**Line** (a cyclic itinerary of routes) on the Earth↔Station loop: the
-player assigns the ship once and it auto-shuttles
+A speed control (pause / slow / medium / fast) sets the cadence of a
+**backend scheduler** that drives the world clock; each applied tick (and
+each mutation) publishes the resulting world to the FE over a
+`world-updated` event. A ferry shuttles along a **Line** (a cyclic
+itinerary of routes) on the Earth↔Station loop: the player assigns the
+ship once and it auto-shuttles
 (`Loading → InTransit → arrive(+reward) → Loading …`) until unassigned.
 The player can also **build** ships (engine + payload) and **scrap** them.
-Seven Tauri commands wired. No persistence; the real-time tick is
-FE-driven (the backend scheduler remains deferred).
+Seven Tauri commands wired. No persistence. The engine model is specified
+in `docs/spec/engine.md` (ENG).
 
 What works end-to-end:
 
@@ -31,10 +33,11 @@ What works end-to-end:
   per-**line** assign buttons (disabled with a reason when ineligible)
 - FE calls `assign_ship_to_line` / `unassign_ship` (the `logistics` BC);
   per-route assignment was removed
-- FE calls `advance_tick`: in-transit ships advance; on arrival they earn
-  a size-scaled fare (net of per-tick maintenance + per-leg fuel) and
-  auto-continue to the line's next leg (the tick passes preserve one
-  state-step per tick)
+- The backend scheduler ticks at the selected speed; in-transit ships
+  advance; on arrival they earn a size-scaled fare (net of per-tick
+  maintenance + per-leg fuel) and auto-continue to the line's next leg
+  (the tick passes preserve one state-step per tick). The resulting world
+  is pushed to the FE via the `world-updated` event
 - Tier ladder `ferry < lunar < …`: a line's required tier is the highest
   `min_tier` across its legs. The shipped line is ferry-only.
 
@@ -48,10 +51,11 @@ The ship builder ships end-to-end: the `shipyard` feature's inline
 `BuilderPanel` previews a candidate (engine + payload) and builds it; the
 fleet list shows each ship's blocks + age with a confirm-gated scrap.
 
-What's missing for V0: backend real-time scheduler (the tick is
-FE-driven for now), save/load, economy (stockpiles + prices + closed
+What's missing for V0: save/load, economy (stockpiles + prices + closed
 loop), multi-ship line assignment (V0.1 assigns the first ship only),
-multi-engine progression (Mk II+).
+multi-engine progression (Mk II+). The deferred engine pieces (intent
+log, render interpolation, worker offload) are tracked in
+`docs/spec/engine.md`.
 
 ---
 
@@ -66,7 +70,10 @@ src-tauri/src/
 ├── shared/
 │   ├── application/mod.rs              # empty (placeholder)
 │   ├── domain/mod.rs                   # empty (Shared Kernel reserved)
-│   ├── infrastructure/mod.rs           # empty
+│   ├── infrastructure/
+│   │   ├── scheduler.rs               # the ticker — interval enqueues AdvanceTick at SimSpeed cadence
+│   │   ├── specta_builder.rs          # ONLY place commands/types are registered (kit B3)
+│   │   └── mod.rs
 │   └── mod.rs
 ├── context/
 │   ├── cartography/                    # ★ first populated BC
@@ -96,9 +103,10 @@ src-tauri/src/
     ├── save_game/mod.rs                # empty stub
     ├── tick_world/                     # ★ the one populated path
     │   ├── api.rs                      # 7 Tauri commands (thin queue senders) + TickWorldState
-    │   ├── actor.rs                    # World-owning actor + WorldCommand queue (FIFO)
+    │   ├── actor.rs                    # World-owning actor (looper): WorldCommand queue (FIFO) + world-publish
     │   ├── error.rs                    # TickWorldError use-case composite
     │   ├── orchestrator.rs             # thin: delegates to World methods
+    │   ├── speed.rs                    # SimSpeed (player tick-speed intent)
     │   ├── world.rs                    # World aggregate (cross-BC) + per-tick economy
     │   └── mod.rs
     └── mod.rs
@@ -137,34 +145,45 @@ builder is consumed by the live Tauri runtime
 producing `src/bindings.ts`). Debug builds auto-export bindings on
 startup so `just dev` keeps types fresh.
 
-All snapshot-returning commands return `WorldSnapshot` — the world (tick,
+`get_world_snapshot` returns the full `WorldSnapshot` — the world (tick,
 credits, bodies, routes, **ships** with resolved engine/payload/age,
 **lines**, engine/payload catalogs) plus precomputed per-**line**
-eligibility for the active (first) ship. The FE consumes eligibility
-directly; no FE-side rule mirroring. Each tick nets per-ship maintenance +
-fuel against the size-scaled arrival reward (SHB economy).
+eligibility for the active (first) ship — for the initial load. Mutating
+commands instead acknowledge with `()`; the resulting world is published
+to the FE via the **`world-updated`** event (the single source of world
+updates after boot — ENG-014). The FE consumes eligibility directly; no
+FE-side rule mirroring. Each tick nets per-ship maintenance + fuel against
+the size-scaled arrival reward (SHB economy).
 
-| Command               | Arguments                                 | Returns                                 | Purpose                                                       |
-| --------------------- | ----------------------------------------- | --------------------------------------- | ------------------------------------------------------------- |
-| `get_world_snapshot`  | —                                         | `WorldSnapshot` / `Err(String)`         | Read current state + line eligibilities                       |
-| `assign_ship_to_line` | `ship_id: String`, `line_id: String`      | `WorldSnapshot` / `Err(TickWorldError)` | Start shuttling a Line. Rejects on tier / busy / not-at-stop. |
-| `unassign_ship`       | `ship_id: String`                         | `WorldSnapshot` / `Err(TickWorldError)` | Stop shuttling (finish current leg, then park).               |
-| `build_ship`          | `engine_id: String`, `payload_id: String` | `WorldSnapshot` / `Err(TickWorldError)` | Assemble engine + payload, debit cost, spawn idle at Earth.   |
-| `preview_build`       | `engine_id: String`, `payload_id: String` | `BuildPreview` / `Err(TickWorldError)`  | Quote a candidate's derived stats + costs (no ship created).  |
-| `scrap_ship`          | `ship_id: String`                         | `WorldSnapshot` / `Err(TickWorldError)` | Remove an idle ship (no refund).                              |
-| `advance_tick`        | —                                         | `WorldSnapshot` / `Err(String)`         | Step the world one logical tick (auto-shuttle progression).   |
+| Command               | Arguments                                 | Returns                                | Purpose                                                       |
+| --------------------- | ----------------------------------------- | -------------------------------------- | ------------------------------------------------------------- |
+| `get_world_snapshot`  | —                                         | `WorldSnapshot` / `Err(String)`        | Read current state + line eligibilities (initial load)        |
+| `assign_ship_to_line` | `ship_id: String`, `line_id: String`      | `()` / `Err(TickWorldError)`           | Start shuttling a Line. Rejects on tier / busy / not-at-stop. |
+| `unassign_ship`       | `ship_id: String`                         | `()` / `Err(TickWorldError)`           | Stop shuttling (finish current leg, then park).               |
+| `build_ship`          | `engine_id: String`, `payload_id: String` | `()` / `Err(TickWorldError)`           | Assemble engine + payload, debit cost, spawn idle at Earth.   |
+| `preview_build`       | `engine_id: String`, `payload_id: String` | `BuildPreview` / `Err(TickWorldError)` | Quote a candidate's derived stats + costs (no ship created).  |
+| `scrap_ship`          | `ship_id: String`                         | `()` / `Err(TickWorldError)`           | Remove an idle ship (no refund).                              |
+| `set_sim_speed`       | `speed: SimSpeed`                         | `()` / `Err(String)`                   | Retune the backend tick scheduler (pause/slow/medium/fast).   |
 
+> Events: **`world-updated`** carries the resulting `WorldSnapshot` after
+> every applied tick / mutation (emitted from `lib.rs`).
+>
 > The logistics + fleet commands return the typed `TickWorldError`
 > composite (`LogisticsError` + `FleetError` + a use-case catch-all);
-> `get_world_snapshot` / `advance_tick` still return `Result<_, String>`
+> `get_world_snapshot` / `set_sim_speed` return `Result<_, String>`
 > (pre-typed-error debt, see `docs/techdebt.md`).
 
-State is held in `TickWorldState { tx: mpsc::Sender<WorldCommand> }`,
-registered via `tauri::Builder::manage`. A single actor task
-(`use_cases/tick_world/actor.rs`) owns `World` and serves every command
-from the queue FIFO — no lock, no global mutable state, no poison path.
-The Tauri commands are thin senders that await a `oneshot` reply. (PR2
-adds a backend-driven tick loop + `world-updated` events.)
+State is held in
+`TickWorldState { cmd_tx: mpsc::Sender<WorldCommand>, speed_tx: watch::Sender<SimSpeed> }`,
+registered via `tauri::Builder::manage`. A single actor task — the looper
+(`use_cases/tick_world/actor.rs`) — owns `World` and serves every command
+from the queue FIFO (no lock, no global mutable state, no poison path),
+publishing the resulting world on a `watch` channel. The ticker
+(`shared/infrastructure/scheduler.rs`) enqueues `AdvanceTick` at the
+selected cadence; a bridge task in `lib.rs` forwards published worlds to
+the `world-updated` event.
+The Tauri commands are thin senders that await a `oneshot` reply (mutations
+ack `()`; the world arrives on the event stream).
 
 ### Backend dependencies
 
@@ -173,9 +192,10 @@ adds a backend-driven tick loop + `world-updated` events.)
 - `serde` + `serde_json` for the world snapshot (returned to FE as JSON)
 - `tauri` 2 for the command shell
 - `tracing-subscriber` for logging
-- `tokio` (`sync`) for the world actor's command queue + reply channels;
-  async lives in `use_cases` only — the domain crate stays sync/pure. No
-  sqlx — locked decision
+- `tokio` (`sync`, `time`, `macros`) for the world actor's command queue +
+  reply channels and the tick scheduler's interval/`select!`; async lives
+  in `use_cases` + `shared/infrastructure` only — the domain crate stays
+  sync/pure. No sqlx — locked decision
 
 ---
 
@@ -193,9 +213,8 @@ src/
 │   ├── shell/
 │   │   └── Shell.tsx                   # layout wrapper (one content slot via children prop)
 │   ├── main/
-│   │   ├── Main.tsx                    # ★ the manual-tick page UI (fleet list + scrap; reads useMainState)
-│   │   ├── useMainState.ts             # useMainState hook + pure display presenters
-│   │   ├── useTicker.ts                # FE world-clock: speed control drives advance_tick
+│   │   ├── Main.tsx                    # ★ the game page UI (fleet list + scrap + speed control; reads useMainState)
+│   │   ├── useMainState.ts             # useMainState hook (subscribes to world-updated) + pure presenters
 │   │   ├── useMainState.test.ts        # ★ hook + presenter suite
 │   │   └── Main.integration.test.tsx   # ★ component suite (testing-library/react)
 │   ├── shipyard/                       # ★ inline ship builder (SHB-060)
@@ -273,53 +292,31 @@ src/
 
 ### Data flow
 
+Two ingress paths converge on one looper; the resulting world flows back
+on a single event stream (intents in, world out — ENG-011/014):
+
 ```
-┌─────────────────────┐
-│  Main.tsx           │  ← user clicks "Advance Tick"
-│  onClick={tick}     │
-└─────────┬───────────┘
-          │
-          ▼
-┌─────────────────────┐
-│  useMainState.tick()│  ← features/main/useMainState.ts
-│  (sets isBusy,      │     useCallback action on the hook
-│   awaits cmd)       │
-└─────────┬───────────┘
-          │
-          ▼
-┌─────────────────────┐
-│  gateway/world.ts   │  ← infra/gateway/world.ts
-│  advanceTick()      │     calls commands.advanceTick(), unwraps Result
-└─────────┬───────────┘
-          │
-          ▼ (Tauri IPC via Specta)
-┌─────────────────────┐
-│  api.rs             │  ← #[tauri::command] #[specta::specta] advance_tick
-│  (queue sender)     │     sends WorldCommand, awaits oneshot reply
-└─────────┬───────────┘
-          │
-          ▼ (mpsc queue)
-┌─────────────────────┐
-│  actor.rs           │  ← owns World, drains the queue FIFO
-└─────────┬───────────┘
-          │
-          ▼
-┌─────────────────────┐
-│  orchestrator.rs    │  ← advance_tick + snapshot(world)
-│  -> WorldSnapshot   │
-└─────────┬───────────┘
-          │
-          ▼
-┌─────────────────────┐
-│  world.rs           │  ← World::advance_tick + World::snapshot
-│  (mutates state)    │     returns WorldSnapshot incl. eligibilities
-└─────────┬───────────┘
-          │
-          ▼ (serde_json over IPC)
-┌─────────────────────┐
-│  useMainState.world │  ← useState updated; Main.tsx re-renders
-└─────────────────────┘
+ intent (click)                          tick (cadence)
+ Main.tsx → useMainState                 scheduler.rs (interval)
+   → gateway/world.ts (command)            sends WorldCommand::AdvanceTick
+   → api.rs (mpsc sender, await ack)              │
+          │                                        │
+          ▼ (mpsc queue) ◄────────────────────────┘
+   ┌───────────────────────────────────────────┐
+   │  actor.rs — the looper                     │  owns World, drains FIFO,
+   │  orchestrator.rs → world.rs (mutate)       │  derives the mutation, then
+   │  publishes WorldSnapshot on watch channel  │  publishes the result
+   └─────────────────────┬─────────────────────┘
+                         │ (watch)
+                         ▼
+   lib.rs bridge → emit "world-updated" (WorldSnapshot)
+                         │ (Tauri event, serde_json over IPC)
+                         ▼
+   gateway onWorldUpdated → useMainState.world → Main.tsx re-renders
 ```
+
+Mutating commands return only an ack (`Ok(())` / typed error); the world
+itself is never carried on the reply — it is published once, on the stream.
 
 ---
 
@@ -342,12 +339,12 @@ These are **knowingly off-gold** and tracked here so future sessions
 don't try to "fix" them piecemeal. They land properly when the
 matching spec runs.
 
-| Deviation                                                                        | Gold target                                                 | Trigger to fix                                                |
-| -------------------------------------------------------------------------------- | ----------------------------------------------------------- | ------------------------------------------------------------- |
-| `anyhow`/`String` errors on `get_world_snapshot` + `advance_tick`                | Typed errors per kit T3 + ddd-reference (done elsewhere)    | Migrate the tick read commands to `TickWorldError` (techdebt) |
-| Display presenters live in `useMainState.ts` (no separate `shared/presenter.ts`) | Pure `shared/presenter.ts` for error/i18n mapping (kit F27) | First cross-page presenter need (e.g. shared error pipeline)  |
-| `LogisticsError::TierTooLow` carries `tier` as `String`, not `fleet::Tier`       | Share the `Tier` enum (shared kernel) or reference it       | When logistics formalizes / `Tier` moves to `shared/domain/`  |
-| `TimeConfig` + `starting_credits` live in fleet's `BalanceConfig`                | Scheduler/economy config in `shared/domain/`                | When a dedicated tick/economy config type is formalized       |
+| Deviation                                                                        | Gold target                                                 | Trigger to fix                                               |
+| -------------------------------------------------------------------------------- | ----------------------------------------------------------- | ------------------------------------------------------------ |
+| `String` errors on `get_world_snapshot` + `set_sim_speed`                        | Typed errors per kit T3 + ddd-reference (done elsewhere)    | Migrate these commands to `TickWorldError` (techdebt)        |
+| Display presenters live in `useMainState.ts` (no separate `shared/presenter.ts`) | Pure `shared/presenter.ts` for error/i18n mapping (kit F27) | First cross-page presenter need (e.g. shared error pipeline) |
+| `LogisticsError::TierTooLow` carries `tier` as `String`, not `fleet::Tier`       | Share the `Tier` enum (shared kernel) or reference it       | When logistics formalizes / `Tier` moves to `shared/domain/` |
+| `TimeConfig` + `starting_credits` live in fleet's `BalanceConfig`                | Scheduler/economy config in `shared/domain/`                | When a dedicated tick/economy config type is formalized      |
 
 The fleet bounded context, `Ship`/`ShipState` migration, and the `Tier`
 enum landed with the Ship Builder spec (SHB) — the prototype scaffolding

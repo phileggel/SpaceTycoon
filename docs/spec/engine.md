@@ -239,10 +239,14 @@ single-threaded-sim discipline expressed in async tasks.
 
 - **PR1 (done)** — built the looper: `use_cases/tick_world/actor.rs` owns
   `World`, drains an `mpsc` queue, serves commands via `oneshot` replies.
-- **PR2 (next)** — adds the **ticker** (`shared/infrastructure/scheduler.rs`
-  sending `Tick`), `set_sim_speed`, and the looper **publishing the resulting
-  world** (`world-updated` event); the FE renders that stream and drops its
-  local tick loop.
+- **PR2 (done)** — added the **ticker** (`shared/infrastructure/scheduler.rs`
+  enqueuing `AdvanceTick` at the chosen cadence), `set_sim_speed`, and the
+  looper **publishing the resulting world** on a `watch` channel bridged to the
+  `world-updated` event in `lib.rs`; the FE renders that stream and dropped its
+  local tick loop. Speeds 0/1/2/4 Hz from `balance.json`.
+- **Deferred** — the intent log (ENG-024), render interpolation (ENG-025), and
+  worker offload (ENG-050) are specified but not yet built; they land with
+  save/load, the PixiJS canvas, and the first expensive mutation respectively.
 
 This spec is the contract the actor + scheduler implement; `ENG-NNN` are the
 invariants to hold the engine to as it grows.

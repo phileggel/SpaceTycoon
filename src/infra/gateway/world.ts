@@ -10,9 +10,11 @@ import {
   type Route,
   type ShipState,
   type ShipView,
+  type SimSpeed,
   type WorldSnapshot,
   commands,
 } from "@/bindings";
+import { type UnlistenFn, listen } from "@tauri-apps/api/event";
 
 export type {
   Body,
@@ -26,15 +28,19 @@ export type {
   Route,
   ShipState,
   ShipView,
+  SimSpeed,
   WorldSnapshot,
 };
+
+/** Backend event carrying the latest published world (ENG-014). */
+const WORLD_UPDATED = "world-updated";
 
 async function unwrap<T>(
   result: { status: "ok"; data: T } | { status: "error"; error: unknown },
 ): Promise<T> {
   if (result.status === "ok") return result.data;
-  // `error` is a plain string for the read/tick commands and a typed
-  // `{ code }` object for the logistics mutations — surface either as a message.
+  // `error` is a plain string for the read/speed commands and a typed
+  // `{ code }` object for the logistics/fleet mutations — surface either.
   const { error } = result;
   const message =
     typeof error === "string"
@@ -47,26 +53,38 @@ export function getWorldSnapshot(): Promise<WorldSnapshot> {
   return commands.getWorldSnapshot().then(unwrap);
 }
 
-export function assignShipToLine(shipId: string, lineId: string): Promise<WorldSnapshot> {
-  return commands.assignShipToLine(shipId, lineId).then(unwrap);
+/**
+ * Subscribe to the backend world stream. The looper publishes the full
+ * resulting world after every applied tick/mutation (ENG-014); this is the
+ * single source of world updates after the initial snapshot. Resolves to the
+ * unlisten handle.
+ */
+export function onWorldUpdated(handler: (world: WorldSnapshot) => void): Promise<UnlistenFn> {
+  return listen<WorldSnapshot>(WORLD_UPDATED, (event) => handler(event.payload));
 }
 
-export function unassignShip(shipId: string): Promise<WorldSnapshot> {
-  return commands.unassignShip(shipId).then(unwrap);
+/** Mutations acknowledge success; the resulting world arrives via the stream. */
+export async function assignShipToLine(shipId: string, lineId: string): Promise<void> {
+  await commands.assignShipToLine(shipId, lineId).then(unwrap);
 }
 
-export function advanceTick(): Promise<WorldSnapshot> {
-  return commands.advanceTick().then(unwrap);
+export async function unassignShip(shipId: string): Promise<void> {
+  await commands.unassignShip(shipId).then(unwrap);
 }
 
-export function buildShip(engineId: string, payloadId: string): Promise<WorldSnapshot> {
-  return commands.buildShip(engineId, payloadId).then(unwrap);
+export async function buildShip(engineId: string, payloadId: string): Promise<void> {
+  await commands.buildShip(engineId, payloadId).then(unwrap);
+}
+
+export async function scrapShip(shipId: string): Promise<void> {
+  await commands.scrapShip(shipId).then(unwrap);
+}
+
+/** Set the simulation speed; the scheduler retunes its cadence (ENG-030). */
+export async function setSimSpeed(speed: SimSpeed): Promise<void> {
+  await commands.setSimSpeed(speed).then(unwrap);
 }
 
 export function previewBuild(engineId: string, payloadId: string): Promise<BuildPreview> {
   return commands.previewBuild(engineId, payloadId).then(unwrap);
-}
-
-export function scrapShip(shipId: string): Promise<WorldSnapshot> {
-  return commands.scrapShip(shipId).then(unwrap);
 }

@@ -10,7 +10,7 @@ vi.mock("@/infra/logger", () => ({
   logger: { info: vi.fn(), error: vi.fn(), warn: vi.fn(), debug: vi.fn() },
 }));
 
-import type { BuildPreview, WorldSnapshot } from "@/infra/gateway/world";
+import type { BuildPreview } from "@/infra/gateway/world";
 import * as gateway from "@/infra/gateway/world";
 import { buildBlockReason, useShipyard } from "./useShipyard";
 
@@ -21,8 +21,6 @@ const PREVIEW: BuildPreview = {
   maintenance_per_tick: 25,
   fuel_per_leg: 200,
 };
-
-const SNAPSHOT = { tick: 1 } as unknown as WorldSnapshot;
 
 beforeEach(() => vi.clearAllMocks());
 
@@ -53,7 +51,7 @@ describe("useShipyard", () => {
   it("fetches the preview once both blocks are selected", async () => {
     vi.mocked(gateway.previewBuild).mockResolvedValue(PREVIEW);
 
-    const { result } = renderHook(() => useShipyard(1_000_000, vi.fn()));
+    const { result } = renderHook(() => useShipyard(1_000_000));
     act(() => {
       result.current.selectEngine("chemical-mk1");
       result.current.selectPayload("passenger-1");
@@ -65,7 +63,7 @@ describe("useShipyard", () => {
   });
 
   it("does not fetch a preview until both blocks are chosen", () => {
-    const { result } = renderHook(() => useShipyard(1_000_000, vi.fn()));
+    const { result } = renderHook(() => useShipyard(1_000_000));
     act(() => {
       result.current.selectEngine("chemical-mk1");
     });
@@ -73,12 +71,11 @@ describe("useShipyard", () => {
     expect(result.current.preview).toBeNull();
   });
 
-  it("build() forwards both ids and hands the snapshot to onBuilt", async () => {
+  it("build() forwards both block ids to the gateway", async () => {
     vi.mocked(gateway.previewBuild).mockResolvedValue(PREVIEW);
-    vi.mocked(gateway.buildShip).mockResolvedValue(SNAPSHOT);
-    const onBuilt = vi.fn();
+    vi.mocked(gateway.buildShip).mockResolvedValue(undefined);
 
-    const { result } = renderHook(() => useShipyard(1_000_000, onBuilt));
+    const { result } = renderHook(() => useShipyard(1_000_000));
     act(() => {
       result.current.selectEngine("chemical-mk1");
       result.current.selectPayload("passenger-1");
@@ -90,14 +87,13 @@ describe("useShipyard", () => {
     });
 
     expect(gateway.buildShip).toHaveBeenCalledWith("chemical-mk1", "passenger-1");
-    expect(onBuilt).toHaveBeenCalledWith(SNAPSHOT);
     expect(result.current.errorMessage).toBeNull();
   });
 
   it("blocks the build and surfaces the reason when unaffordable", async () => {
     vi.mocked(gateway.previewBuild).mockResolvedValue(PREVIEW);
 
-    const { result } = renderHook(() => useShipyard(100, vi.fn()));
+    const { result } = renderHook(() => useShipyard(100));
     act(() => {
       result.current.selectEngine("chemical-mk1");
       result.current.selectPayload("passenger-1");
@@ -111,7 +107,7 @@ describe("useShipyard", () => {
   it("surfaces an error message when the preview fetch rejects", async () => {
     vi.mocked(gateway.previewBuild).mockRejectedValue(new Error("EngineNotFound"));
 
-    const { result } = renderHook(() => useShipyard(1_000_000, vi.fn()));
+    const { result } = renderHook(() => useShipyard(1_000_000));
     act(() => {
       result.current.selectEngine("warp");
       result.current.selectPayload("passenger-1");
@@ -124,9 +120,8 @@ describe("useShipyard", () => {
   it("captures the error message when build rejects", async () => {
     vi.mocked(gateway.previewBuild).mockResolvedValue(PREVIEW);
     vi.mocked(gateway.buildShip).mockRejectedValue(new Error("InsufficientCredits"));
-    const onBuilt = vi.fn();
 
-    const { result } = renderHook(() => useShipyard(1_000_000, onBuilt));
+    const { result } = renderHook(() => useShipyard(1_000_000));
     act(() => {
       result.current.selectEngine("chemical-mk1");
       result.current.selectPayload("passenger-1");
@@ -138,6 +133,5 @@ describe("useShipyard", () => {
     });
 
     expect(result.current.errorMessage).toBe("InsufficientCredits");
-    expect(onBuilt).not.toHaveBeenCalled();
   });
 });

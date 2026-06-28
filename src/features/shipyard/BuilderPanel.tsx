@@ -1,4 +1,4 @@
-import type { EngineSpec, PayloadSpec, WorldSnapshot } from "@/infra/gateway/world";
+import type { EngineSpec, PayloadSpec } from "@/infra/gateway/world";
 import { t } from "@/infra/i18n";
 import { formatCredits } from "@/ui/format/credits";
 import { useState } from "react";
@@ -8,7 +8,6 @@ interface BuilderPanelProps {
   engineCatalog: EngineSpec[];
   payloadCatalog: PayloadSpec[];
   credits: number;
-  onBuilt: (snapshot: WorldSnapshot) => void;
 }
 
 function engineLabel(engine: EngineSpec): string {
@@ -27,12 +26,7 @@ function payloadLabel(payload: PayloadSpec): string {
  * Inline ship builder (SHB-060): pick an engine + payload, see the
  * backend-derived preview (SHB-017), and build when affordable (SHB-061).
  */
-export function BuilderPanel({
-  engineCatalog,
-  payloadCatalog,
-  credits,
-  onBuilt,
-}: BuilderPanelProps) {
+export function BuilderPanel({ engineCatalog, payloadCatalog, credits }: BuilderPanelProps) {
   const [isOpen, setIsOpen] = useState(false);
   const {
     engineId,
@@ -44,7 +38,7 @@ export function BuilderPanel({
     canBuild,
     errorMessage,
     build,
-  } = useShipyard(credits, onBuilt);
+  } = useShipyard(credits);
 
   return (
     <section className="border border-white/10 bg-white/[0.03] p-5">

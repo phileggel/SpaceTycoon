@@ -3,6 +3,14 @@
     "tick_hours": 6,
     "turnaround_ticks": 4
   },
+  "simulation": {
+    "tick_rates_hz": {
+      "pause": 0,
+      "slow": 1,
+      "medium": 2,
+      "fast": 4
+    }
+  },
   "economy": {
     "starting_credits": 0,
     "base_fare": 1000,

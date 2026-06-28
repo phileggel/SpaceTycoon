@@ -10,7 +10,7 @@ vi.mock("@/infra/logger", () => ({
   logger: { info: vi.fn(), error: vi.fn(), warn: vi.fn(), debug: vi.fn() },
 }));
 
-import type { BuildPreview, EngineSpec, PayloadSpec, WorldSnapshot } from "@/infra/gateway/world";
+import type { BuildPreview, EngineSpec, PayloadSpec } from "@/infra/gateway/world";
 import * as gateway from "@/infra/gateway/world";
 import { BuilderPanel } from "./BuilderPanel";
 
@@ -40,16 +40,8 @@ const PREVIEW: BuildPreview = {
   fuel_per_leg: 200,
 };
 
-function renderPanel(credits: number, onBuilt = vi.fn()) {
-  render(
-    <BuilderPanel
-      engineCatalog={[ENGINE]}
-      payloadCatalog={[PAYLOAD]}
-      credits={credits}
-      onBuilt={onBuilt}
-    />,
-  );
-  return onBuilt;
+function renderPanel(credits: number) {
+  render(<BuilderPanel engineCatalog={[ENGINE]} payloadCatalog={[PAYLOAD]} credits={credits} />);
 }
 
 async function openAndSelect() {
@@ -82,10 +74,10 @@ describe("BuilderPanel", () => {
     expect(preview.textContent).toContain("$570,000");
   });
 
-  it("enables Build and forwards the snapshot when affordable", async () => {
+  it("enables Build and submits the build when affordable", async () => {
     vi.mocked(gateway.previewBuild).mockResolvedValue(PREVIEW);
-    vi.mocked(gateway.buildShip).mockResolvedValue({ tick: 1 } as unknown as WorldSnapshot);
-    const onBuilt = renderPanel(1_000_000);
+    vi.mocked(gateway.buildShip).mockResolvedValue(undefined);
+    renderPanel(1_000_000);
 
     await openAndSelect();
     const buildBtn = screen.getByTestId("shipyard-build");
@@ -94,7 +86,6 @@ describe("BuilderPanel", () => {
     fireEvent.click(buildBtn);
     await vi.waitFor(() => {
       expect(gateway.buildShip).toHaveBeenCalledWith("chemical-mk1", "passenger-1");
-      expect(onBuilt).toHaveBeenCalled();
     });
   });
 

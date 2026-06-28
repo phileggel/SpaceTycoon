@@ -1,9 +1,4 @@
-import {
-  type BuildPreview,
-  type WorldSnapshot,
-  buildShip,
-  previewBuild,
-} from "@/infra/gateway/world";
+import { type BuildPreview, buildShip, previewBuild } from "@/infra/gateway/world";
 import { logger } from "@/infra/logger";
 import { useCallback, useEffect, useState } from "react";
 
@@ -25,10 +20,11 @@ export function buildBlockReason(
 }
 
 /**
- * Builder selection + live preview state (SHB-060). `onBuilt` receives the
- * post-build snapshot so the parent view can refresh credits + fleet.
+ * Builder selection + live preview state (SHB-060). A successful build is
+ * acknowledged here; the resulting world (new credits + fleet) arrives via the
+ * backend world stream (ENG-014), so there is no snapshot to thread back.
  */
-export function useShipyard(credits: number, onBuilt: (snapshot: WorldSnapshot) => void) {
+export function useShipyard(credits: number) {
   const [engineId, setEngineId] = useState<string | null>(null);
   const [payloadId, setPayloadId] = useState<string | null>(null);
   const [preview, setPreview] = useState<BuildPreview | null>(null);
@@ -66,14 +62,13 @@ export function useShipyard(credits: number, onBuilt: (snapshot: WorldSnapshot) 
     setIsBusy(true);
     setErrorMessage(null);
     try {
-      const snapshot = await buildShip(engineId, payloadId);
-      onBuilt(snapshot);
+      await buildShip(engineId, payloadId);
     } catch (error) {
       setErrorMessage(error instanceof Error ? error.message : String(error));
     } finally {
       setIsBusy(false);
     }
-  }, [engineId, payloadId, isBusy, onBuilt]);
+  }, [engineId, payloadId, isBusy]);
 
   return {
     engineId,

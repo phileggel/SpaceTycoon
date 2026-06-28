@@ -7,9 +7,12 @@ mod actor;
 pub mod api;
 pub mod error;
 mod orchestrator;
+mod speed;
 mod world;
 
+pub use actor::{spawn, WorldCommand};
 pub use api::TickWorldState;
 pub use error::TickWorldError;
 pub use orchestrator::load_initial_world;
+pub use speed::SimSpeed;
 pub use world::{World, WorldSnapshot};

@@ -29,9 +29,33 @@ pub fn run() {
     }
 
     tauri::Builder::default()
-        .manage(use_cases::tick_world::TickWorldState::new(world))
         .invoke_handler(builder.invoke_handler())
-        .setup(|_app| Ok(()))
+        .setup(move |app| {
+            use tauri::{Emitter, Manager};
+
+            // Spawn the looper (world actor) and the ticker (scheduler), wired by
+            // a speed channel. The actor publishes each resulting world on a watch
+            // channel; bridge that to the `world-updated` event so the renderer
+            // consumes one ordered stream (ENG-014). Start paused.
+            let (cmd_tx, mut world_rx) = use_cases::tick_world::spawn(world);
+            let (speed_tx, speed_rx) =
+                tokio::sync::watch::channel(use_cases::tick_world::SimSpeed::Pause);
+            shared::infrastructure::scheduler::spawn(cmd_tx.clone(), speed_rx);
+
+            let handle = app.handle().clone();
+            tauri::async_runtime::spawn(async move {
+                loop {
+                    let snapshot = world_rx.borrow_and_update().clone();
+                    let _ = handle.emit("world-updated", snapshot);
+                    if world_rx.changed().await.is_err() {
+                        break;
+                    }
+                }
+            });
+
+            app.manage(use_cases::tick_world::TickWorldState::new(cmd_tx, speed_tx));
+            Ok(())
+        })
         .run(tauri::generate_context!())
         .expect("error while running tauri application");
 }

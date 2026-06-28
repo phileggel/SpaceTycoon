@@ -4,6 +4,7 @@ import { t } from "@/infra/i18n";
 import { logger } from "@/infra/logger";
 import { useEffect, useState } from "react";
 import {
+  SIM_SPEEDS,
   blockerParams,
   blockerReason,
   eligibilityFor,
@@ -14,7 +15,6 @@ import {
   shipStatus,
   useMainState,
 } from "./useMainState";
-import { TICK_SPEEDS, useTicker } from "./useTicker";
 
 /** The line a ship is currently running, if any (Loading / InTransit). */
 function assignedLineId(shipState: ShipView["state"]): string | null {
@@ -26,14 +26,13 @@ export function Main() {
     world,
     errorMessage,
     isBusy,
+    simSpeed,
     refresh,
-    tick,
+    setSpeed,
     assignToLine,
     unassign,
     scrap,
-    applySnapshot,
   } = useMainState();
-  const { speed, setSpeed } = useTicker(tick);
 
   useEffect(() => {
     let isMounted = true;
@@ -73,16 +72,16 @@ export function Main() {
             role="radiogroup"
             aria-label={t("main.simulation.speed-label")}
           >
-            {TICK_SPEEDS.map((option) => (
+            {SIM_SPEEDS.map((option) => (
               <button
                 key={option}
                 id={`simulation-speed-${option}`}
                 data-testid={`simulation-speed-${option}`}
                 className={`px-3 py-2 text-sm font-semibold ${
-                  speed === option ? "bg-accent text-deep" : "text-slate-300 hover:bg-white/10"
+                  simSpeed === option ? "bg-accent text-deep" : "text-slate-300 hover:bg-white/10"
                 }`}
                 role="radio"
-                aria-checked={speed === option}
+                aria-checked={simSpeed === option}
                 onClick={() => setSpeed(option)}
                 type="button"
               >
@@ -118,7 +117,6 @@ export function Main() {
             engineCatalog={world.engine_catalog}
             payloadCatalog={world.payload_catalog}
             credits={world.credits}
-            onBuilt={applySnapshot}
           />
 
           <section className="border border-white/10 bg-white/[0.03] p-5">

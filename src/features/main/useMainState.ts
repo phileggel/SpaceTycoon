@@ -2,16 +2,21 @@ import {
   type EligibilityBlocker,
   type LineEligibility,
   type ShipView,
+  type SimSpeed,
   type WorldSnapshot,
-  advanceTick,
   assignShipToLine,
   getWorldSnapshot,
+  onWorldUpdated,
   scrapShip,
+  setSimSpeed,
   unassignShip,
 } from "@/infra/gateway/world";
 import { t } from "@/infra/i18n";
 import { logger } from "@/infra/logger";
-import { useCallback, useState } from "react";
+import { useCallback, useEffect, useState } from "react";
+
+/** Selectable sim speeds, in display order (pause first). */
+export const SIM_SPEEDS: readonly SimSpeed[] = ["pause", "slow", "medium", "fast"];
 
 // Shared money formatter (F26: presentational util lives in `ui/`).
 export { formatCredits } from "@/ui/format/credits";
@@ -104,32 +109,58 @@ export interface MainState {
   world: WorldSnapshot | null;
   errorMessage: string | null;
   isBusy: boolean;
+  /** The player's selected speed (UI highlight); authoritative speed lives in the scheduler. */
+  simSpeed: SimSpeed;
   /** `isAlive` lets a mount effect cancel state writes after unmount (F20). */
   refresh: (isAlive?: () => boolean) => Promise<void>;
-  tick: () => Promise<void>;
+  setSpeed: (speed: SimSpeed) => Promise<void>;
   assignToLine: (shipId: string, lineId: string) => Promise<void>;
   unassign: (shipId: string) => Promise<void>;
   scrap: (shipId: string) => Promise<void>;
-  /** Apply a snapshot returned by a sibling action (e.g. the builder). */
-  applySnapshot: (snapshot: WorldSnapshot) => void;
 }
 
 /**
- * Reactive viewmodel for the main game page. Holds the latest world
- * snapshot, busy + error state, and exposes thin actions over the gateway.
+ * Reactive viewmodel for the main game page. Subscribes to the backend world
+ * stream (the single source of world updates after the initial load — ENG-014),
+ * holds busy + error state, and exposes thin intent actions over the gateway.
  */
 export function useMainState(): MainState {
   const [world, setWorld] = useState<WorldSnapshot | null>(null);
   const [errorMessage, setErrorMessage] = useState<string | null>(null);
   const [isBusy, setIsBusy] = useState(false);
+  const [simSpeed, setSimSpeedState] = useState<SimSpeed>("pause");
 
-  const run = useCallback(
-    async (command: () => Promise<WorldSnapshot>, isAlive: () => boolean = () => true) => {
+  // Every applied tick/mutation publishes the resulting world; render it. If
+  // the subscription itself fails, surface it rather than freezing silently on
+  // the initial snapshot — and hand back a noop so cleanup is always safe.
+  useEffect(() => {
+    let alive = true;
+    const unlisten = onWorldUpdated((next) => {
+      if (alive) setWorld(next);
+    }).catch((error: unknown) => {
+      if (alive) {
+        setErrorMessage(error instanceof Error ? error.message : "World stream unavailable");
+      }
+      logger.error("world stream subscription failed", { error });
+      return () => {};
+    });
+    return () => {
+      alive = false;
+      void unlisten.then((off) => off());
+    };
+  }, []);
+
+  // Run an intent: manage busy + error; the world itself arrives via the
+  // stream, so `action` only signals success or throws.
+  const guard = useCallback(
+    async (
+      action: (isAlive: () => boolean) => Promise<void>,
+      isAlive: () => boolean = () => true,
+    ) => {
       setIsBusy(true);
       setErrorMessage(null);
       try {
-        const next = await command();
-        if (isAlive()) setWorld(next);
+        await action(isAlive);
       } catch (error) {
         if (isAlive()) {
           setErrorMessage(error instanceof Error ? error.message : "World command failed");
@@ -142,25 +173,37 @@ export function useMainState(): MainState {
     [],
   );
 
-  const refresh = useCallback((isAlive?: () => boolean) => run(getWorldSnapshot, isAlive), [run]);
-  const tick = useCallback(() => run(advanceTick), [run]);
-  const assignToLine = useCallback(
-    (shipId: string, lineId: string) => run(() => assignShipToLine(shipId, lineId)),
-    [run],
+  const refresh = useCallback(
+    (isAlive?: () => boolean) =>
+      guard(async (alive) => {
+        const next = await getWorldSnapshot();
+        if (alive()) setWorld(next);
+      }, isAlive),
+    [guard],
   );
-  const unassign = useCallback((shipId: string) => run(() => unassignShip(shipId)), [run]);
-  const scrap = useCallback((shipId: string) => run(() => scrapShip(shipId)), [run]);
-  const applySnapshot = useCallback((snapshot: WorldSnapshot) => setWorld(snapshot), []);
+  const setSpeed = useCallback(
+    (speed: SimSpeed) => {
+      setSimSpeedState(speed);
+      return guard(() => setSimSpeed(speed));
+    },
+    [guard],
+  );
+  const assignToLine = useCallback(
+    (shipId: string, lineId: string) => guard(() => assignShipToLine(shipId, lineId)),
+    [guard],
+  );
+  const unassign = useCallback((shipId: string) => guard(() => unassignShip(shipId)), [guard]);
+  const scrap = useCallback((shipId: string) => guard(() => scrapShip(shipId)), [guard]);
 
   return {
     world,
     errorMessage,
     isBusy,
+    simSpeed,
     refresh,
-    tick,
+    setSpeed,
     assignToLine,
     unassign,
     scrap,
-    applySnapshot,
   };
 }

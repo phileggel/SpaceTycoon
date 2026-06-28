@@ -16,7 +16,7 @@ async getWorldSnapshot() : Promise<Result<WorldSnapshot, string>> {
     else return { status: "error", error: e  as any };
 }
 },
-async assignShipToLine(shipId: string, lineId: string) : Promise<Result<WorldSnapshot, TickWorldError>> {
+async assignShipToLine(shipId: string, lineId: string) : Promise<Result<null, TickWorldError>> {
     try {
     return { status: "ok", data: await TAURI_INVOKE("assign_ship_to_line", { shipId, lineId }) };
 } catch (e) {
@@ -24,7 +24,7 @@ async assignShipToLine(shipId: string, lineId: string) : Promise<Result<WorldSna
     else return { status: "error", error: e  as any };
 }
 },
-async unassignShip(shipId: string) : Promise<Result<WorldSnapshot, TickWorldError>> {
+async unassignShip(shipId: string) : Promise<Result<null, TickWorldError>> {
     try {
     return { status: "ok", data: await TAURI_INVOKE("unassign_ship", { shipId }) };
 } catch (e) {
@@ -32,7 +32,7 @@ async unassignShip(shipId: string) : Promise<Result<WorldSnapshot, TickWorldErro
     else return { status: "error", error: e  as any };
 }
 },
-async buildShip(engineId: string, payloadId: string) : Promise<Result<WorldSnapshot, TickWorldError>> {
+async buildShip(engineId: string, payloadId: string) : Promise<Result<null, TickWorldError>> {
     try {
     return { status: "ok", data: await TAURI_INVOKE("build_ship", { engineId, payloadId }) };
 } catch (e) {
@@ -48,7 +48,7 @@ async previewBuild(engineId: string, payloadId: string) : Promise<Result<BuildPr
     else return { status: "error", error: e  as any };
 }
 },
-async scrapShip(shipId: string) : Promise<Result<WorldSnapshot, TickWorldError>> {
+async scrapShip(shipId: string) : Promise<Result<null, TickWorldError>> {
     try {
     return { status: "ok", data: await TAURI_INVOKE("scrap_ship", { shipId }) };
 } catch (e) {
@@ -56,9 +56,14 @@ async scrapShip(shipId: string) : Promise<Result<WorldSnapshot, TickWorldError>>
     else return { status: "error", error: e  as any };
 }
 },
-async advanceTick() : Promise<Result<WorldSnapshot, string>> {
+/**
+ * Set the simulation speed (ENG-030). The scheduler watches this value and
+ * retunes its cadence; `Pause` stops ticks. Fails only if the scheduler task
+ * is gone, which is unrecoverable.
+ */
+async setSimSpeed(speed: SimSpeed) : Promise<Result<null, string>> {
     try {
-    return { status: "ok", data: await TAURI_INVOKE("advance_tick") };
+    return { status: "ok", data: await TAURI_INVOKE("set_sim_speed", { speed }) };
 } catch (e) {
     if(e instanceof Error) throw e;
     else return { status: "error", error: e  as any };
@@ -242,6 +247,11 @@ export type ShipState = { kind: "IdleAtBody"; body_id: string } | { kind: "Loadi
  * catalog attributes + age. Wire-out only.
  */
 export type ShipView = { id: string; name: string; engine: ShipEngine; payload: ShipPayload; state: ShipState }
+/**
+ * The four sim speeds the player can select. Decoupled from the render clock:
+ * this controls only how often the scheduler enqueues a `Tick` (ENG-021/030).
+ */
+export type SimSpeed = "pause" | "slow" | "medium" | "fast"
 /**
  * Composite error returned by the mutating tick_world commands. Untagged so
  * the inner `code` discriminator is what reaches the FE.

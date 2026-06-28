@@ -136,3 +136,12 @@ not _what to do_.
 - Context: branch `feat/v0.2.0`
 - Severity: 🔵
 - Observation: `run` has no re-entrancy guard, so an auto-tick can fire while a user command (assign/scrap/unassign) is in flight; whichever resolves last sets `world`. Benign today because every command returns the full authoritative `WorldSnapshot`, so any transient overwrite self-heals within one tick. A `useRef` guard was tried but **removed** — combined with React StrictMode's double-mount it dropped the initial load's refetch and stuck the UI on "Loading world..." (covered now by a StrictMode regression test in `Main.integration.test.tsx`). The correct fix, if a real race ever surfaces, is a per-request generation token / `AbortController` that ignores stale resolutions without blocking new calls.
+- **Resolved 2026-06-28 (engine PR2):** the FE auto-tick is gone (the backend scheduler drives ticks) and mutations now return `void`; the `world-updated` event stream is the sole writer of `world` (besides the one-shot initial `refresh`). With a single authoritative writer, no two paths race to set `world`, so `guard` (formerly `run`) correctly keeps no re-entrancy guard.
+
+## 2026-06-28 — startup data-load panics via `expect`
+
+- Found by: reviewer-backend
+- Where: src-tauri/src/shared/infrastructure/scheduler.rs (`load_tick_rates`) + src-tauri/src/lib.rs (`load_initial_world`)
+- Context: branch `feat/v0.2.0` @ engine PR2
+- Severity: 🔵
+- Observation: both parse bundled `assets/data/*.json` (baked via `include_str!`) and `expect` on parse failure, panicking inside `setup()` before the event loop starts. `include_str!` guarantees the bytes exist + are UTF-8 at compile time but not valid JSON structure — that runs at startup. Practical risk is low: inline tests (`scheduler::tests`, `world` seed tests) parse the same files, so a malformed bundle fails CI before merge. Kept consistent with the established `load_initial_world().expect(...)` startup idiom. The clean fix is to thread `Result` out of both loaders and bubble through the `setup()` closure (which already returns `Result`); migrate both together so the startup path is uniform.

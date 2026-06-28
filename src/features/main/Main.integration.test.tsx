@@ -5,12 +5,13 @@ import { beforeEach, describe, expect, it, vi } from "vitest";
 // Mock gateway before any imports of the module under test
 vi.mock("@/infra/gateway/world", () => ({
   getWorldSnapshot: vi.fn(),
+  onWorldUpdated: vi.fn(),
   assignShipToLine: vi.fn(),
   unassignShip: vi.fn(),
-  advanceTick: vi.fn(),
   buildShip: vi.fn(),
   previewBuild: vi.fn(),
   scrapShip: vi.fn(),
+  setSimSpeed: vi.fn(),
 }));
 
 vi.mock("@/infra/logger", () => ({
@@ -78,7 +79,13 @@ function makeSnapshot(overrides: Partial<WorldSnapshot> = {}): WorldSnapshot {
 }
 
 describe("Main component", () => {
-  beforeEach(() => vi.clearAllMocks());
+  beforeEach(() => {
+    vi.clearAllMocks();
+    // The hook subscribes to the world stream on mount and sets speed on click;
+    // default both to benign resolutions so every test can mount cleanly.
+    vi.mocked(gateway.onWorldUpdated).mockResolvedValue(vi.fn());
+    vi.mocked(gateway.setSimSpeed).mockResolvedValue(undefined);
+  });
 
   // ── Initial load ────────────────────────────────────────────────────────
 
@@ -214,7 +221,7 @@ describe("Main component", () => {
 
   it("calls assignShipToLine with the correct ids when assign is clicked", async () => {
     vi.mocked(gateway.getWorldSnapshot).mockResolvedValue(makeSnapshot());
-    vi.mocked(gateway.assignShipToLine).mockResolvedValue(makeSnapshot({ tick: 2 }));
+    vi.mocked(gateway.assignShipToLine).mockResolvedValue(undefined);
 
     render(<Main />);
 
@@ -241,7 +248,7 @@ describe("Main component", () => {
       ],
     });
     vi.mocked(gateway.getWorldSnapshot).mockResolvedValue(snapshot);
-    vi.mocked(gateway.unassignShip).mockResolvedValue(makeSnapshot());
+    vi.mocked(gateway.unassignShip).mockResolvedValue(undefined);
 
     render(<Main />);
 
@@ -270,7 +277,7 @@ describe("Main component", () => {
 
   it("scraps an idle ship only after the inline confirm step", async () => {
     vi.mocked(gateway.getWorldSnapshot).mockResolvedValue(makeSnapshot());
-    vi.mocked(gateway.scrapShip).mockResolvedValue(makeSnapshot({ ships: [] }));
+    vi.mocked(gateway.scrapShip).mockResolvedValue(undefined);
 
     render(<Main />);
 

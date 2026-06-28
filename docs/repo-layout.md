@@ -61,7 +61,7 @@ src-tauri/src/
 │       ├── specta_types.rs
 │       ├── specta_builder.rs              # ONLY place commands are registered (kit B3)
 │       ├── persistence.rs                 # serde_json file primitives (used by save/load use cases)
-│       └── scheduler.rs                   # timer that drives tick_world::orchestrator
+│       └── scheduler.rs                   # the ticker — interval that enqueues tick_world::WorldCommand::AdvanceTick
 ├── context/
 │   ├── cartography/
 │   │   ├── api.rs                         # Tauri commands for this BC (kit B16)
@@ -165,9 +165,12 @@ snapshot. The `serde_json` + tempfile-rename machinery lives in
 logic.
 
 **T6 — `shared/infrastructure/scheduler.rs` drives ticks.**
-Owns the real-time timer; calls `use_cases::tick_world::orchestrator`
-each tick. The orchestrator iterates application services and emits
-collected events on the bus.
+Owns the real-time timer and the player-chosen cadence (`SimSpeed` →
+Hz from `balance.json`). It does **not** touch `World` or call the
+orchestrator directly — that would split ownership. Instead it enqueues
+`tick_world::WorldCommand::AdvanceTick` onto the world actor's queue, so
+the looper stays the single owner and applies the tick FIFO alongside
+player intents (see `docs/spec/engine.md`, ENG-010/021).
 
 ### Multi-aggregate scaling (no V0 case)
 

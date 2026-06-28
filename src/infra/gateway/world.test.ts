@@ -5,15 +5,18 @@ vi.mock("@/bindings", () => ({
     getWorldSnapshot: vi.fn(),
     assignShipToLine: vi.fn(),
     unassignShip: vi.fn(),
-    advanceTick: vi.fn(),
     buildShip: vi.fn(),
     previewBuild: vi.fn(),
     scrapShip: vi.fn(),
+    setSimSpeed: vi.fn(),
   },
 }));
 
+vi.mock("@tauri-apps/api/event", () => ({ listen: vi.fn() }));
+
 import type { WorldSnapshot } from "@/bindings";
 import { commands } from "@/bindings";
+import { listen } from "@tauri-apps/api/event";
 import * as gateway from "./world";
 
 function makeSnapshot(overrides: Partial<WorldSnapshot> = {}): WorldSnapshot {
@@ -34,18 +37,41 @@ function makeSnapshot(overrides: Partial<WorldSnapshot> = {}): WorldSnapshot {
 describe("world gateway", () => {
   beforeEach(() => vi.clearAllMocks());
 
-  // ── assignShipToLine ──────────────────────────────────────────────────────
+  // ── getWorldSnapshot ──────────────────────────────────────────────────────
 
-  it("assignShipToLine resolves with the snapshot on ok result", async () => {
-    const snapshot = makeSnapshot({ tick: 3 });
-    vi.mocked(commands.assignShipToLine).mockResolvedValue({
-      status: "ok",
-      data: snapshot,
+  it("getWorldSnapshot resolves with the snapshot on ok result", async () => {
+    const snapshot = makeSnapshot({ tick: 2 });
+    vi.mocked(commands.getWorldSnapshot).mockResolvedValue({ status: "ok", data: snapshot });
+
+    expect(await gateway.getWorldSnapshot()).toEqual(snapshot);
+  });
+
+  // ── onWorldUpdated ────────────────────────────────────────────────────────
+
+  it("onWorldUpdated subscribes to the world stream and forwards the payload", async () => {
+    const unlisten = vi.fn();
+    let captured: ((event: { payload: WorldSnapshot }) => void) | undefined;
+    vi.mocked(listen).mockImplementation((_name, handler) => {
+      captured = handler as typeof captured;
+      return Promise.resolve(unlisten);
     });
 
-    const result = await gateway.assignShipToLine("ship1", "line-alpha");
+    const onWorld = vi.fn();
+    const off = await gateway.onWorldUpdated(onWorld);
 
-    expect(result).toEqual(snapshot);
+    expect(listen).toHaveBeenCalledWith("world-updated", expect.any(Function));
+    const snapshot = makeSnapshot({ tick: 7 });
+    captured?.({ payload: snapshot });
+    expect(onWorld).toHaveBeenCalledWith(snapshot);
+    expect(off).toBe(unlisten);
+  });
+
+  // ── assignShipToLine ──────────────────────────────────────────────────────
+
+  it("assignShipToLine resolves and forwards both ids on ok result", async () => {
+    vi.mocked(commands.assignShipToLine).mockResolvedValue({ status: "ok", data: null });
+
+    await expect(gateway.assignShipToLine("ship1", "line-alpha")).resolves.toBeUndefined();
     expect(commands.assignShipToLine).toHaveBeenCalledWith("ship1", "line-alpha");
   });
 
@@ -96,16 +122,10 @@ describe("world gateway", () => {
 
   // ── unassignShip ─────────────────────────────────────────────────────────
 
-  it("unassignShip resolves with the snapshot on ok result", async () => {
-    const snapshot = makeSnapshot({ tick: 5 });
-    vi.mocked(commands.unassignShip).mockResolvedValue({
-      status: "ok",
-      data: snapshot,
-    });
+  it("unassignShip resolves and forwards the id on ok result", async () => {
+    vi.mocked(commands.unassignShip).mockResolvedValue({ status: "ok", data: null });
 
-    const result = await gateway.unassignShip("ship1");
-
-    expect(result).toEqual(snapshot);
+    await expect(gateway.unassignShip("ship1")).resolves.toBeUndefined();
     expect(commands.unassignShip).toHaveBeenCalledWith("ship1");
   });
 
@@ -129,13 +149,10 @@ describe("world gateway", () => {
 
   // ── buildShip ────────────────────────────────────────────────────────────
 
-  it("buildShip resolves with the snapshot and forwards both ids", async () => {
-    const snapshot = makeSnapshot({ tick: 1 });
-    vi.mocked(commands.buildShip).mockResolvedValue({ status: "ok", data: snapshot });
+  it("buildShip resolves and forwards both ids on ok result", async () => {
+    vi.mocked(commands.buildShip).mockResolvedValue({ status: "ok", data: null });
 
-    const result = await gateway.buildShip("chemical-mk1", "passenger-1");
-
-    expect(result).toEqual(snapshot);
+    await expect(gateway.buildShip("chemical-mk1", "passenger-1")).resolves.toBeUndefined();
     expect(commands.buildShip).toHaveBeenCalledWith("chemical-mk1", "passenger-1");
   });
 
@@ -177,13 +194,10 @@ describe("world gateway", () => {
 
   // ── scrapShip ────────────────────────────────────────────────────────────
 
-  it("scrapShip resolves with the snapshot and forwards the id", async () => {
-    const snapshot = makeSnapshot();
-    vi.mocked(commands.scrapShip).mockResolvedValue({ status: "ok", data: snapshot });
+  it("scrapShip resolves and forwards the id on ok result", async () => {
+    vi.mocked(commands.scrapShip).mockResolvedValue({ status: "ok", data: null });
 
-    const result = await gateway.scrapShip("ship2");
-
-    expect(result).toEqual(snapshot);
+    await expect(gateway.scrapShip("ship2")).resolves.toBeUndefined();
     expect(commands.scrapShip).toHaveBeenCalledWith("ship2");
   });
 
@@ -194,5 +208,23 @@ describe("world gateway", () => {
     });
 
     await expect(gateway.scrapShip("ship1")).rejects.toThrow();
+  });
+
+  // ── setSimSpeed ──────────────────────────────────────────────────────────
+
+  it("setSimSpeed resolves and forwards the speed on ok result", async () => {
+    vi.mocked(commands.setSimSpeed).mockResolvedValue({ status: "ok", data: null });
+
+    await expect(gateway.setSimSpeed("fast")).resolves.toBeUndefined();
+    expect(commands.setSimSpeed).toHaveBeenCalledWith("fast");
+  });
+
+  it("setSimSpeed throws on error result", async () => {
+    vi.mocked(commands.setSimSpeed).mockResolvedValue({
+      status: "error",
+      error: "scheduler unavailable",
+    });
+
+    await expect(gateway.setSimSpeed("slow")).rejects.toThrow();
   });
 });

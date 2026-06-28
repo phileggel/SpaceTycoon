@@ -3,10 +3,11 @@ import { beforeEach, describe, expect, it, vi } from "vitest";
 
 vi.mock("@/infra/gateway/world", () => ({
   getWorldSnapshot: vi.fn(),
+  onWorldUpdated: vi.fn(),
   assignShipToLine: vi.fn(),
   unassignShip: vi.fn(),
-  advanceTick: vi.fn(),
   scrapShip: vi.fn(),
+  setSimSpeed: vi.fn(),
 }));
 
 vi.mock("@/infra/logger", () => ({
@@ -83,7 +84,18 @@ function makeSnapshot(overrides: Partial<WorldSnapshot> = {}): WorldSnapshot {
   };
 }
 
-beforeEach(() => vi.clearAllMocks());
+// Captures the handler the hook registers with the backend world stream, so a
+// test can push a published world and assert it renders.
+let worldHandler: ((world: WorldSnapshot) => void) | undefined;
+
+beforeEach(() => {
+  vi.clearAllMocks();
+  worldHandler = undefined;
+  vi.mocked(gateway.onWorldUpdated).mockImplementation((handler) => {
+    worldHandler = handler;
+    return Promise.resolve(vi.fn());
+  });
+});
 
 // ── display helpers (no snapshot) ──────────────────────────────────────────
 
@@ -214,9 +226,20 @@ describe("useMainState actions", () => {
     expect(result.current.isBusy).toBe(false);
   });
 
+  it("renders the world published on the backend stream", async () => {
+    const snapshot = makeSnapshot({ tick: 12 });
+
+    const { result } = renderHook(() => useMainState());
+    expect(gateway.onWorldUpdated).toHaveBeenCalled();
+    await act(async () => {
+      worldHandler?.(snapshot);
+    });
+
+    expect(result.current.world).toEqual(snapshot);
+  });
+
   it("assignToLine forwards ship id + line id to the gateway", async () => {
-    const snapshot = makeSnapshot();
-    vi.mocked(gateway.assignShipToLine).mockResolvedValue(snapshot);
+    vi.mocked(gateway.assignShipToLine).mockResolvedValue(undefined);
 
     const { result } = renderHook(() => useMainState());
     await act(async () => {
@@ -224,13 +247,11 @@ describe("useMainState actions", () => {
     });
 
     expect(gateway.assignShipToLine).toHaveBeenCalledWith("ship1", "line-alpha");
-    expect(result.current.world).toEqual(snapshot);
     expect(result.current.errorMessage).toBeNull();
   });
 
   it("unassign forwards ship id to the gateway", async () => {
-    const snapshot = makeSnapshot({ tick: 4 });
-    vi.mocked(gateway.unassignShip).mockResolvedValue(snapshot);
+    vi.mocked(gateway.unassignShip).mockResolvedValue(undefined);
 
     const { result } = renderHook(() => useMainState());
     await act(async () => {
@@ -238,13 +259,11 @@ describe("useMainState actions", () => {
     });
 
     expect(gateway.unassignShip).toHaveBeenCalledWith("ship1");
-    expect(result.current.world).toEqual(snapshot);
     expect(result.current.errorMessage).toBeNull();
   });
 
-  it("scrap forwards ship id to the gateway and stores the snapshot", async () => {
-    const snapshot = makeSnapshot({ ships: [] });
-    vi.mocked(gateway.scrapShip).mockResolvedValue(snapshot);
+  it("scrap forwards ship id to the gateway", async () => {
+    vi.mocked(gateway.scrapShip).mockResolvedValue(undefined);
 
     const { result } = renderHook(() => useMainState());
     await act(async () => {
@@ -252,27 +271,27 @@ describe("useMainState actions", () => {
     });
 
     expect(gateway.scrapShip).toHaveBeenCalledWith("ship2");
-    expect(result.current.world).toEqual(snapshot);
     expect(result.current.errorMessage).toBeNull();
   });
 
-  it("applySnapshot stores a snapshot from a sibling action without a gateway call", () => {
-    const snapshot = makeSnapshot({ tick: 9 });
-
-    const { result } = renderHook(() => useMainState());
-    act(() => {
-      result.current.applySnapshot(snapshot);
-    });
-
-    expect(result.current.world).toEqual(snapshot);
-  });
-
-  it("captures error message when the gateway rejects", async () => {
-    vi.mocked(gateway.advanceTick).mockRejectedValue(new Error("boom"));
+  it("setSpeed forwards to the gateway and tracks the selected speed", async () => {
+    vi.mocked(gateway.setSimSpeed).mockResolvedValue(undefined);
 
     const { result } = renderHook(() => useMainState());
     await act(async () => {
-      await result.current.tick();
+      await result.current.setSpeed("fast");
+    });
+
+    expect(gateway.setSimSpeed).toHaveBeenCalledWith("fast");
+    expect(result.current.simSpeed).toBe("fast");
+  });
+
+  it("captures error message when a mutation rejects", async () => {
+    vi.mocked(gateway.scrapShip).mockRejectedValue(new Error("boom"));
+
+    const { result } = renderHook(() => useMainState());
+    await act(async () => {
+      await result.current.scrap("ship1");
     });
 
     expect(result.current.errorMessage).toBe("boom");
@@ -280,17 +299,17 @@ describe("useMainState actions", () => {
   });
 
   it("clears previous error on a new successful action", async () => {
-    vi.mocked(gateway.advanceTick).mockRejectedValueOnce(new Error("first"));
-    vi.mocked(gateway.advanceTick).mockResolvedValueOnce(makeSnapshot());
+    vi.mocked(gateway.scrapShip).mockRejectedValueOnce(new Error("first"));
+    vi.mocked(gateway.scrapShip).mockResolvedValueOnce(undefined);
 
     const { result } = renderHook(() => useMainState());
     await act(async () => {
-      await result.current.tick();
+      await result.current.scrap("ship1");
     });
     expect(result.current.errorMessage).toBe("first");
 
     await act(async () => {
-      await result.current.tick();
+      await result.current.scrap("ship1");
     });
     expect(result.current.errorMessage).toBeNull();
   });

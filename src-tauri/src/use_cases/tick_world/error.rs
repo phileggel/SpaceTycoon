@@ -12,8 +12,9 @@ use crate::context::logistics::LogisticsError;
 #[derive(Debug, thiserror::Error, serde::Serialize, specta::Type, Clone)]
 #[serde(tag = "code")]
 pub enum TickWorldTask {
-    /// The world-state mutex was poisoned by a prior panic — unrecoverable
-    /// internal state. Surfaced to the FE as an opaque internal error.
+    /// The world actor's channel is closed — the owning task is gone, so the
+    /// command can never be applied. Unrecoverable; surfaced to the FE as an
+    /// opaque internal error.
     #[error("an unexpected internal error occurred")]
     UnknownError,
 }

@@ -1,7 +1,9 @@
-//! Tick-world use case — advance every aggregate one tick, collect
-//! events, dispatch on the bus. Driven by
-//! shared/infrastructure/scheduler.
+//! Tick-world use case — a single actor owns `World` and serves every command
+//! (snapshot, tick, assign/unassign, build/preview/scrap) from an mpsc queue,
+//! draining it strictly FIFO. The Tauri commands in `api` are thin senders over
+//! that queue.
 
+mod actor;
 pub mod api;
 pub mod error;
 mod orchestrator;

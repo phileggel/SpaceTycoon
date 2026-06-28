@@ -1,131 +1,146 @@
-use std::sync::RwLock;
-
 use tauri::State;
+use tokio::sync::{mpsc, oneshot};
 
-use super::{
-    error::{TickWorldError, TickWorldTask},
-    orchestrator,
-    world::{World, WorldSnapshot},
-};
+use super::actor::{self, WorldCommand};
+use super::error::{TickWorldError, TickWorldTask};
+use super::world::{World, WorldSnapshot};
 use crate::context::fleet::BuildPreview;
 
-/// App-managed world state. A single `RwLock` over the whole `World`:
-/// reads (`get_world_snapshot`) take a shared lock, mutations take an
-/// exclusive one. Coarse single-lock + global-singleton smell is tracked in
-/// docs/techdebt.md (the eventual model is a tick-owning actor).
+/// Message logged when the world actor's channel is closed — i.e. the owning
+/// task is gone. Unrecoverable, surfaced as an opaque internal error (a plain
+/// string for the read commands, the typed `UnknownError` for mutating ones).
+const ACTOR_UNAVAILABLE: &str = "world actor unavailable";
+
+/// App-managed handle to the world actor. Holds only the command sender — the
+/// `World` itself lives inside the single actor task, so there is no lock and
+/// no global mutable state reachable from a command.
 pub struct TickWorldState {
-    world: RwLock<World>,
+    tx: mpsc::Sender<WorldCommand>,
 }
 
 impl TickWorldState {
     pub fn new(world: World) -> Self {
         Self {
-            world: RwLock::new(world),
+            tx: actor::spawn(world),
         }
     }
 }
 
-#[tauri::command]
-#[specta::specta]
-pub fn get_world_snapshot(state: State<'_, TickWorldState>) -> Result<WorldSnapshot, String> {
-    let world = state
-        .world
-        .read()
-        .map_err(|_| "world state lock poisoned".to_string())?;
-
-    Ok(orchestrator::snapshot(&world))
+/// The actor's channel is closed (task gone) — log and map to the typed
+/// internal error for the mutating command surface.
+fn actor_gone() -> TickWorldError {
+    tracing::error!("{ACTOR_UNAVAILABLE}");
+    TickWorldTask::UnknownError.into()
 }
 
 #[tauri::command]
 #[specta::specta]
-pub fn assign_ship_to_line(
+pub async fn get_world_snapshot(state: State<'_, TickWorldState>) -> Result<WorldSnapshot, String> {
+    let tx = state.tx.clone();
+    let (reply, rx) = oneshot::channel();
+    tx.send(WorldCommand::Snapshot { reply })
+        .await
+        .map_err(|_| ACTOR_UNAVAILABLE.to_string())?;
+    rx.await.map_err(|_| ACTOR_UNAVAILABLE.to_string())
+}
+
+#[tauri::command]
+#[specta::specta]
+pub async fn assign_ship_to_line(
     state: State<'_, TickWorldState>,
     ship_id: String,
     line_id: String,
 ) -> Result<WorldSnapshot, TickWorldError> {
-    let mut world = state.world.write().map_err(|_| {
-        tracing::error!("assign_ship_to_line: world state lock poisoned");
-        TickWorldTask::UnknownError
-    })?;
-
-    Ok(orchestrator::assign_ship_to_line(
-        &mut world, &ship_id, &line_id,
-    )?)
+    let tx = state.tx.clone();
+    let (reply, rx) = oneshot::channel();
+    tx.send(WorldCommand::Assign {
+        ship_id,
+        line_id,
+        reply,
+    })
+    .await
+    .map_err(|_| actor_gone())?;
+    let outcome = rx.await.map_err(|_| actor_gone())?;
+    Ok(outcome?)
 }
 
 #[tauri::command]
 #[specta::specta]
-pub fn unassign_ship(
+pub async fn unassign_ship(
     state: State<'_, TickWorldState>,
     ship_id: String,
 ) -> Result<WorldSnapshot, TickWorldError> {
-    let mut world = state.world.write().map_err(|_| {
-        tracing::error!("unassign_ship: world state lock poisoned");
-        TickWorldTask::UnknownError
-    })?;
-
-    Ok(orchestrator::unassign_ship(&mut world, &ship_id)?)
+    let tx = state.tx.clone();
+    let (reply, rx) = oneshot::channel();
+    tx.send(WorldCommand::Unassign { ship_id, reply })
+        .await
+        .map_err(|_| actor_gone())?;
+    let outcome = rx.await.map_err(|_| actor_gone())?;
+    Ok(outcome?)
 }
 
 #[tauri::command]
 #[specta::specta]
-pub fn build_ship(
+pub async fn build_ship(
     state: State<'_, TickWorldState>,
     engine_id: String,
     payload_id: String,
 ) -> Result<WorldSnapshot, TickWorldError> {
-    let mut world = state.world.write().map_err(|_| {
-        tracing::error!("build_ship: world state lock poisoned");
-        TickWorldTask::UnknownError
-    })?;
-
-    Ok(orchestrator::build_ship(
-        &mut world,
-        &engine_id,
-        &payload_id,
-    )?)
+    let tx = state.tx.clone();
+    let (reply, rx) = oneshot::channel();
+    tx.send(WorldCommand::Build {
+        engine_id,
+        payload_id,
+        reply,
+    })
+    .await
+    .map_err(|_| actor_gone())?;
+    let outcome = rx.await.map_err(|_| actor_gone())?;
+    Ok(outcome?)
 }
 
 #[tauri::command]
 #[specta::specta]
-pub fn preview_build(
+pub async fn preview_build(
     state: State<'_, TickWorldState>,
     engine_id: String,
     payload_id: String,
 ) -> Result<BuildPreview, TickWorldError> {
-    let world = state.world.read().map_err(|_| {
-        tracing::error!("preview_build: world state lock poisoned");
-        TickWorldTask::UnknownError
-    })?;
-
-    Ok(orchestrator::preview_build(
-        &world,
-        &engine_id,
-        &payload_id,
-    )?)
+    let tx = state.tx.clone();
+    let (reply, rx) = oneshot::channel();
+    tx.send(WorldCommand::Preview {
+        engine_id,
+        payload_id,
+        reply,
+    })
+    .await
+    .map_err(|_| actor_gone())?;
+    let outcome = rx.await.map_err(|_| actor_gone())?;
+    Ok(outcome?)
 }
 
 #[tauri::command]
 #[specta::specta]
-pub fn scrap_ship(
+pub async fn scrap_ship(
     state: State<'_, TickWorldState>,
     ship_id: String,
 ) -> Result<WorldSnapshot, TickWorldError> {
-    let mut world = state.world.write().map_err(|_| {
-        tracing::error!("scrap_ship: world state lock poisoned");
-        TickWorldTask::UnknownError
-    })?;
-
-    Ok(orchestrator::scrap_ship(&mut world, &ship_id)?)
+    let tx = state.tx.clone();
+    let (reply, rx) = oneshot::channel();
+    tx.send(WorldCommand::Scrap { ship_id, reply })
+        .await
+        .map_err(|_| actor_gone())?;
+    let outcome = rx.await.map_err(|_| actor_gone())?;
+    Ok(outcome?)
 }
 
 #[tauri::command]
 #[specta::specta]
-pub fn advance_tick(state: State<'_, TickWorldState>) -> Result<WorldSnapshot, String> {
-    let mut world = state
-        .world
-        .write()
-        .map_err(|_| "world state lock poisoned".to_string())?;
-
-    Ok(orchestrator::advance_tick(&mut world))
+pub async fn advance_tick(state: State<'_, TickWorldState>) -> Result<WorldSnapshot, String> {
+    let tx = state.tx.clone();
+    let (reply, rx) = oneshot::channel();
+    tx.send(WorldCommand::AdvanceTick { reply })
+        .await
+        .map_err(|_| ACTOR_UNAVAILABLE.to_string())?;
+    rx.await.map_err(|_| ACTOR_UNAVAILABLE.to_string())
 }

@@ -31,6 +31,7 @@ not _what to do_.
 - Context: branch `feat/ship-lines` @ `0ca24be`
 - Severity: 🟡
 - Observation: The whole game `World` (tick, credits, bodies, routes, ships, lines, unassign*pending) sits behind a single `RwLock`, registered as Tauri-managed state — a de-facto global singleton every command reaches through `State<'*, TickWorldState>`. The `RwLock`(reads shared, writes exclusive) models the access pattern better than a`Mutex`but does not remove the two underlying smells for the "real product": one coarse lock over all aggregates, and ambient global mutable state rather than explicitly-owned/threaded state.`std::sync`lock poisoning is the specific wart that still forces the`TickWorldError::UnknownError`path. ARCHITECTURE.md flags this as a placeholder pending the real-time scheduler; the eventual model is likely a tick-owning actor/loop that owns`World` and serves commands by message (removing the global, the coarse lock, and the poisoning at once).
+- Resolved: 2026-06-28 (branch `feat/v0.2.0`, PR1) — `TickWorldState` now holds an `mpsc::Sender<WorldCommand>`; a single actor task (`use_cases/tick_world/actor.rs`) owns `World` and serves every command FIFO. No lock, no global mutable state, no poison path. `UnknownError` now means the actor channel is closed.
 
 ## 2026-06-07 — tick_world read commands still use Result<\_, String>
 
@@ -38,7 +39,7 @@ not _what to do_.
 - Where: src-tauri/src/use_cases/tick_world/api.rs (`get_world_snapshot`, `advance_tick`)
 - Context: branch `feat/ship-lines` @ `0ca24be`; still open on `feat/v0.1.0` (SHB)
 - Severity: 🟡
-- Observation: `get_world_snapshot` and `advance_tick` predate the typed-error work and still return `Result<WorldSnapshot, String>`, collapsing failures into an opaque string the FE cannot narrow on a `code`. SHB made the underlying `World::snapshot` / `advance_tick` infallible (the `anyhow`/`snapshot_for_ship` seam is gone), so the only remaining issue is the `String` lock-poison wrapper in these two commands — they could surface `TickWorldError::UnknownError` like the mutating commands for a uniform typed wire.
+- Observation: `get_world_snapshot` and `advance_tick` predate the typed-error work and still return `Result<WorldSnapshot, String>`, collapsing failures into an opaque string the FE cannot narrow on a `code`. SHB made the underlying `World::snapshot` / `advance_tick` infallible, so the only remaining issue is the `String` actor-unavailable wrapper in these two commands — they could surface `TickWorldError::UnknownError` like the mutating commands for a uniform typed wire. PR2 of the actor work removes `advance_tick` (the tick moves into the backend) and is the natural point to type `get_world_snapshot`.
 
 ## 2026-06-07 — capability tier is a stringly-typed rank with a duplicated ladder
 
@@ -107,10 +108,10 @@ not _what to do_.
 ## 2026-06-27 — backend `tracing` logs lack the `target: BACKEND` field
 
 - Found by: reviewer-backend
-- Where: src-tauri/src/use_cases/tick_world/api.rs (all `tracing::error!` lock-poison calls)
-- Context: branch `feat/v0.1.0` @ SHB
+- Where: src-tauri/src/use_cases/tick_world/api.rs (`actor_gone()`)
+- Context: branch `feat/v0.1.0` @ SHB; updated `feat/v0.2.0` @ actor PR1
 - Severity: 🔵
-- Observation: kit B29/B30 want backend-specific logs tagged `target: BACKEND` against a named `BACKEND` constant in `shared::infrastructure::logger`. That constant does not exist yet, so every `tracing::error!` (the pre-existing assign/unassign ones and the three new build/preview/scrap ones) omits the target. Introducing the logger constant + tagging all call sites is a single small infra sweep.
+- Observation: kit B29/B30 want backend-specific logs tagged `target: BACKEND` against a named `BACKEND` constant in `shared::infrastructure::logger`. That constant does not exist yet. The actor refactor removed the per-command lock-poison logs; the single remaining production `tracing::error!` is in `actor_gone()` and still omits the target. Introducing the logger constant + tagging the call site is a single small infra sweep.
 
 ## 2026-06-27 — orchestrator/composite typed-error seams
 

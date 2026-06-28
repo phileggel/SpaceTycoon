@@ -32,6 +32,14 @@ thiserror = "2"
 specta = { version = "2.0.0-rc.22", features = ["derive"] }
 specta-typescript = "0.0.9"
 tauri-specta = { version = "2.0.0-rc.21", features = ["javascript", "typescript", "derive"] }
+# Command queue + reply channels for the world actor (use_cases only — the
+# domain crate stays sync/pure). Tauri already pulls tokio; `sync` is the
+# only feature the actor needs at runtime.
+tokio = { version = "1", features = ["sync"] }
+
+[dev-dependencies]
+# `#[tokio::test]` for the world-actor integration tests.
+tokio = { version = "1", features = ["macros", "rt"] }
 
 [features]
 # Marker feature passed by `just generate-types` (parity with PatientManager).

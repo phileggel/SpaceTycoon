@@ -42,7 +42,7 @@ The `fleet` BC (Ship aggregate, build/scrap, `FleetError`, the `Tier`
 enum, and the balance-driven operating economy) and `logistics` (the
 `Line` aggregate + `LogisticsError`) are both populated, with a
 `TickWorldError` use-case composite at the command boundary. World state
-moved from `Mutex` to `RwLock`.
+is owned by a single actor task fed by a FIFO command queue (no lock).
 
 The ship builder ships end-to-end: the `shipyard` feature's inline
 `BuilderPanel` previews a candidate (engine + payload) and builds it; the
@@ -95,7 +95,8 @@ src-tauri/src/
     ├── load_game/mod.rs                # empty stub
     ├── save_game/mod.rs                # empty stub
     ├── tick_world/                     # ★ the one populated path
-    │   ├── api.rs                      # 7 Tauri commands + TickWorldState (RwLock)
+    │   ├── api.rs                      # 7 Tauri commands (thin queue senders) + TickWorldState
+    │   ├── actor.rs                    # World-owning actor + WorldCommand queue (FIFO)
     │   ├── error.rs                    # TickWorldError use-case composite
     │   ├── orchestrator.rs             # thin: delegates to World methods
     │   ├── world.rs                    # World aggregate (cross-BC) + per-tick economy
@@ -158,10 +159,12 @@ fuel against the size-scaled arrival reward (SHB economy).
 > `get_world_snapshot` / `advance_tick` still return `Result<_, String>`
 > (pre-typed-error debt, see `docs/techdebt.md`).
 
-State is held in `TickWorldState { world: RwLock<World> }`, registered
-via `tauri::Builder::manage`. Reads take a shared lock, mutations
-exclusive. A single global lock over the whole world is a placeholder —
-proper concurrency lands with the real-time scheduler (`docs/techdebt.md`).
+State is held in `TickWorldState { tx: mpsc::Sender<WorldCommand> }`,
+registered via `tauri::Builder::manage`. A single actor task
+(`use_cases/tick_world/actor.rs`) owns `World` and serves every command
+from the queue FIFO — no lock, no global mutable state, no poison path.
+The Tauri commands are thin senders that await a `oneshot` reply. (PR2
+adds a backend-driven tick loop + `world-updated` events.)
 
 ### Backend dependencies
 
@@ -170,7 +173,9 @@ proper concurrency lands with the real-time scheduler (`docs/techdebt.md`).
 - `serde` + `serde_json` for the world snapshot (returned to FE as JSON)
 - `tauri` 2 for the command shell
 - `tracing-subscriber` for logging
-- No tokio, no sqlx, no async — locked decision
+- `tokio` (`sync`) for the world actor's command queue + reply channels;
+  async lives in `use_cases` only — the domain crate stays sync/pure. No
+  sqlx — locked decision
 
 ---
 
@@ -290,7 +295,12 @@ src/
           ▼ (Tauri IPC via Specta)
 ┌─────────────────────┐
 │  api.rs             │  ← #[tauri::command] #[specta::specta] advance_tick
-│  (locks mutex)      │     reads TickWorldState
+│  (queue sender)     │     sends WorldCommand, awaits oneshot reply
+└─────────┬───────────┘
+          │
+          ▼ (mpsc queue)
+┌─────────────────────┐
+│  actor.rs           │  ← owns World, drains the queue FIFO
 └─────────┬───────────┘
           │
           ▼

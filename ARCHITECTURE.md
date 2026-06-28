@@ -29,8 +29,10 @@ in `docs/spec/engine.md` (ENG).
 What works end-to-end:
 
 - Boot loads `assets/data/v0_world.json` (bodies, routes, **lines**, ship)
-- FE calls `get_world_snapshot` — renders bodies, ship cycle status, and
-  per-**line** assign buttons (disabled with a reason when ineligible)
+- FE calls `get_world_snapshot` — a **PixiJS map** (`features/space_view`)
+  draws bodies, routes, and the ship gliding along its leg (eased between
+  ticks); below it, ship cycle status and per-**line** assign buttons
+  (disabled with a reason when ineligible)
 - FE calls `assign_ship_to_line` / `unassign_ship` (the `logistics` BC);
   per-route assignment was removed
 - The backend scheduler ticks at the selected speed; in-transit ships
@@ -225,7 +227,10 @@ src/
 │   │   └── *.test.ts(x)               # hook + component suites
 │   ├── ledger/                         # empty stubs
 │   ├── routes/                         # empty stubs
-│   └── space_view/                     # empty stubs (PixiJS canvas will land here)
+│   └── space_view/                     # ★ PixiJS map
+│       ├── index.ts                    # feature public surface (exports SpaceCanvas)
+│       ├── SpaceCanvas.tsx             # @pixi/react canvas: bodies + routes + eased ship markers
+│       └── layout.ts                   # pure geometry: body layout + ship position (testable)
 ├── infra/
 │   ├── gateway/
 │   │   └── world.ts                    # typed Tauri wrappers (façade over @/bindings)
@@ -284,6 +289,8 @@ src/
 
 - `react` ^19, `react-dom` ^19, `@vitejs/plugin-react` ^4
 - `tailwindcss` ^4 via `@tailwindcss/vite`
+- `pixi.js` ^8 + `@pixi/react` ^8 — the game canvas (`features/space_view`),
+  the locked 2D renderer; the only place WebGL is touched
 - `@tauri-apps/api` for the `invoke` bridge
 - `vitest` ^2 + `@testing-library/react` ^16 for the FE suite
 - `tsc --noEmit` for type checking

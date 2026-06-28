@@ -1,4 +1,5 @@
 import { BuildView } from "@/features/shipyard";
+import { SpaceCanvas } from "@/features/space_view";
 import type { ShipView, SimSpeed } from "@/infra/gateway/world";
 import { t } from "@/infra/i18n";
 import { logger } from "@/infra/logger";
@@ -117,15 +118,7 @@ export function Main() {
 
       {world ? (
         <>
-          <div className="grid gap-4 md:grid-cols-3">
-            {world.bodies.map((body) => (
-              <section key={body.id} className="border border-white/10 bg-white/[0.03] p-4">
-                <p className="text-xs uppercase text-slate-400">{t("main.body.label")}</p>
-                <h2 className="mt-1 text-xl font-semibold">{body.name}</h2>
-                <p className="mt-3 font-mono text-sm text-slate-400">{body.id}</p>
-              </section>
-            ))}
-          </div>
+          <SpaceCanvas world={world} />
 
           <section className="border border-white/10 bg-white/[0.03] p-5">
             <p className="text-xs uppercase text-slate-400">{t("main.fleet.label")}</p>

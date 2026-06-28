@@ -153,3 +153,11 @@ not _what to do_.
 - Context: branch `feat/v0.2.0` @ build-view redesign
 - Severity: 🔵
 - Observation: the `role="dialog" aria-modal` overlay now focuses itself on open and closes on Escape (BlockSlot pickers too), but Tab is not trapped — a keyboard user can Tab into the paused standard view behind the `fixed inset-0` surface. Full WAI-ARIA modal behaviour (Tab/Shift-Tab boundary, focus restore to the FAB on close) is deferred; the cheap wins (focus-on-open, Escape-to-cancel) shipped. The block picker was also simplified from an incomplete `role="listbox"` to a plain disclosure (button + list) to avoid an ARIA role conflict; a real listbox with arrow-key nav lands with the a11y pass.
+
+## 2026-06-28 — pixi.js inflates the main bundle (no code-split)
+
+- Found by: reviewer-infra
+- Where: package.json (pixi.js ^8) / vite build output
+- Context: branch `feat/v0.2.0` @ space-view canvas
+- Severity: 🔵
+- Observation: adding `pixi.js` pushes the main Vite chunk to ~627 KB (gzip ~197 KB), over the 500 KB warning threshold. Pixi is legitimately large; the fix is to defer it — `React.lazy` + `Suspense` around `SpaceCanvas` (no vite config change) or a `manualChunks` `vendor-pixi` split. Low urgency for a desktop app where the canvas is the primary view; revisit when more views land. The npm-audit advisories surfaced at install (jsdom→undici, esbuild→vite→vitest) are dev-tooling only, not pixi, and already tracked (2026-06-06).

@@ -244,9 +244,13 @@ single-threaded-sim discipline expressed in async tasks.
   looper **publishing the resulting world** on a `watch` channel bridged to the
   `world-updated` event in `lib.rs`; the FE renders that stream and dropped its
   local tick loop. Speeds 0/1/2/4 Hz from `balance.json`.
-- **Deferred** — the intent log (ENG-024), render interpolation (ENG-025), and
-  worker offload (ENG-050) are specified but not yet built; they land with
-  save/load, the PixiJS canvas, and the first expensive mutation respectively.
+- **Render canvas (done, ENG-025)** — `features/space_view` draws the world on a
+  PixiJS canvas (`@pixi/react`); ship markers ease toward their derived position
+  each frame, smoothing the 1–4 Hz ticks. A more faithful interpolation across
+  the _known_ tick interval (rather than frame-rate easing) is a refinement.
+- **Deferred** — the intent log (ENG-024) and worker offload (ENG-050) are
+  specified but not yet built; they land with save/load and the first expensive
+  mutation respectively.
 
 This spec is the contract the actor + scheduler implement; `ENG-NNN` are the
 invariants to hold the engine to as it grows.

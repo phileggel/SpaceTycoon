@@ -18,6 +18,14 @@ vi.mock("@/infra/logger", () => ({
   logger: { info: vi.fn(), error: vi.fn(), warn: vi.fn(), debug: vi.fn() },
 }));
 
+// The PixiJS canvas needs WebGL; stub it out under jsdom so Main can render.
+vi.mock("@pixi/react", () => ({
+  Application: () => null,
+  extend: () => {},
+  useTick: () => {},
+  useApplication: () => ({ app: { screen: { width: 0, height: 0 } }, isInitialised: false }),
+}));
+
 import type { ShipView, WorldSnapshot } from "@/infra/gateway/world";
 import * as gateway from "@/infra/gateway/world";
 import { Main } from "./Main";

@@ -1,7 +1,19 @@
 # Asset pipeline — V0
 
-> Operating manual for V0 visuals. Strategy summary lives in
-> `docs/roadmap.md`; this document is the how.
+> Operating manual for V0 visuals: the direction, then the how.
+
+---
+
+## Direction — vector-first duotone
+
+- **UI / resource icons:** Lucide (primary) + game-icons.net (secondary). Vendor
+  selected SVGs into `assets/icons/`.
+- **Ship sprite:** one game-icons silhouette for the V0 ship.
+- **Celestial bodies:** a procedural GLSL fragment shader in PixiJS; uniforms drive
+  the variation. One shader serves Earth, the Moon and any body added later.
+- **Background:** a simple gradient for V0; a procedural nebula is deferred.
+- **No portraits, no station art, no animation in V0.**
+- The palette is locked — see § Palette.
 
 ---
 
@@ -64,7 +76,7 @@ assets/
 
 `assets/data/` (JSON files for static reference data — Godot-native
 format) lives alongside but is not an art surface — see
-`docs/roadmap.md` → Persistence.
+`ARCHITECTURE.md` § Locked decisions.
 
 ---
 

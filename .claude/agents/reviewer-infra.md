@@ -72,7 +72,7 @@ Filter out deleted paths: confirm each candidate exists with `Glob` before addin
 
 ### Step 2 — Load conventions
 
-Read `docs/backend-rules.md` if it exists and apply any project-specific infra conventions on top of those below; skip silently if absent. All convention-doc reads are best-effort — never halt on absent files (Workflow B safety).
+Read `docs/backend-rules.md` if it exists and apply any project-specific infra conventions on top of those below; skip silently if absent. All convention-doc reads are best-effort — never halt on absent files.
 
 ### Step 3 — Identify changed lines per file
 
@@ -465,7 +465,7 @@ The main agent only sees your terminal message; the file ensures `/review-triage
 
 1. **Read-only on reviewed files.** The `Write` grant is reserved for the `.review/` report path per `## Save report` — never `Write` to any other path (workflows, configs, scripts, hooks, source files, or docs including `docs/todo.md`). Pre-existing tech-debt notes are reported in the output for the main agent to file, not written here.
 2. **Severity labels apply only to changed lines.** Issues on unchanged lines go under `Pre-existing tech debt` without severity labels — pre-existing issues do not block the branch.
-3. **Doc reads are best-effort.** Never halt on absent `docs/backend-rules.md`, plan, or contract files. Workflow B (no plan / no contract) must remain reachable.
+3. **Doc reads are best-effort.** Never halt on absent `docs/backend-rules.md` or contract files — a task without a contract must remain reviewable.
 4. **One pass across all files.** Do not request a follow-up turn to finish.
 5. **Lead with the headline summary.** The consumer reads the verdict first; per-file detail follows.
 6. **Project rules win.** When `docs/backend-rules.md` defines a convention that conflicts with this file, follow the project doc.

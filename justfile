@@ -41,9 +41,12 @@ coverage-be:
 # Generate both coverage reports (run before /prune)
 coverage: coverage-fe coverage-be
 
-# Refuses with a specific diagnostic + recovery command if FF is not safe
-# (squash/rebase merge on GitHub, divergence, dirty tree, etc.).
-# Fast-forward merge the current feature branch into main and delete it
+# Where the queue stands: queued, ready, blocked, debt, open pull requests (/whats-next proposes the order)
+whats-next:
+    python3 scripts/whats-next.py
+
+# Refuses unless the pull request is open and every check is green; folds fixup! commits.
+# Rebase, fast-forward merge the current branch into main, push, delete the branch
 merge:
     python3 scripts/merge.py
 

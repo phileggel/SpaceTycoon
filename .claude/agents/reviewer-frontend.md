@@ -28,7 +28,6 @@ Reserved for the release sweep (`docs/workflow.md` § Release sweep) — not for
 - `reviewer-e2e` — owns `e2e/**/*.test.ts`; this agent does not look at E2E test files
 - `reviewer-backend` — owns `.rs`; this agent ignores Rust code
 - `reviewer-security` — owns Tauri commands, capabilities, IPC boundaries; this agent skips security-sensitive surfaces
-- `test-writer-frontend` — writes failing tests before implementation; this agent reviews code after implementation
 - `/visual-proof` — captures screenshots, not code review
 
 ---
@@ -47,7 +46,7 @@ Reserved for the release sweep (`docs/workflow.md` § Release sweep) — not for
 - **Reviewing Rust code** — use `reviewer-backend`
 - **Reviewing security surfaces** (Tauri commands, capabilities, IPC) — use `reviewer-security`
 - **Reviewing DDD layering or architecture** — use `reviewer-arch`
-- **Pre-implementation work** — there is no code yet to review; use `test-writer-frontend` to establish a red baseline first
+- **Pre-implementation work** — there is no code yet to review
 
 ---
 

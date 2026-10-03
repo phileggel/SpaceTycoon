@@ -1,6 +1,6 @@
 ---
 name: techdebt
-description: Produces a normalized tech-debt entry in chat — date-stamped, with auto-filled git context (branch + short commit). The entry is text-only output; the main agent decides whether to append it to `docs/techdebt.md` (the convention), file a GitHub issue, or surface it elsewhere per CLAUDE.md's policy. Use when a reviewer surfaces a `[DECISION]` critical or pre-existing tech-debt observation worth recording, or when the main agent notices a non-actionable smell during work.
+description: Produces a normalized tech-debt entry in chat — date-stamped, with the next free `DEBT-NNN` id and auto-filled git context (branch + short commit). The entry is text-only output; the main agent inserts it at the top of `docs/techdebt.md` (agent-owned, `docs/workflow.md` § 2). Use when a reviewer surfaces a `[DECISION]` critical or pre-existing tech-debt observation worth recording, or when the main agent notices a non-actionable smell during work.
 tools: Bash
 ---
 
@@ -8,23 +8,7 @@ tools: Bash
 
 Produces a normalized tech-debt entry. Output-only — the skill never writes to disk.
 
-This skill owns the **format**; the main agent (governed by `CLAUDE.md`) owns the **destination**. Convention: append to `docs/techdebt.md`, sibling to `docs/todo.md`; `whats-next` reads from the conventional location.
-
----
-
-## Required tools
-
-`Bash` — for current date and git context (branch + short commit hash) auto-fill.
-
----
-
-## When to use
-
-- A reviewer emits a `[DECISION]` critical the main agent decides not to fix in this branch
-- A reviewer's `### ℹ️ Pre-existing tech debt` section flags something worth tracking
-- The main agent notices a non-actionable smell during work (cross-cutting issue, brittle pattern) and wants a normalized record
-
-Not for action items the user is committing to today — those belong in `docs/todo.md`. Tech-debt entries are **observations**, not commitments. They describe _what's odd_, not _what to do_.
+This skill owns the **format**; the main agent (governed by `CLAUDE.md`) owns the **destination**. Convention: insert at the top of `docs/techdebt.md` (newest first), sibling to `docs/todo.md`.
 
 ---
 
@@ -61,6 +45,15 @@ git rev-parse --abbrev-ref HEAD 2>/dev/null
 git rev-parse --short HEAD 2>/dev/null
 ```
 
+```bash
+git log -p --format= -- docs/techdebt.md
+```
+
+The next id is the highest `DEBT-NNN` in that history (which includes every entry ever
+added, even one since resolved and removed) or in the working copy of
+`docs/techdebt.md`, plus one; `DEBT-001` when there is none. Ids are permanent and never
+reused.
+
 If not a git repo → the context line reads `(no git context)`. If detached HEAD → use the commit hash only.
 
 ### Step 3 — Validate the observation isn't a fix
@@ -72,21 +65,24 @@ If `obs` reads like an instruction (`refactor X`, `replace Y with Z`, `extract`,
 Output **as plain markdown text in the chat** (the main agent should be able to copy it verbatim into a file or paste into an issue tracker). Schema:
 
 ```
-## {YYYY-MM-DD} — {title}
-- Found by: {found-by}
-- Where: {where}
-- Context: branch `{branch}` @ `{short-commit}`
-- Severity: {severity}
-- Observation: {obs}
+## {YYYY-MM-DD} — DEBT-{NNN} — {title}
+
+**Found by:** {found-by} (branch `{branch}` @ `{short-commit}`)
+
+**Where:** {where}
+
+**Severity:** {severity}
+
+**Observation:** {obs}
 ```
 
 Omit the `Severity:` line entirely when no severity was provided. Replace the Context value with `(no git context)` when not in a git repo.
 
 After the block, append one short follow-up line:
 
-> Convention: append to `docs/techdebt.md`. The main agent decides the final destination.
+> Convention: insert at the top of `docs/techdebt.md`, under the entries marker (newest first), followed by `---`.
 
-Do not write to any file. Do not ask the user where to put it — that's the main agent's call, governed by the downstream `CLAUDE.md`.
+Do not write to any file. Do not ask the user where to put it — the main agent inserts it at the top of `docs/techdebt.md` (`docs/workflow.md` § 2).
 
 ---
 
@@ -99,9 +95,3 @@ Do not write to any file. Do not ask the user where to put it — that's the mai
 5. **One entry per invocation** — the skill produces one normalized block. Batches go through repeated invocations or a main-agent loop; this skill stays single-purpose.
 
 ---
-
-## Notes
-
-This skill complements the `[DECISION]` reviewer tag (see `docs/workflow.md` § `[DECISION]` criticals). Reviewers flag; the main agent decides; this skill normalizes the persisted record.
-
-`whats-next` reads `docs/techdebt.md` (when present) and surfaces entries as work candidates alongside TODOs, plans, and specs — with the source labelled `docs/techdebt.md (DATE)` so the user can tell observations from explicit todos. The "observation, not fix" framing applies to _how entries are written_ (capture the smell, not the prescription); once captured, an entry is fair game for triage and scoring like any other backlog item.

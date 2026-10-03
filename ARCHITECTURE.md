@@ -3,8 +3,9 @@
 Snapshot of the **shipped code** as of 2026-06-28. Describes what the
 codebase **actually is right now**, not what it will be. For target
 layout and gold standard, see [`docs/repo-layout.md`](docs/repo-layout.md)
-and [`docs/backend-rules.md`](docs/backend-rules.md). For locked
-decisions, see [`docs/roadmap.md`](docs/roadmap.md).
+and [`docs/backend-rules.md`](docs/backend-rules.md). Locked
+decisions are at the end of this file; what V0 still lacks is in
+[`docs/todo.md`](docs/todo.md).
 
 This document is updated whenever a new module / file / data-flow
 boundary lands. Doc-only edits (refining wording without changing the
@@ -362,9 +363,57 @@ matching spec, not ahead of it.
 
 ---
 
+## Locked decisions
+
+Project-level choices that are costly to reverse, with why. A new one is recorded here.
+
+### Time model — discrete tick
+
+An application-layer scheduler advances aggregates each tick; aggregates expose
+`advance(dt) -> Vec<Event>`. A save is an aggregate snapshot plus the tick counter. The
+tick rate is locked at **10 Hz logical, render-decoupled**: the world advances every
+100 ms and the render layer interpolates between snapshots. No event sourcing.
+
+### Persistence — JSON, no database
+
+- **In-memory state** lives in a single `World` tree of aggregates held by the
+  application layer. No database at runtime — the tick mutates memory.
+- **Save / load** — a `serde_json` snapshot of `World` plus `version: u32`, written
+  atomically (tempfile + rename) to Tauri's `app_data_dir()`, one file per save slot.
+- **Static reference data** — JSON files in `assets/data/`, loaded at boot. JSON was
+  chosen for Godot / GDExtension parity (Godot reads it natively); the same crate
+  handles save state and reference data.
+- **SQLite is not adopted.** Revisit only if event sourcing or partial loads become a
+  real need.
+
+### The domain stays pure — Godot portability
+
+`domain/` folders carry no Tauri, no I/O, no async, no tokio and no `serde_json`. This is
+non-negotiable: it keeps a mechanical path to a `crates/domain/` crate exposed through
+GDExtension (godot-rust) if the renderer or the shell ever changes. The other decisions
+are compatible with it: a tick-based domain maps to Godot's `_process(delta)`, JSON
+serde is engine-agnostic, and a procedural shader is a portable concept.
+
+### Front/back transport — intents, not CRUD
+
+Tauri commands are player intents (`assign_ship_to_line`, `build_ship`), never CRUD;
+`specta` types the Rust ↔ TypeScript bridge; the backend pushes each resulting world
+with `app.emit`. Domain events travel on an internal bus. Unit tests cover the domain,
+integration tests cover the commands.
+
+### Art — vector-first duotone
+
+Lucide and game-icons for icons, one procedural shader for every celestial body, the
+palette `deep #0A1628` + `accent #FF8C42`. The what and the how are in
+[`docs/asset-pipeline.md`](docs/asset-pipeline.md).
+
+---
+
 ## What lives where (one-liner index)
 
-- **Game rules / locked decisions** → `docs/roadmap.md`
+- **V0 scope and what is left of it** → `docs/todo.md`
+- **Locked decisions** → § Locked decisions above
+- **How work moves** → `docs/workflow.md`
 - **Code layout target** → `docs/repo-layout.md`
 - **Per-entity reference (target shape, fields, owner BC)** → `docs/codex/`
 - **Current code state** (this file) → `ARCHITECTURE.md`

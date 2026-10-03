@@ -1,0 +1,65 @@
+# Commit rules
+
+Conventional commits, checked by the `commit-msg` hook and by CI on every pull request.
+The merged titles drive the version bump and the changelog (`just release`), so a title
+is written for whoever reads the changelog.
+
+## Format
+
+```
+type: description
+```
+
+**Title only.** No body: the pull request carries the context and the proof. At most 72
+characters, lowercase, imperative mood, no trailing period, no `Co-Authored-By` or any
+AI attribution.
+
+## Choosing the type
+
+| Type       | Touches                                  |
+| ---------- | ---------------------------------------- |
+| `feat`     | something a player can now do or see     |
+| `fix`      | something a player saw go wrong          |
+| `refactor` | production code, no change a player sees |
+| `chore`    | build, dependencies, tooling, scripts    |
+| `ci`       | workflows, hooks, the checks             |
+| `docs`     | documentation and records only           |
+| `test`     | tests only                               |
+
+- `feat` and `fix` are the only types that reach `CHANGELOG.md`, so they are reserved
+  for a change a player notices, and their titles describe it in the player's words: no
+  layer tags, rule ids, code identifiers or abbreviations.
+- Pick the other types by **what the change touches**, not by how large it feels. A
+  change to production code is never `chore`; a change to none is never `refactor`.
+- Packaging, CI and build configuration are `ci` or `chore`: they never bump the
+  version.
+
+## One entry, one commit, one pull request
+
+An entry (a todo entry, a techdebt entry, a request) lands on `main` as **one** commit:
+review fixes, coverage top-ups and closure edits belong inside it.
+
+- Before the first push: fold locally (`git commit --amend`).
+- After a push: `git commit --fixup <sha>` and push. `just merge` folds every `fixup!`
+  into the commit it names; the hook and CI accept `fixup! <valid title>`. Never
+  force-push, never `squash!` / `amend!`.
+
+## Semantic versioning
+
+`just release` computes the bump from the titles merged since the last tag:
+
+| Titles since the last tag    | Bump  |
+| ---------------------------- | ----- |
+| a breaking change (`type!:`) | major |
+| at least one `feat`          | minor |
+| at least one `fix`           | patch |
+| none of those                | none  |
+
+## Examples
+
+- ✅ `feat: save and load a game`
+- ✅ `fix: a scrapped ship no longer earns its last fare`
+- ✅ `ci: run the frontend tests on every pull request`
+- ❌ `feat(FE): add SaveDialog component` — layer tag, code identifier
+- ❌ `fix: review fixes` — no player-visible value: make it a `fixup!` of the commit it fixes
+- ❌ `Fixed the bug.` — no type, past tense, trailing period

@@ -9,7 +9,7 @@ _TBD — fill when the `economy` spec lands._
 - **Owner BC**: `economy`
 - **JSON**: `assets/data/resources.json`
 - **Identifier**: [`ResourceId`](../identifiers/resource-id.md)
-- V0: one resource only (per [`../../roadmap.md`](../../roadmap.md))
+- V0: one resource only (per [`../../todo.md`](../../todo.md))
 
 ## Open questions
 

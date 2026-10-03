@@ -10,10 +10,10 @@ canonical.
 
 ## Source Of Truth
 
-- Read `CLAUDE.md` first for project status, locked decisions, layout,
-  and workflow.
-- Read `docs/workflow.md` for the conventions the skills and agents rely
-  on; the skills and agents themselves live in `.claude/`.
+- Read `CLAUDE.md` first for authority, locked decisions and where each
+  rule lives.
+- Read `docs/workflow.md` for how work moves (the queue, the loop, the
+  reviewers); the skills and agents themselves live in `.claude/`.
 - Treat the convention docs in `docs/` as active unless
   `docs/repo-layout.md` explicitly tightens them.
 
@@ -32,8 +32,8 @@ For Codex, a skill means:
    - `TaskCreate`, `TaskUpdate` -> Codex task plan
    - `AskUserQuestion` -> ask the user directly
 
-Codex cannot invoke Claude slash commands such as `/start`,
-`/spec-writer`, `/contract`, `/smart-commit`, or `/create-pr` directly.
+Codex cannot invoke Claude slash commands such as `/whats-next`,
+`/spec-writer`, `/contract` or `/review-triage` directly.
 Instead, read the matching skill file and execute the described workflow
 manually.
 
@@ -48,8 +48,8 @@ For Codex, an agent means:
 
 1. Open the relevant agent file.
 2. Follow its role, inputs, process, and output format.
-3. Preserve the agent's lane boundaries. For example, a test-writer
-   writes tests, a planner writes plans, and a reviewer reports findings.
+3. Preserve the agent's lane boundaries. For example, a reviewer
+   reports findings and never edits the code it reviews.
 
 If Codex can create an isolated subagent context, use that for Claude
 agent roles. If Codex cannot create an isolated context, it may follow
@@ -69,16 +69,12 @@ role boundaries and output formats, but isolation is not preserved.
 
 ## Workflow
 
-Follow the same high-level flow as Claude Code:
+Follow the loop in `docs/workflow.md` § 3 — one entry, one commit, one
+pull request:
 
 ```text
-spec -> contract -> plan -> test-first -> verify
+brief -> screenshot first -> failing tests -> implement -> check -> review -> PR -> merge on green
 ```
-
-For simple maintenance work, use the simple workflow (Workflow B) from
-`.claude/skills/start/SKILL.md`. For new features, business logic,
-significant UI work, or complex refactors, use the full feature workflow
-(Workflow A) from the same skill.
 
 Before code changes:
 
@@ -91,7 +87,7 @@ Before code changes:
 
 ## Commits And PRs
 
-Claude's `/smart-commit` and `/create-pr` are skills, not native Codex
-commands. Codex should not invent a separate commit or PR process. When
-asked to commit or open a PR, read the corresponding skill and follow its
-checks and prompts as closely as Codex tooling allows.
+Codex should not invent a separate commit or PR process: follow
+`docs/commit-rules.md` (title-only conventional commits, `fixup!` for
+corrections after a push) and `docs/workflow.md` § 3 for the pull request
+and `just merge`.

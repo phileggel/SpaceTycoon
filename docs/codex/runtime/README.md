@@ -22,7 +22,7 @@ aggregates do not derive `Serialize` / `Deserialize` themselves —
 infrastructure DTOs mirror the aggregate shape and convert.
 
 The tick model and 10 Hz cadence are fixed in
-[`../../roadmap.md`](../../roadmap.md) § Locked decisions.
+[`../../../ARCHITECTURE.md`](../../../ARCHITECTURE.md) § Locked decisions.
 
 ## Cross-aggregate references
 

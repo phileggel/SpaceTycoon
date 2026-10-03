@@ -44,10 +44,10 @@ JSON schema that accepts the new token.
 
 ## Time units
 
-| Type      | Unit                               | Source                                     |
-| --------- | ---------------------------------- | ------------------------------------------ |
-| `Tick`    | One logical step at 10 Hz (100 ms) | Locked in [`../roadmap.md`](../roadmap.md) |
-| Real time | not used in domain                 | renderer-only                              |
+| Type      | Unit                               | Source                                               |
+| --------- | ---------------------------------- | ---------------------------------------------------- |
+| `Tick`    | One logical step at 10 Hz (100 ms) | Locked in [`ARCHITECTURE.md`](../../ARCHITECTURE.md) |
+| Real time | not used in domain                 | renderer-only                                        |
 
 The domain only knows ticks. Anything wall-clock lives in the
 infrastructure or frontend layers.

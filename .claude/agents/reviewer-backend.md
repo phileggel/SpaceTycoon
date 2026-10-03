@@ -27,7 +27,6 @@ Reserved for the release sweep (`docs/workflow.md` § Release sweep) — not for
 - `reviewer-arch` — **complementary lane**, fires on the same `.rs` change. Audits DDD layering, gateway pattern, factory methods, data flow. Both should fire on any `.rs` modification.
 - `reviewer-security` — owns Tauri commands, capabilities, IPC boundaries, unsafe Rust; this agent skips security-sensitive surfaces
 - `reviewer-frontend` — owns `.ts` / `.tsx`; this agent ignores frontend code
-- `test-writer-backend` — writes failing tests before implementation; this agent reviews code after implementation
 
 ---
 
@@ -44,7 +43,7 @@ Reserved for the release sweep (`docs/workflow.md` § Release sweep) — not for
 - **Reviewing security surfaces** (auth, crypto, Tauri commands, capabilities) — use `reviewer-security`
 - **Reviewing DDD layering or architecture** — use `reviewer-arch`
 - **Reviewing frontend code** (`.ts` / `.tsx`) — use `reviewer-frontend`
-- **Pre-implementation work** — there is no code yet to review; use `test-writer-backend` to establish a red baseline first
+- **Pre-implementation work** — there is no code yet to review
 
 ---
 

@@ -21,6 +21,13 @@ if [ -z "$(echo "$TITLE" | tr -d '[:space:]')" ]; then
     exit 0
 fi
 
+# A `fixup! <title>` commit (git commit --fixup) is folded into <title> by
+# `just merge`; the rules apply to the title it names. A fixup of a fixup
+# is `fixup! fixup! <title>`.
+while [[ "$TITLE" == "fixup! "* ]]; do
+    TITLE="${TITLE#fixup! }"
+done
+
 ERRORS=0
 
 # --- TITLE RULES ---

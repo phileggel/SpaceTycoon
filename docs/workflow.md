@@ -1,56 +1,222 @@
-# Workflow
+# Workflow — the owner sets the queue, the agent ships it
 
-How work moves in this repository, and the conventions the agents and
-skills rely on. The two task workflows themselves (full feature vs
-simple technical) live in the `/start` skill
-(`.claude/skills/start/SKILL.md`), which emits the matching task list.
+How work moves from `docs/todo.md` to a release, and the conventions the agents and
+skills rely on. This document is the rule set; git history records how it was built.
 
-## Spec rule numbering (TRIGRAM-NNN)
+## 1. Who owns what
 
-Specs use **TRIGRAM-NNN** for business rules (e.g. `LIN-010`, `ENG-020`):
+- **Owner** — the **queue**: validates the order `/whats-next` proposes, or edits
+  `docs/todo.md` § Next by hand.
+- **Owner** — confirming a **screenshot** before anything the player sees changes (§ 4).
+- **Owner** — cutting a **release**; several merged entries may wait for one.
+- **Agent** — everything else, end to end: branch, tests, code, review, commit, pull
+  request, merge on green. **No pull request waits for a human.**
+- **Agent** — `docs/techdebt.md`: every observation, smell and proposal.
+- **Checks** — the git hooks and CI prove the code mechanically (§ 5). Nothing merges
+  that is not green.
 
-- **TRIGRAM** — 3-letter identifier unique per feature domain, registered
-  in `docs/spec-index.md`.
-- **NNN** — 3-digit number, grouped by topic:
-  - 010–019: eligibility & initiation
-  - 020–029: creation
-  - 030–039: updates & status changes
-  - 040–049: deletion
-  - 050–059: extensions & future
+Three owner touchpoints, plus answering open questions. Everything else is the agent's
+job or a machine gate.
 
-Once assigned, a rule number never changes. A removed rule leaves its
-number vacant.
+## 2. Ids and the two files
 
-## `[DECISION]` criticals
+| Id         | Names                   |
+| ---------- | ----------------------- |
+| `TODO-NNN` | an entry in todo.md     |
+| `DEBT-NNN` | an entry in techdebt.md |
+| `gh#NN`    | a GitHub issue or PR    |
+| `TRI-NNN`  | a spec rule (below)     |
 
-A reviewer critical tagged `[DECISION]` needs an architectural choice,
-not a mechanical fix. It is never fixed unilaterally: present the finding
-to the user first; the reviewer's guidance is a direction, not the
-answer. Once the choice is agreed, record it — in `docs/roadmap.md` for a
-SpaceTycoon-level choice, or with `/adr-writer` → `adr-reviewer` for a
-cross-cutting architectural decision — before applying the fix.
+`#NNN` is never used for an entry: GitHub turns it into a link to PR NNN.
 
-## Reviewer reports — `.review/`
+### `docs/todo.md` — the owner's
 
-The `reviewer-*` agents save their full output to
-`.review/{slug}-{date}-{NN}.md` via `bash scripts/review-path.sh {slug}`;
-`/review-triage` reads them to grade findings. `.review/` is gitignored
-and safe to delete — the next reviewer run recreates it.
+- `## Next` holds the queue: `TODO-NNN` and `DEBT-NNN` references in the order to work
+  them. The agent takes the first **ready** one and removes a reference only in the
+  pull request that ships its entry. It adds to or reorders the list only in
+  `/whats-next`, writing the order the owner validated.
+- Every entry is `## TODO-NNN — (domain) — title` and ends with `**User value:**`,
+  `**Done when:**`, `**Design:**` and `**Open questions:**`.
+- **Ready** means: queued, a User value and a Done when are written,
+  `Open questions: none`, and `Design` is `none` or `validated`.
+- The agent writes to this file in four places only: it sets `Design` to
+  `proposed (…)` or `validated`, it adds open questions, it removes an entry in the
+  pull request that ships it together with its reference in `## Next`, and in
+  `/whats-next` it writes the queue and the User value and Done when the owner
+  validated. A new entry is the owner's: dictated in chat or written by hand.
 
-## Authoring rule — no compound shell in agent / skill prompts
+### `docs/techdebt.md` — the agent's
 
-Bash blocks in `.claude/agents/*.md` and `.claude/skills/*/SKILL.md` must
-not use command substitution (`$(...)`), `&&`, `||`, `;`, or
-`cd X && cmd` chains.
+- Every entry carries a permanent id: `## YYYY-MM-DD — DEBT-NNN — title`, newest first.
+  Numbers are never reused.
+- The agent files here: reviewer findings it did not fix, smells met on the way,
+  proposals for new work, coverage holes.
+- Entries are observations, not commitments. The owner promotes one by queuing its
+  `DEBT-NNN`; `/whats-next` proposes debt entries beside todo entries.
 
-Why: the permission allowlist matches a command by literal prefix, so a
-compound line can never be allowlisted and prompts on every run. Move the
-logic into a script under `scripts/` and call it by name (e.g.
-`bash scripts/branch.sh diff …`). For a multi-line payload, write it to a
-temp file first and pass the file (e.g. `gh pr create --body-file …`).
+## 3. The loop — one entry, one commit, one pull request
 
-## Release sweep
+A task is a queued entry or a request typed in chat ("do X"). A chat request leaves no
+todo entry: the pull request body is its record. Once a queue is validated, the agent
+works it in order without asking again, until it is empty or every remaining entry
+waits on the owner.
 
-Before a release, run the reviewer agents in `release-sweep` mode (the
-invoking prompt contains `release-sweep`) alongside `/dep-audit`, and
-confirm `just check-full` is green.
+1. **Pick and brief.** The open questions of an entry are asked together, once, before
+   anything starts. The opening brief states Task, Scope, Design, Touching (`CLAUDE.md`).
+   Branch `<type>/todo-NNN-slug`, `<type>/debt-NNN-slug` or `<type>/slug` off a fresh
+   `main`, where `<type>` is the commit type the change will carry.
+2. **Screenshot first** (§ 4) for anything the player sees.
+3. **Acceptance first.** Each Done-when clause becomes a failing test: Rust for logic,
+   Vitest for rendering. Test names carry the entry id or the spec rule. A new business
+   rule goes into `docs/spec/<feature>.md` in the same commit (`/spec-writer` for a new
+   feature); a new or changed command updates `docs/contracts/<domain>-contract.md`
+   (`/contract`). Confirm red.
+4. **Implement** to green, the right way (§ 6).
+5. **Self-check:** `just check-full`.
+6. **Self-review:** the reviewer agents the diff needs (§ 7), run locally, again on the
+   fixes until no 🔴 remains.
+7. **Evidence:** `/visual-proof` for every changed component.
+8. **One commit, one pull request.** The title is the outcome (`docs/commit-rules.md`).
+   The body is under 20 lines: the task, each Done-when clause with the test that proves
+   it, findings that changed something, techdebt filed, screenshots.
+9. **Merge:** `just merge` once every check is green — it refuses otherwise. A fix after
+   the first push is a `git commit --fixup <sha>`; `just merge` folds it, so the entry
+   lands on `main` as one commit.
+10. **Closure**, in the same pull request: the entry removed from `docs/todo.md` or
+    `docs/techdebt.md` with its reference in `## Next`; techdebt filed; `ARCHITECTURE.md`
+    if a module appeared; the spec if a rule changed. The closing brief says what
+    changed for the player and what the project gained.
+
+**Release** — the owner runs `just release` when they choose. It computes the version
+from the merged titles, writes the changelog (`feat` → Added, `fix` → Fixed), tags and
+pushes; CI builds the draft; the owner publishes it.
+
+## 4. Screenshot first
+
+Before **any** change to what the player sees — a new screen, a moved or added control,
+a changed layout or wording — the agent renders the target state with the real
+components and tokens (`/design-proposal`): `screenshots/design/{id}-{state}.png` plus a
+five-line note (what moves, is added, is removed, stays). The screenshots are shown in
+chat; nothing is built until the owner says yes. The yes sets the entry's `Design` line
+to `validated`. On a no, what the owner wants becomes an open question on the entry and
+the agent moves to the next ready one.
+
+Once the work ships, the proposal images are deleted in the closure; the visual proofs
+are the record.
+
+## 5. The checks
+
+Deliberately light: this is an early game. A check is added when a failure has shown the
+need for it, not before.
+
+- **Git hooks** — `commit-msg` (conventional title), `pre-commit` (lint and format),
+  `pre-push` (the full suite: tests, build, lint, types).
+- **CI on every pull request** (`.github/workflows/quality.yml`) — commit hygiene,
+  frontend quality and coverage, backend quality and coverage. Scripts only: no agent
+  runs in CI.
+- **`just merge`** — refuses unless the pull request is open and every check is green.
+- **Dependency advisories** — `security-audit.yml`, on a schedule.
+
+## 6. The right way to code
+
+- **Gold layouts** for new code (`docs/backend-rules.md` B0/B37–B43,
+  `docs/frontend-rules.md` F1/F28); bit by bit for existing code (§ 9).
+- **The domain stays pure** — no `tauri`, `tokio`, I/O, async or `serde_json` inside a
+  `domain/` folder (`ARCHITECTURE.md` § Locked decisions).
+- **Typed errors** on the wire (`docs/error-model.md`); Tauri commands are player
+  intents, never CRUD.
+- **Stable ids** on every interactive element; text from i18n.
+- **Surgical:** touch the file set the task needs; boyscout inside it, never beyond.
+
+## 7. Reviewers and the triage policy
+
+Reviewers run **locally**, before the pull request, and again on the fixes until no 🔴
+remains. The lanes follow the paths the branch touches:
+
+| The branch touches                                                 | Run                                   |
+| ------------------------------------------------------------------ | ------------------------------------- |
+| any `.rs`                                                          | `reviewer-backend` + `reviewer-arch`  |
+| `.ts` / `.tsx` under `src/`                                        | `reviewer-frontend` + `reviewer-arch` |
+| `api.rs`, `capabilities/`, the command registry                    | `reviewer-security`                   |
+| workflows, hooks, `scripts/`, `justfile`, manifests, agent prompts | `reviewer-infra`                      |
+| `e2e/**/*.test.ts`                                                 | `reviewer-e2e`                        |
+| documentation only                                                 | none                                  |
+
+Also: `spec-reviewer` / `contract-reviewer` / `adr-reviewer` when those documents
+change, `spec-checker` before closing an entry that carries spec rules.
+
+Every finding is graded with `/review-triage` and the outcome recorded in the pull
+request body:
+
+- **(a)** in scope → fix in the pull request.
+- **(b)** bigger, or outside the file set → `DEBT-NNN` entry, linked from the body.
+- **(c) one-off** false positive → inline comment `<reviewer> FP: <reason> — see PR #NN`.
+- **(c) pattern** → a "not a finding" rule in the reviewer's prompt, same pull request.
+- **`[DECISION]`** → see Conventions below.
+
+## 8. Stop rules
+
+- The same check failing three times on one entry → an open question on the entry, the
+  pull request left open, on to the next ready entry.
+- An entry that turns out larger than one pull request (§ 10) → open question "larger
+  than estimated: split?", stop that entry.
+- **Never:** commit or push to `main` directly, force-push, bypass a hook
+  (`--no-verify`), cut a release, edit a released changelog line, change `## Next`
+  without the owner's yes, put AI attribution in a commit or a pull request.
+
+## 9. Gold for new code, bit by bit for existing
+
+Two golds: the backend layout (`backend-rules.md` B0, B37–B43) and the frontend layout
+(`frontend-rules.md` F1, F28). New code follows them. Existing code touched by a task is
+made conformant in the same pull request only when all three hold:
+
+- **Size** — at most about 50 lines of conformance changes.
+- **Locality** — inside the files the task already touches.
+- **Mechanical** — a rename, an import, a signature; any design judgement defers it.
+
+Otherwise the touched code keeps its current standard; a mixed codebase is fine, a
+half-migrated file is not. The deciding test is **two stories**: if a reader would see
+the pull request as the task plus a migration, the migration is a `DEBT-NNN` entry.
+
+## 10. Size
+
+One entry is one pull request of at most about 1000 lines of churn (insertions plus
+deletions). An entry that cannot fit is split into entries before work starts — backend
+and bindings first, then the frontend — each mergeable on its own; the split is the
+owner's to validate, like any change to the queue.
+
+## Conventions
+
+### Spec rule numbering (TRIGRAM-NNN)
+
+Specs name business rules `TRIGRAM-NNN` (`LIN-010`, `ENG-020`). The trigram is unique
+per feature and registered in [`spec-index.md`](spec-index.md); numbers are grouped by
+topic (010 eligibility, 020 creation, 030 updates, 040 deletion, 050 extensions). A
+number never changes; a removed rule leaves its number vacant.
+
+### `[DECISION]` criticals
+
+A reviewer critical tagged `[DECISION]` needs an architectural choice, not a mechanical
+fix. It is never fixed unilaterally: it becomes an open question on the entry, or goes
+to the owner in chat, and the pull request stays open. Once the choice is made, record
+it in `ARCHITECTURE.md` § Locked decisions (or with `/adr-writer` → `adr-reviewer` when
+it is costly to reverse) before applying the fix.
+
+### Reviewer reports — `.review/`
+
+The `reviewer-*` agents save their full output to `.review/{slug}-{date}-{NN}.md` via
+`bash scripts/review-path.sh {slug}`; `/review-triage` reads them to grade findings.
+`.review/` is gitignored and safe to delete.
+
+### Authoring rule — no compound shell in agent / skill prompts
+
+Bash blocks in `.claude/agents/*.md` and `.claude/skills/*/SKILL.md` must not use
+command substitution (`$(...)`), `&&`, `||`, `;`, or `cd X && cmd` chains: the
+permission allowlist matches a command by literal prefix, so a compound line prompts on
+every run. Move the logic into a script under `scripts/` and call it by name; for a
+multi-line payload, write a temp file and pass it (`gh pr create --body-file …`).
+
+### Release sweep
+
+Before a release, run the reviewer agents in `release-sweep` mode (the invoking prompt
+contains `release-sweep`) alongside `/dep-audit`.

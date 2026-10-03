@@ -6,13 +6,23 @@ FF-merge into the target, push, and delete the feature branch both locally
 and on origin. Fails fast with a clear recovery hint at any step that can't
 proceed cleanly (rebase conflict, divergent push, dirty tree, etc.).
 
-If your project needs a different merge policy (e.g. preserve merge commits,
-no rebase), override the `merge` recipe in the downstream justfile.
+The merge guard: the branch must be the head of an open pull request whose
+checks have all run and passed on the very commit that is checked out — an
+unpushed commit is refused.
+
+One entry lands as one commit: a fix pushed after the first push is a
+`fixup!` commit (`git commit --fixup <sha>`), and the rebase folds it into the
+commit it names. Only `fixup!` is supported: `squash!` / `amend!` commits are
+refused, and so is a `fixup!` that names no commit of the branch. Folding
+leaves the tree as CI tested it; when the target moved, the rebased tree is
+new, and the pre-push hook runs the full suite on it before the target is
+pushed.
 """
 
 from __future__ import annotations
 
 import argparse
+import json
 import os
 import subprocess
 import sys
@@ -47,6 +57,69 @@ def _rebase_in_progress() -> bool:
     """True if a rebase was started but not yet finished or aborted."""
     gdir = _git_dir()
     return (gdir / "rebase-merge").is_dir() or (gdir / "rebase-apply").is_dir()
+
+
+PASSING = {"SUCCESS", "NEUTRAL", "SKIPPED"}
+
+
+def _check_passed(check: dict) -> bool:
+    """A check run passes on its conclusion, a commit status on its state."""
+    if "conclusion" in check:
+        return check.get("status") == "COMPLETED" and check.get("conclusion") in PASSING
+    return check.get("state") == "SUCCESS"
+
+
+def refuse_unless_green(branch: str) -> None:
+    """Refuse the merge unless `branch` heads an open pull request with every check green."""
+    try:
+        result = subprocess.run(
+            ["gh", "pr", "view", branch, "--json", "state,headRefOid,statusCheckRollup"],
+            capture_output=True,
+            text=True,
+            check=False,
+            timeout=60,
+        )
+    except FileNotFoundError:
+        fail("gh is not installed — the merge guard cannot read the checks.")
+    except subprocess.TimeoutExpired:
+        fail("gh pr view did not answer within 60 s — is GitHub reachable?")
+    if result.returncode != 0:
+        stderr = (result.stderr or "").strip()
+        if "no pull requests found" in stderr.lower():
+            fail(
+                f"No pull request found for `{branch}`.",
+                "Every change lands through a pull request: git push, then gh pr create.",
+            )
+        fail(
+            f"gh could not read the pull request for `{branch}`.",
+            f"detail: {stderr.splitlines()[-1] if stderr else '(no stderr captured)'}",
+            "Check: gh auth status",
+        )
+    try:
+        pull = json.loads(result.stdout)
+    except json.JSONDecodeError:
+        fail("gh pr view returned output that is not JSON — cannot read the checks.")
+    if pull.get("state") != "OPEN":
+        fail(f"The pull request for `{branch}` is {pull.get('state')}, not open.")
+    if pull.get("headRefOid") != git("rev-parse", "HEAD").stdout.strip():
+        fail(
+            f"Local `{branch}` is not the commit the pull request tested.",
+            "Push it and wait for the checks: git push, then gh pr checks --watch",
+        )
+    checks = pull.get("statusCheckRollup") or []
+    if not checks:
+        fail(
+            f"No check has run on the pull request for `{branch}`.",
+            "Wait for CI: gh pr checks --watch",
+        )
+    not_green = sorted(
+        c.get("name") or c.get("context") or "?" for c in checks if not _check_passed(c)
+    )
+    if not_green:
+        fail(
+            f"Checks not green on `{branch}`: {', '.join(not_green)}.",
+            "Wait for CI or fix the failure: gh pr checks --watch",
+        )
 
 
 def main() -> int:
@@ -138,17 +211,34 @@ def main() -> int:
                 f"merge would delete origin/{branch} at Step 5 and lose those commits.",
                 f"  git pull --ff-only origin {branch}    # incorporate them",
                 f"  git pull --rebase origin {branch}     # if local has also diverged",
-                f"  git push --force-with-lease origin {branch}    # discard them (intentional)",
+                "Never force-push. If an earlier `just merge` already folded this branch and",
+                "only its push failed, finish with the recovery that run printed.",
                 "Then re-run merge.",
             )
 
-    # Step 1 — sync local target with origin (skip if no GitHub remote).
     has_origin_target = (
         git(
             "rev-parse", "--verify", "--quiet", f"origin/{target}", check=False
         ).returncode
         == 0
     )
+
+    # Pre-flight 6 — only `fixup!` commits are folded.
+    subjects = git("log", "--format=%s", f"{target}..{branch}").stdout.splitlines()
+    unsupported = [t for t in subjects if t.startswith(("squash! ", "amend! "))]
+    if unsupported:
+        fail(
+            f"`{branch}` carries squash!/amend! commits; only fixup! commits are folded.",
+            f"first: {unsupported[0]}",
+            "Carry the change as `git commit --fixup <sha>` instead, then re-run.",
+        )
+
+    # Pre-flight 7 — the pull request is open and green (skip only when the
+    # repository has no remote at all).
+    if git("remote", "get-url", "origin", check=False).returncode == 0:
+        refuse_unless_green(branch)
+
+    # Step 1 — sync local target with origin (skip if no GitHub remote).
     result = git("checkout", target, check=False)
     if result.returncode != 0:
         detail = result.stderr.strip() or "(no stderr captured)"
@@ -171,7 +261,8 @@ def main() -> int:
             file=sys.stderr,
         )
 
-    # Step 2 — rebase the feature branch onto the (now-current) target.
+    # Step 2 — rebase the feature branch onto the (now-current) target, folding
+    # every `fixup!` commit into the commit it names.
     # On conflict, abort the rebase to restore the branch to its pre-rebase
     # state — `just merge` must stay "soft": never leave the user's branch in
     # a half-rewritten state. Conflict resolution is the user's job; we just
@@ -184,8 +275,21 @@ def main() -> int:
             f"detail: {detail}",
             "Inspect: git status",
         )
-    result = git("rebase", target, check=False)
+    result = subprocess.run(
+        ["git", "rebase", "--interactive", "--autosquash", target],
+        capture_output=True,
+        text=True,
+        check=False,
+        env={**os.environ, "GIT_SEQUENCE_EDITOR": "true", "GIT_EDITOR": "true"},
+    )
     if result.returncode != 0:
+        rebase_stderr = (result.stderr or "").strip().splitlines()
+        rebase_detail = rebase_stderr[-1] if rebase_stderr else "(no stderr captured)"
+        if not _rebase_in_progress():
+            fail(
+                f"Cannot merge `{branch}` into `{target}`: the rebase did not start.",
+                f"detail: {rebase_detail}",
+            )
         abort_result = git("rebase", "--abort", check=False)
         if abort_result.returncode != 0:
             # Abort itself failed — branch is in a mid-rebase state, we can't
@@ -200,11 +304,26 @@ def main() -> int:
             fail(
                 f"Cannot merge `{branch}` into `{target}`: rebase has conflicts.",
                 "Branch was restored to its original state (no rewrite).",
+                f"detail: {rebase_detail}",
                 "Resolve manually and re-run:",
-                f"  git rebase {target}    # walk through the conflicts",
+                f"  git rebase -i --autosquash {target}    # walk through the conflicts",
                 "  # ...fix conflicting files, then git add + git rebase --continue",
                 "  just merge              # finishes the merge",
             )
+
+    # A `fixup!` still present names no commit of the branch: it would land on
+    # the target under that title.
+    leftover = [
+        t
+        for t in git("log", "--format=%s", f"{target}..{branch}").stdout.splitlines()
+        if t.startswith("fixup! ")
+    ]
+    if leftover:
+        fail(
+            f"`{branch}` carries a fixup that names no commit of the branch: {leftover[0]}",
+            "Nothing was merged. Give it a real title or fold it by hand:",
+            f"  git rebase -i {target}",
+        )
 
     # Step 3 — fast-forward merge target onto the rebased branch.
     # After step 2 this is guaranteed to FF; we still pass --ff-only for safety.

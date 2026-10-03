@@ -121,6 +121,8 @@ need for it, not before.
 
 - **Gold layouts** for new code (`docs/backend-rules.md` B0/B37–B43,
   `docs/frontend-rules.md` F1/F28); bit by bit for existing code (§ 9).
+- **All game logic in Rust, a dumb interface** — the frontend renders and forwards
+  intents; it decides and derives nothing (`docs/frontend-rules.md` F29).
 - **The domain stays pure** — no `tauri`, `tokio`, I/O, async or `serde_json` inside a
   `domain/` folder (`ARCHITECTURE.md` § Locked decisions).
 - **Typed errors** on the wire (`docs/error-model.md`); Tauri commands are player

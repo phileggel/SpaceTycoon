@@ -8,6 +8,78 @@ the pull request that resolves it.
 
 ---
 
+## 2026-10-03 — DEBT-023 — nothing mechanical keeps a game decision out of the interface
+
+**Found by:** manual (logic-in-Rust audit, branch `chore/logic-in-rust`)
+
+**Where:** `scripts/` (no architecture check exists) / `.claude/agents/reviewer-frontend.md`
+
+**Severity:** 🔵
+
+**Observation:** F29 is enforced only by the local `reviewer-frontend` run. No script fails when feature code gains a new comparison on game values, a `.filter(` / `.sort(` / `.reduce(` or a `Math.` use, so a pull request that skips the reviewer can add a decision unnoticed. The sibling projects freeze today's sites per file in an allowlist that may only shrink; this project has chosen to keep its checks light until a failure shows the need.
+
+---
+
+## 2026-10-03 — DEBT-022 — the snapshot is not shaped like the screen, so the view joins and counts
+
+**Found by:** manual (logic-in-Rust audit, branch `chore/logic-in-rust`)
+
+**Where:** `src/features/main/useMainState.ts` (`bodyName`, `routeName`, `lineName`, `eligibilityFor`), `src/features/main/Main.tsx` (`line.route_ids.length`), `src/features/main/useMainState.ts` (`SIM_SPEEDS`)
+
+**Severity:** 🔵
+
+**Observation:** A ship's state carries ids, and the view looks each one up in `world.bodies` / `world.routes` / `world.lines` to print a name, pairs each line with its eligibility by id, and counts a line's legs itself. The list of selectable speeds and its order are a constant in the interface, while their rates come from `balance.json`. None of these is a decision, but each is a figure or a pairing the backend already has and the interface rebuilds.
+
+---
+
+## 2026-10-03 — DEBT-021 — where things are in space is worked out by the view
+
+**Found by:** manual (logic-in-Rust audit, branch `chore/logic-in-rust`)
+
+**Where:** `src/features/space_view/layout.ts` (`bodyLayout`, `shipPoint`), `src/features/main/Main.tsx` (progress bar width)
+
+**Severity:** 🟡
+
+**Observation:** Bodies carry no coordinates in the snapshot, so `bodyLayout` invents them from their order in the list: where Earth and the Moon sit is decided by the canvas, not by `cartography`. A ship's position along its leg is then derived in the view from `progress_ticks / duration_ticks`, and the same ratio is computed a second time for the progress bar in `Main.tsx` — once with a guard against a zero duration and once without. Easing the marker between two ticks is rendering; the position and the progress it eases toward are game state.
+
+---
+
+## 2026-10-03 — DEBT-020 — pausing for the build view, and the speed itself, live in the interface
+
+**Found by:** manual (logic-in-Rust audit, branch `chore/logic-in-rust`)
+
+**Where:** `src/features/main/Main.tsx` (`openBuild`, `closeBuild`, `resumeSpeed`), `src/features/main/useMainState.ts` (`simSpeed`), `docs/spec/ship-builder.md` (SHB-064, SHB-065)
+
+**Severity:** 🟡
+
+**Observation:** "The game is paused while a ship is being composed, and the previous speed comes back afterwards" is a game rule, and the interface carries it out: it remembers the speed in a ref, sends `pause`, and sends the remembered speed on exit. The snapshot does not carry the current speed, so the interface keeps its own copy, assumes `pause` at start, and updates it before the backend has answered — after a failed command, or a reload, the highlighted speed and the scheduler's real speed can differ. The spec tags both rules "(frontend)".
+
+---
+
+## 2026-10-03 — DEBT-019 — what a ship may do is read off its state by the view
+
+**Found by:** manual (logic-in-Rust audit, branch `chore/logic-in-rust`)
+
+**Where:** `src/features/main/Main.tsx` (`assignedLineId`, `isIdle`, `activeShipId`), `src-tauri/src/use_cases/tick_world/world.rs` (`ships.first()` in `snapshot`)
+
+**Severity:** 🟡
+
+**Observation:** The view decides which controls a ship gets from `state.kind`: scrap only when `IdleAtBody` (SHB-040), unassign whenever the state names a line. The backend applies the same rules when the command arrives (`ShipNotIdle`), so each rule is written twice and the two can drift. The ship that receives an assignment is `world.ships[0]` in the view, mirroring `ships.first()` in the backend's eligibility computation — one choice made on both sides; TODO-003 replaces that choice with the player's.
+
+---
+
+## 2026-10-03 — DEBT-018 — the interface decides whether a ship can be afforded
+
+**Found by:** manual (logic-in-Rust audit, branch `chore/logic-in-rust`)
+
+**Where:** `src/features/shipyard/useShipyard.ts` (`buildBlockReason`), `docs/spec/ship-builder.md` (SHB-061)
+
+**Severity:** 🟡
+
+**Observation:** `buildBlockReason` compares `preview.build_cost` with the credits it was handed and turns the result into the "unaffordable" reason and the disabled Build control. The backend makes the same comparison when the build command arrives (SHB-012, `InsufficientCredits`), and `BuildPreview` carries the figures but not the verdict, so the rule exists in both languages. The spec tags SHB-061 "(frontend)".
+
+---
+
 ## 2026-06-28 — DEBT-017 — pixi.js inflates the main bundle (no code-split)
 
 **Found by:** reviewer-infra (branch `feat/v0.2.0` @ space-view canvas)

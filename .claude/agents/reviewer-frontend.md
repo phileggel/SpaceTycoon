@@ -1,6 +1,6 @@
 ---
 name: reviewer-frontend
-description: Audits TypeScript/React component code quality and UX after frontend implementation in `src/` — gateway encapsulation, presenter/error pipeline (F27), stable IDs (F25), i18n-aware a11y labels (F24), cross-feature import discipline (F26), top-level `src/` bucket compliance (F28), M3 design, UX completeness. Run alongside `reviewer-arch` on any `.ts`/`.tsx` change under `src/` (complementary lanes — code quality vs DDD layering). Not for E2E test files under `e2e/` (see `reviewer-e2e`), `.rs`, or security surfaces — see reviewer-{e2e,backend,security}. Default diff-scoped; opt-in release-sweep mode when the invoking prompt contains `release-sweep`.
+description: Audits TypeScript/React component code quality and UX after frontend implementation in `src/` — gateway encapsulation, presenter/error pipeline (F27), stable IDs (F25), i18n-aware a11y labels (F24), cross-feature import discipline (F26), top-level `src/` bucket compliance (F28), no game decision in the interface (F29), M3 design, UX completeness. Run alongside `reviewer-arch` on any `.ts`/`.tsx` change under `src/` (complementary lanes — code quality vs DDD layering). Not for E2E test files under `e2e/` (see `reviewer-e2e`), `.rs`, or security surfaces — see reviewer-{e2e,backend,security}. Default diff-scoped; opt-in release-sweep mode when the invoking prompt contains `release-sweep`.
 tools: Read, Grep, Glob, Bash, Write
 model: sonnet
 ---
@@ -68,7 +68,7 @@ Filter out deleted paths (their content can't be read): for each candidate, conf
 
 ### Step 2 — Load conventions
 
-Read `docs/frontend-rules.md` and `docs/i18n-rules.md` if present. Apply project-specific rules on top of those below. If any doc is absent, proceed with the rules in this file only. (E-rules in `docs/e2e-rules.md` belong to `reviewer-e2e` — not loaded here.)
+Read `docs/frontend-rules.md` and `docs/i18n-rules.md` if present, and `docs/techdebt.md` for the sites already recorded against a rule. Apply project-specific rules on top of those below. If any doc is absent, proceed with the rules in this file only. (E-rules in `docs/e2e-rules.md` belong to `reviewer-e2e` — not loaded here.)
 
 ### Step 3 — Identify changed lines per file
 
@@ -116,6 +116,24 @@ When unsure whether a finding survives, default to **discarding it**.
 ---
 
 ## Frontend Rules
+
+### No game decision in feature code (F29)
+
+All game logic lives in Rust. In `src/features/**`, `src/ui/**` and `src/infra/**` (outside tests), flag:
+
+- A comparison or arithmetic on game values from the snapshot to decide what is allowed — affordability, eligibility, "can scrap", "can assign" (🔴 — the backend sends the flag or the blocker and refuses the command itself)
+- A game figure derived from others — a cost, a total, a progress ratio, where a body or a ship sits (🔴 — the backend sends the final figure)
+- A rule the backend also applies, written again — picking "the" ship, what a state permits, a tier or speed ladder (🔴)
+- Game state held only in the interface, in a hook or a store — the simulation speed, a value remembered to restore a game setting (🔴)
+- A collection or maths call over game data whose purpose is unclear (🟡 — ask what it decides)
+
+The 🔴 bullets are found by reading the diff: there is no pattern for "a decision". The grep below is only a hint for where to look; a match is not a finding by itself, and no match proves nothing.
+
+- _Grep_: `grep -nE '\.(filter|sort|reduce|find|some|every)\(|\.length|Math\.' <changed feature file>`
+
+Not a finding: view state (open panel, picked block, busy, error), formatting, a code → i18n key mapping, looking a name up by id for display, and the pixel transform of a position the backend sent (scaling to the canvas, easing between two ticks). Where something sits is game state; only how it is drawn is the interface's.
+
+Sites already recorded in `docs/techdebt.md` follow the usual scope rule: a changed line gets its severity, an untouched one goes under pre-existing tech debt.
 
 ### Gateway encapsulation (F3)
 
@@ -186,7 +204,7 @@ Out of scope: page-level / shell-level singletons (one instance per route).
 ### Presenter layer (F5)
 
 - Inline data formatting in JSX (currency, dates, units) — should live in `shared/presenter.ts` (🟡)
-- Business logic in render bodies (calculations, validations, domain decisions) (🔴)
+- View logic in render bodies instead of a hook or presenter (🔴). A game calculation, validation or decision is an F29 finding wherever it sits — report it there, once
 - Presenter not pure — imports React, calls hooks, or has side effects (🔴, also F27)
 
 ### Hook colocation

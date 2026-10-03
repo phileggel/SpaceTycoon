@@ -134,7 +134,7 @@ These directories MAY exist alongside the 4 buckets and are not subject to the r
 - Remove listeners in the `useEffect` cleanup function
 - Prevents memory leaks when component unmounts
 
-**F10** — Logic MUST be in a dedicated hook colocated with the component:
+**F10** — View logic MUST be in a dedicated hook colocated with the component (game logic is never in the interface — F29):
 
 - state, useMemo, callbacks
 
@@ -240,7 +240,32 @@ return (
 );
 ```
 
-Client-side validation (no backend round-trip) follows the same pipeline: validation produces typed errors with `code` fields, presenter maps to i18n keys, component renders. The snackbar store interface is left to projects — F27 prescribes only the layering.
+Client-side validation is limited to the shape of an input (an empty field, a malformed number) — a game rule is validated by the backend (F29). It follows the same pipeline: validation produces typed errors with `code` fields, presenter maps to i18n keys, component renders. The snackbar store interface is left to projects — F27 prescribes only the layering.
+
+## No game decision in the interface
+
+**F29** — Feature code makes no game decision. All game logic lives in Rust, and only there
+(`ARCHITECTURE.md` § Locked decisions). The interface renders what the backend sends and forwards
+the player's intents; it never:
+
+- **decides what is allowed** — whether an action is possible, affordable or eligible. The backend
+  sends the answer (a flag, or a blocker with its reason) and refuses the command itself;
+- **derives a game figure** from others — a cost, a progress, a position, a total. The backend sends
+  the final figure;
+- **mirrors a rule** the backend already applies — which ship is "the" ship, what a state permits,
+  the order of a ladder;
+- **holds game state** the backend does not know — the simulation speed, what was selected before a
+  pause.
+
+The line is not "graphics versus logic": _where_ a body sits and _how far_ a ship has travelled are
+game state and come from the backend; _how_ the canvas draws them — pixels, easing between two
+ticks, colours — is the interface's. A hook fetches and holds **view** state (which panel is open,
+which block is picked, busy and error flags); a presenter formats and maps a code to an i18n key.
+
+When a screen needs something the snapshot does not carry, the snapshot grows — a query shaped like
+the screen — rather than the interface working it out. A spec rule about what the player may do is a
+backend rule, whatever screen shows it. Today's exceptions are listed in `docs/techdebt.md`
+(DEBT-018 to DEBT-022) and may only disappear.
 
 ## Tests
 

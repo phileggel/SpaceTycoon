@@ -83,6 +83,9 @@ gained. What is still owed goes in `docs/techdebt.md`.
   for static reference data. **No SQLite.**
 - **Art** — vector-first duotone (Lucide + game-icons + procedural shaders). Palette:
   `deep #0A1628` + `accent #FF8C42`. Operating manual in `docs/asset-pipeline.md`.
+- **All game logic lives in Rust, and only there** — the interface renders what the
+  backend sends and forwards the player's intents; it decides nothing, derives no game
+  figure and holds no game state (`docs/frontend-rules.md` F29). **Non-negotiable.**
 - **Domain stays pure** — no `tauri`, no `tokio`, no I/O, no async, no `serde_json`
   inside `domain/` folders. Reserves a mechanical path to `crates/domain/` for a
   possible Godot / GDExtension migration. **Non-negotiable.**

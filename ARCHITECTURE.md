@@ -394,6 +394,16 @@ GDExtension (godot-rust) if the renderer or the shell ever changes. The other de
 are compatible with it: a tick-based domain maps to Godot's `_process(delta)`, JSON
 serde is engine-agnostic, and a procedural shader is a portable concept.
 
+### All game logic lives in Rust, and only there
+
+The interface renders what the backend sends and forwards the player's intents. It
+decides nothing, derives no game figure, mirrors no rule and holds no game state
+(`docs/frontend-rules.md` F29). This is what keeps the game portable: a second shell —
+Godot, a headless test, a replay — gets the whole game from the Rust core and has
+nothing to re-implement. It also keeps every rule testable in one place. When a screen
+needs something the snapshot does not carry, the snapshot grows. The places where the
+interface still decides today are tracked as DEBT-018 to DEBT-022.
+
 ### Front/back transport — intents, not CRUD
 
 Tauri commands are player intents (`assign_ship_to_line`, `build_ship`), never CRUD;

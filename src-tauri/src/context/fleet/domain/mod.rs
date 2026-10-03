@@ -10,5 +10,5 @@ pub use payload::{
     payload_maintenance, payload_mass, payload_revenue, FittedPayload, PayloadSpec, PayloadType,
     ShipPayload,
 };
-pub use ship::{speed, transit_ticks, BuildPreview, Ship, ShipState, ShipView};
+pub use ship::{speed, transit_ticks, BuildBlocker, BuildPreview, Ship, ShipState, ShipView};
 pub use tier::Tier;

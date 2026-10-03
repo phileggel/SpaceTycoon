@@ -402,7 +402,7 @@ decides nothing, derives no game figure, mirrors no rule and holds no game state
 Godot, a headless test, a replay — gets the whole game from the Rust core and has
 nothing to re-implement. It also keeps every rule testable in one place. When a screen
 needs something the snapshot does not carry, the snapshot grows. The places where the
-interface still decides today are tracked as DEBT-018 to DEBT-022; `scripts/arch-check.py`
+interface still decides today are entries in `docs/techdebt.md`; `scripts/arch-check.py`
 freezes them in `arch-allowlist.json` and fails when a new one appears.
 
 ### Front/back transport — intents, not CRUD

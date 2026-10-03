@@ -174,6 +174,7 @@ describe("world gateway", () => {
       build_cost: 570000,
       maintenance_per_tick: 25,
       fuel_per_leg: 200,
+      blocker: null,
     };
     vi.mocked(commands.previewBuild).mockResolvedValue({ status: "ok", data: preview });
 

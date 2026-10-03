@@ -1,3 +1,5 @@
+use crate::context::fleet::domain::BuildBlocker;
+
 /// Typed error enum for the `fleet` bounded context (error-model.md).
 /// Every build/scrap failure the BC can raise lives flat here.
 /// Wire shape: `{ "code": "VariantName", ...fields }`.
@@ -26,6 +28,22 @@ pub enum FleetError {
     /// (error-model.md).
     #[error("ship is in motion and cannot be scrapped")]
     ShipNotIdle,
+}
+
+/// A blocked build is refused with the matching error (SHB-012). Exhaustive on
+/// purpose: a new blocker must say which error refuses the build.
+impl From<BuildBlocker> for FleetError {
+    fn from(blocker: BuildBlocker) -> Self {
+        match blocker {
+            BuildBlocker::InsufficientCredits {
+                required,
+                available,
+            } => Self::InsufficientCredits {
+                required,
+                available,
+            },
+        }
+    }
 }
 
 #[cfg(test)]

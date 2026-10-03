@@ -7,8 +7,8 @@ use crate::context::cartography::{Body, Route};
 use crate::context::economy::Credits;
 use crate::context::fleet::{
     engine_fuel, engine_maintenance, load_balance, payload_maintenance, payload_revenue, speed,
-    transit_ticks, BalanceConfig, BuildPreview, EngineSpec, FleetError, PayloadSpec, Ship,
-    ShipEngine, ShipPayload, ShipState, ShipView, Tier,
+    transit_ticks, BalanceConfig, BuildBlocker, BuildPreview, EngineSpec, FleetError, PayloadSpec,
+    Ship, ShipEngine, ShipPayload, ShipState, ShipView, Tier,
 };
 use crate::context::logistics::{EligibilityBlocker, Line, LineEligibility, LogisticsError};
 
@@ -57,6 +57,11 @@ pub struct WorldSnapshot {
     pub line_eligibilities: Vec<LineEligibility>,
     pub engine_catalog: Vec<EngineSpec>,
     pub payload_catalog: Vec<PayloadSpec>,
+}
+
+/// Combined build cost of a candidate (SHB-011): engine plus payload.
+fn candidate_cost(engine: &EngineSpec, payload: &PayloadSpec) -> i64 {
+    engine.build_cost + payload.build_cost
 }
 
 impl World {
@@ -183,8 +188,9 @@ impl World {
         }
     }
 
-    /// Derived stats for an un-built candidate (SHB-017). Pure read — no ship
-    /// is created and no credits change.
+    /// Derived stats for an un-built candidate (SHB-017), with the verdict on
+    /// whether it can be built right now. Pure read — no ship is
+    /// created and no credits change.
     pub fn preview_build(
         &self,
         engine_id: &str,
@@ -204,13 +210,15 @@ impl World {
                 })?;
 
         let econ = &self.config.economy;
+        let build_cost = candidate_cost(engine, payload);
         Ok(BuildPreview {
             speed: speed(engine.power, payload.size),
             capacity: payload.capacity,
-            build_cost: engine.build_cost + payload.build_cost,
+            build_cost,
             maintenance_per_tick: engine_maintenance(engine.power, 0, econ)
                 + payload_maintenance(payload.size, 0, econ),
             fuel_per_leg: engine_fuel(engine.power, econ),
+            blocker: BuildBlocker::for_cost(build_cost, self.credits.value()),
         })
     }
 
@@ -231,13 +239,9 @@ impl World {
                     payload_id: payload_id.to_string(),
                 })?;
 
-        let cost = engine.build_cost + payload.build_cost;
-        let available = self.credits.value();
-        if available < cost {
-            return Err(FleetError::InsufficientCredits {
-                required: cost,
-                available,
-            });
+        let cost = candidate_cost(engine, payload);
+        if let Some(blocker) = BuildBlocker::for_cost(cost, self.credits.value()) {
+            return Err(blocker.into());
         }
 
         self.credits = self.credits.spend(Credits::new(cost));
@@ -1230,7 +1234,7 @@ mod lin_tests {
 #[cfg(test)]
 mod build_tests {
     use super::{Credits, ShipState, World};
-    use crate::context::fleet::FleetError;
+    use crate::context::fleet::{BuildBlocker, FleetError};
 
     const SEED_WITH_LINE: &str = r#"{
       "tick": 0, "credits": 0,
@@ -1268,6 +1272,86 @@ mod build_tests {
         assert_eq!(preview.build_cost, 570_000);
         assert_eq!(preview.maintenance_per_tick, 25);
         assert_eq!(preview.fuel_per_leg, 200);
+    }
+
+    // SHB-017: the preview carries the verdict — unaffordable, with the figures.
+    #[test]
+    fn test_preview_build_reports_insufficient_credits_as_blocker() {
+        let world = world_with_credits(100);
+        let preview = world
+            .preview_build("chemical-mk1", "passenger-1")
+            .expect("baseline candidate previews");
+        assert_eq!(
+            preview.blocker,
+            Some(BuildBlocker::InsufficientCredits {
+                required: 570_000,
+                available: 100,
+            })
+        );
+    }
+
+    // SHB-017: one credit short is blocked — the rule is `credits < cost`.
+    #[test]
+    fn test_preview_build_is_blocked_one_credit_short() {
+        let world = world_with_credits(569_999);
+        let preview = world
+            .preview_build("chemical-mk1", "passenger-1")
+            .expect("baseline candidate previews");
+        assert_eq!(
+            preview.blocker,
+            Some(BuildBlocker::InsufficientCredits {
+                required: 570_000,
+                available: 569_999,
+            })
+        );
+    }
+
+    // SHB-017/036: a player in debt is blocked, and told how deep the debt is.
+    #[test]
+    fn test_preview_build_reports_negative_credits_as_available() {
+        let world = world_with_credits(-50);
+        let preview = world
+            .preview_build("chemical-mk1", "passenger-1")
+            .expect("baseline candidate previews");
+        assert_eq!(
+            preview.blocker,
+            Some(BuildBlocker::InsufficientCredits {
+                required: 570_000,
+                available: -50,
+            })
+        );
+    }
+
+    // SHB-012/017: the build is refused with the figures the preview announced.
+    #[test]
+    fn test_build_ship_is_refused_with_the_figures_the_preview_reported() {
+        let mut world = world_with_credits(100);
+        let blocker = world
+            .preview_build("chemical-mk1", "passenger-1")
+            .expect("baseline candidate previews")
+            .blocker
+            .expect("an unaffordable candidate is blocked");
+        let err = world
+            .build_ship("chemical-mk1", "passenger-1")
+            .expect_err("unaffordable build must be rejected");
+        let BuildBlocker::InsufficientCredits {
+            required,
+            available,
+        } = blocker;
+        assert!(matches!(
+            err,
+            FleetError::InsufficientCredits { required: r, available: a } if r == required && a == available
+        ));
+    }
+
+    // SHB-017: credits that exactly cover the cost leave the build unblocked.
+    #[test]
+    fn test_preview_build_has_no_blocker_when_credits_cover_the_cost() {
+        let world = world_with_credits(570_000);
+        let preview = world
+            .preview_build("chemical-mk1", "passenger-1")
+            .expect("baseline candidate previews");
+        assert_eq!(preview.blocker, None);
     }
 
     #[test]

@@ -86,7 +86,7 @@ freight.
 
 **SHB-011 — Build cost is the sum of the chosen blocks, debited up front (backend)**: On building, credits are reduced by the engine's build cost plus the payload's build cost.
 
-**SHB-012 — A build is rejected when credits are insufficient (backend)**: When current credits are below the combined build cost, the build is rejected with a specific error and no ship is created. (The frontend surfacing of this condition is SHB-061.)
+**SHB-012 — A build is rejected when credits are insufficient (backend)**: When current credits are below the combined build cost, the build is rejected with a specific error and no ship is created. (The preview reports the same condition before the build is attempted — SHB-017; showing it to the player is SHB-061.)
 
 **SHB-013 — The engine sets the ship's tier (backend)**: The built ship's tier equals its engine's tier, and that tier governs the ship's line eligibility (consumed by LIN-012). Every catalog engine is ferry-tier in V1.
 
@@ -96,7 +96,7 @@ freight.
 
 **SHB-016 — The player starts with a pre-built baseline ship (backend)**: At world load the player owns one ship pre-assembled from the baseline engine (the power-1 Chemical Mk I) and a passenger payload of size 1; its blocks begin at age zero. It is granted directly at world load — not built via SHB-010 — and is therefore exempt from the up-front build debit (SHB-011), which is why the economy can bootstrap from zero credits.
 
-**SHB-017 — Preview a candidate build (backend)**: Given a candidate engine and payload, the system reports the resulting ship's derived speed, payload capacity, combined build cost, and operating costs (per-tick maintenance and per-leg fuel) without creating a ship or charging credits. The builder preview (SHB-060) consumes this; the frontend mirrors no derivation of its own.
+**SHB-017 — Preview a candidate build (backend)**: Given a candidate engine and payload, the system reports the resulting ship's derived speed, payload capacity, combined build cost, and operating costs (per-tick maintenance and per-leg fuel) without creating a ship or charging credits, together with whether the candidate can be built right now and, if not, why. In V1 the only reason is insufficient credits, by the same rule that rejects the build (SHB-012): current credits are below the combined build cost. The builder preview (SHB-060) consumes this; the frontend mirrors no derivation of its own.
 
 ### Composition and performance (020–029)
 
@@ -146,7 +146,7 @@ freight.
 
 **SHB-060 — A dedicated build view presents the ship with a live preview (frontend)**: A build action opens a dedicated build view showing the ship as two blocks — a payload block and an engine block — each empty until chosen. Choosing a block fills it in draft, and the resulting ship's derived speed, payload capacity, total build cost, and operating costs — as computed by the backend preview (SHB-017) — are shown before committing. The view offers a validate (build) action and a cancel action.
 
-**SHB-061 — The build control is disabled with a reason when unaffordable (frontend)**: When the combined build cost exceeds current credits, the build action is disabled and the player is shown the reason, consistent with SHB-012.
+**SHB-061 — The build control is disabled with a reason when unaffordable (frontend)**: When the preview reports the candidate as blocked (SHB-017), the build action is disabled and the player is shown the reason. The verdict shown always reflects the player's current credits. The frontend shows the backend's verdict and does not judge affordability itself. A build the preview allowed can still be rejected when it is applied (SHB-012); the rejection reason is then shown to the player.
 
 **SHB-062 — Each ship shows its blocks and age (frontend)**: A ship is presented with its engine (brand, model, mark), its payload (type and size), and its current age.
 
@@ -250,7 +250,7 @@ scrap control on idle ships.
 - [x] Scrapping a busy ship — disallowed; the ship must be unassigned first (SHB-041), mirroring LIN-011.
 - [x] Fitted-block modeling — a ship's engine/payload reference their catalog entry for static attributes and carry their own `age`; the catalog is the single source of truth (Entity Definition note, SHB-025).
 - [x] Refit/upgrade — composition is immutable in V1; a loadout change means scrap + rebuild (SHB-025).
-- [x] Build preview source — derived stats and costs for an un-built candidate are computed backend-side (SHB-017); the frontend mirrors no derivation (SHB-060).
+- [x] Build preview source — derived stats and costs for an un-built candidate, and whether it can be built, are computed backend-side (SHB-017); the frontend mirrors no derivation (SHB-060/061).
 - [x] Maintenance beyond the aging interval — growth is uncapped linear for both engine and payload (SHB-031/032).
 
 None — all questions have been resolved.

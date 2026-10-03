@@ -92,18 +92,6 @@ the pull request that resolves it.
 
 ---
 
-## 2026-10-03 — DEBT-018 — the interface decides whether a ship can be afforded
-
-**Found by:** manual (logic-in-Rust audit, branch `chore/logic-in-rust`)
-
-**Where:** `src/features/shipyard/useShipyard.ts` (`buildBlockReason`), `docs/spec/ship-builder.md` (SHB-061)
-
-**Severity:** 🟡
-
-**Observation:** `buildBlockReason` compares `preview.build_cost` with the credits it was handed and turns the result into the "unaffordable" reason and the disabled Build control. The backend makes the same comparison when the build command arrives (SHB-012, `InsufficientCredits`), and `BuildPreview` carries the figures but not the verdict, so the rule exists in both languages. The spec tags SHB-061 "(frontend)".
-
----
-
 ## 2026-06-28 — DEBT-017 — pixi.js inflates the main bundle (no code-split)
 
 **Found by:** reviewer-infra (branch `feat/v0.2.0` @ space-view canvas)

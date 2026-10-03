@@ -1,5 +1,6 @@
 import {
   type Body,
+  type BuildBlocker,
   type BuildPreview,
   type Credits,
   type EligibilityBlocker,
@@ -18,6 +19,7 @@ import { type UnlistenFn, listen } from "@tauri-apps/api/event";
 
 export type {
   Body,
+  BuildBlocker,
   BuildPreview,
   Credits,
   EligibilityBlocker,

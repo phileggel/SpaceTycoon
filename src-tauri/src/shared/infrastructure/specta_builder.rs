@@ -1,8 +1,8 @@
 use crate::context::cartography::{Body, Route};
 use crate::context::economy::Credits;
 use crate::context::fleet::{
-    BuildPreview, EngineSpec, FleetError, PayloadSpec, PayloadType, ShipEngine, ShipPayload,
-    ShipState, ShipView, Tier,
+    BuildBlocker, BuildPreview, EngineSpec, FleetError, PayloadSpec, PayloadType, ShipEngine,
+    ShipPayload, ShipState, ShipView, Tier,
 };
 use crate::context::logistics::{EligibilityBlocker, Line, LineEligibility, LogisticsError};
 use crate::use_cases::tick_world::{self, SimSpeed, TickWorldError, World, WorldSnapshot};
@@ -23,6 +23,7 @@ pub fn create_specta_builder() -> tauri_specta::Builder<tauri::Wry> {
         .typ::<Tier>()
         .typ::<EngineSpec>()
         .typ::<PayloadSpec>()
+        .typ::<BuildBlocker>()
         .typ::<BuildPreview>()
         .typ::<World>()
         .typ::<Line>()

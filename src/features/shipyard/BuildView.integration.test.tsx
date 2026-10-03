@@ -38,6 +38,7 @@ const PREVIEW: BuildPreview = {
   build_cost: 570000,
   maintenance_per_tick: 25,
   fuel_per_leg: 200,
+  blocker: null,
 };
 
 function renderView(credits: number, onClose = vi.fn()) {
@@ -108,8 +109,11 @@ describe("BuildView", () => {
     expect(gateway.buildShip).not.toHaveBeenCalled();
   });
 
-  it("disables Build with the unaffordable reason when credits are short", async () => {
-    vi.mocked(gateway.previewBuild).mockResolvedValue(PREVIEW);
+  it("disables Build with the unaffordable reason when the backend blocks it", async () => {
+    vi.mocked(gateway.previewBuild).mockResolvedValue({
+      ...PREVIEW,
+      blocker: { kind: "insufficient-credits", required: 570000, available: 100 },
+    });
     renderView(100);
 
     await selectBothBlocks();

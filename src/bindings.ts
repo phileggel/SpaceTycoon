@@ -86,11 +86,24 @@ async setSimSpeed(speed: SimSpeed) : Promise<Result<null, string>> {
  */
 export type Body = { id: string; name: string }
 /**
+ * Why a candidate cannot be built right now (SHB-061). Serialized with a
+ * kebab-case `kind` tag so the FE narrows on `blocker.kind`.
+ */
+export type BuildBlocker = 
+/**
+ * Current credits are below the combined build cost (SHB-012).
+ */
+{ kind: "insufficient-credits"; required: number; available: number }
+/**
  * Derived stats for an un-built candidate (SHB-017), shown by the builder
  * before committing. `speed` is the rendered `power / size` ratio; the money
  * fields are credits.
  */
-export type BuildPreview = { speed: number; capacity: number; build_cost: number; maintenance_per_tick: number; fuel_per_leg: number }
+export type BuildPreview = { speed: number; capacity: number; build_cost: number; maintenance_per_tick: number; fuel_per_leg: number; 
+/**
+ * Present iff the candidate cannot be built right now (SHB-061).
+ */
+blocker: BuildBlocker | null }
 /**
  * Monetary value the player accumulates. V0 newtype over `i64` —
  * negative values are not produced today (no spending surface) but

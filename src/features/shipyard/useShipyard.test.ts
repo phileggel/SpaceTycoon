@@ -20,6 +20,13 @@ const PREVIEW: BuildPreview = {
   build_cost: 570000,
   maintenance_per_tick: 25,
   fuel_per_leg: 200,
+  blocker: null,
+};
+
+// The backend's verdict when credits do not cover the cost (SHB-017).
+const UNAFFORDABLE: BuildPreview = {
+  ...PREVIEW,
+  blocker: { kind: "insufficient-credits", required: 570000, available: 100 },
 };
 
 beforeEach(() => vi.clearAllMocks());
@@ -28,20 +35,20 @@ beforeEach(() => vi.clearAllMocks());
 
 describe("buildBlockReason", () => {
   it("asks for both blocks when a selection is missing", () => {
-    expect(buildBlockReason(null, null, null, 1_000_000)).toBe("shipyard.builder.choose-blocks");
-    expect(buildBlockReason("e", null, null, 1_000_000)).toBe("shipyard.builder.choose-blocks");
+    expect(buildBlockReason(null, null, null)).toBe("shipyard.builder.choose-blocks");
+    expect(buildBlockReason("e", null, null)).toBe("shipyard.builder.choose-blocks");
   });
 
   it("returns null while the preview is still loading", () => {
-    expect(buildBlockReason("e", "p", null, 0)).toBeNull();
+    expect(buildBlockReason("e", "p", null)).toBeNull();
   });
 
-  it("blocks as unaffordable when build cost exceeds credits", () => {
-    expect(buildBlockReason("e", "p", PREVIEW, 100)).toBe("shipyard.builder.unaffordable");
+  it("DEBT-018: shows the backend's insufficient-credits blocker as unaffordable", () => {
+    expect(buildBlockReason("e", "p", UNAFFORDABLE)).toBe("shipyard.builder.unaffordable");
   });
 
-  it("allows the build when credits cover the cost", () => {
-    expect(buildBlockReason("e", "p", PREVIEW, 570000)).toBeNull();
+  it("DEBT-018: allows the build when the backend reports no blocker", () => {
+    expect(buildBlockReason("e", "p", PREVIEW)).toBeNull();
   });
 });
 
@@ -92,7 +99,21 @@ describe("useShipyard", () => {
     expect(result.current.errorMessage).toBeNull();
   });
 
-  it("blocks the build and surfaces the reason when unaffordable", async () => {
+  it("DEBT-018: blocks the build on the backend's verdict, whatever the credits it was handed", async () => {
+    vi.mocked(gateway.previewBuild).mockResolvedValue(UNAFFORDABLE);
+
+    const { result } = renderHook(() => useShipyard(1_000_000));
+    act(() => {
+      result.current.selectEngine("chemical-mk1");
+      result.current.selectPayload("passenger-1");
+    });
+
+    await waitFor(() => expect(result.current.preview).toEqual(UNAFFORDABLE));
+    expect(result.current.canBuild).toBe(false);
+    expect(result.current.reason).toBe("shipyard.builder.unaffordable");
+  });
+
+  it("DEBT-018: does not block on its own arithmetic when the backend reports no blocker", async () => {
     vi.mocked(gateway.previewBuild).mockResolvedValue(PREVIEW);
 
     const { result } = renderHook(() => useShipyard(100));
@@ -102,8 +123,60 @@ describe("useShipyard", () => {
     });
 
     await waitFor(() => expect(result.current.preview).toEqual(PREVIEW));
+    expect(result.current.canBuild).toBe(true);
+    expect(result.current.reason).toBeNull();
+  });
+
+  it("DEBT-018: does not allow building before the backend has answered", async () => {
+    let answer: (preview: BuildPreview) => void = () => {};
+    vi.mocked(gateway.previewBuild).mockReturnValue(
+      new Promise((resolve) => {
+        answer = resolve;
+      }),
+    );
+
+    const { result } = renderHook(() => useShipyard(1_000_000));
+    act(() => {
+      result.current.selectEngine("chemical-mk1");
+      result.current.selectPayload("passenger-1");
+    });
+
+    expect(result.current.reason).toBeNull();
     expect(result.current.canBuild).toBe(false);
-    expect(result.current.reason).toBe("shipyard.builder.unaffordable");
+
+    await act(async () => answer(PREVIEW));
+    expect(result.current.canBuild).toBe(true);
+  });
+
+  it("DEBT-018: does not allow building when the preview could not be fetched", async () => {
+    vi.mocked(gateway.previewBuild).mockRejectedValue(new Error("EngineNotFound"));
+
+    const { result } = renderHook(() => useShipyard(1_000_000));
+    act(() => {
+      result.current.selectEngine("warp");
+      result.current.selectPayload("passenger-1");
+    });
+
+    await waitFor(() => expect(result.current.errorMessage).toBe("EngineNotFound"));
+    expect(result.current.canBuild).toBe(false);
+  });
+
+  it("DEBT-018: asks the backend again when the credits change", async () => {
+    vi.mocked(gateway.previewBuild).mockResolvedValueOnce(UNAFFORDABLE).mockResolvedValue(PREVIEW);
+
+    const { result, rerender } = renderHook(({ credits }) => useShipyard(credits), {
+      initialProps: { credits: 100 },
+    });
+    act(() => {
+      result.current.selectEngine("chemical-mk1");
+      result.current.selectPayload("passenger-1");
+    });
+    await waitFor(() => expect(result.current.reason).toBe("shipyard.builder.unaffordable"));
+
+    rerender({ credits: 600_000 });
+
+    await waitFor(() => expect(result.current.canBuild).toBe(true));
+    expect(gateway.previewBuild).toHaveBeenCalledTimes(2);
   });
 
   it("surfaces an error message when the preview fetch rejects", async () => {

@@ -15,9 +15,10 @@
 > debits the combined build cost, and spawns the ship idle at Earth.
 > `preview_build` (SHB-017) is a pure read — it derives the candidate's stats
 > and costs without creating a ship or charging credits, so it carries no
-> credit error. `scrap_ship` (SHB-040/041) removes an idle ship; `ShipNotIdle`
-> rejects a ship that is loading or in transit (a scrappable ship must be idle
-> and therefore unassigned). The code is distinct from `LogisticsError::ShipBusy`
+> credit error: an unaffordable candidate is a successful preview whose
+> `blocker` says so (SHB-017). `scrap_ship` (SHB-040/041) removes an idle
+> ship; `ShipNotIdle` rejects a ship that is loading or in transit (a
+> scrappable ship must be idle and therefore unassigned). The code is distinct from `LogisticsError::ShipBusy`
 > so the composite `TickWorldError` keeps unique discriminants (error-model.md).
 > `ShipNotFound` is shared by name with `LogisticsError::ShipNotFound`: identical
 > concept, identical wire shape (`{ code, ship_id }`), so the FE maps both to one
@@ -102,6 +103,12 @@ struct PayloadSpec {
     build_cost: Credits,
 }
 
+// Why a previewed candidate cannot be built right now (SHB-017). Tagged by
+// `kind` in kebab-case (`insufficient-credits`), like `EligibilityBlocker`.
+enum BuildBlocker {
+    InsufficientCredits { required: Credits, available: Credits },
+}
+
 // `preview_build` result (SHB-017): the derived stats the builder previews
 // for an un-built candidate. `speed` is the power/size ratio the view renders
 // (e.g. 1.0, 0.5); `maintenance_per_tick` is the new-block (age 0) figure.
@@ -111,6 +118,7 @@ struct BuildPreview {
     build_cost: Credits,
     maintenance_per_tick: Credits,
     fuel_per_leg: Credits,
+    blocker: Option<BuildBlocker>, // null iff the candidate can be built (SHB-017)
 }
 
 // Additive extension to the existing `WorldSnapshot` (owned by the logistics
@@ -145,3 +153,4 @@ struct WorldSnapshot {
 
 - 2026-06-27 — Added by `ship-builder` (SHB): `build_ship`, `preview_build`, `scrap_ship`. `WorldSnapshot` gains `engine_catalog` + `payload_catalog`, and each `Ship` gains `engine` (`ShipEngine`) + `payload` (`ShipPayload`) with per-block `age`. New shared types: `ShipEngine`, `ShipPayload`, `PayloadType`, `Tier`, `EngineCatalogEntry`, `PayloadCatalogEntry`, `BuildPreview`.
 - 2026-06-27 — Reconciled with implementation: catalog wire types are `EngineSpec` / `PayloadSpec` (not `EngineCatalogEntry` / `PayloadCatalogEntry`); `scrap_ship` busy error is `ShipNotIdle` (distinct code from `LogisticsError::ShipBusy`).
+- 2026-10-04 — `BuildPreview` gains `blocker` (`BuildBlocker`): the preview carries the affordability verdict (SHB-017), so the frontend no longer compares cost and credits.

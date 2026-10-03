@@ -10,8 +10,8 @@ pub mod infrastructure;
 pub use application::FleetError;
 pub use domain::{
     engine_fuel, engine_maintenance, payload_maintenance, payload_mass, payload_revenue, speed,
-    transit_ticks, AgingTicks, BalanceConfig, BuildPreview, EconomyConfig, EngineSpec,
-    FittedEngine, FittedPayload, PayloadSpec, PayloadType, Ship, ShipEngine, ShipPayload,
-    ShipState, ShipView, Tier, TimeConfig,
+    transit_ticks, AgingTicks, BalanceConfig, BuildBlocker, BuildPreview, EconomyConfig,
+    EngineSpec, FittedEngine, FittedPayload, PayloadSpec, PayloadType, Ship, ShipEngine,
+    ShipPayload, ShipState, ShipView, Tier, TimeConfig,
 };
 pub use infrastructure::load_balance;

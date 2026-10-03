@@ -1,22 +1,33 @@
-import { type BuildPreview, buildShip, previewBuild } from "@/infra/gateway/world";
+import {
+  type BuildBlocker,
+  type BuildPreview,
+  buildShip,
+  previewBuild,
+} from "@/infra/gateway/world";
 import { logger } from "@/infra/logger";
 import { useCallback, useEffect, useState } from "react";
 
+/** Pure presenter: backend build blocker → i18n key (F27). */
+function blockerReason(blocker: BuildBlocker): string {
+  switch (blocker.kind) {
+    case "insufficient-credits":
+      return "shipyard.builder.unaffordable";
+  }
+}
+
 /**
  * Why the Build control is blocked, as an i18n key (SHB-061). `null` means the
- * build is allowed. Pure mapping — the component renders `t(reason)`, it never
- * inspects the raw figures.
+ * build is allowed. Whether the candidate can be built is the backend's verdict
+ * (`preview.blocker`); this only maps it, and reports a missing selection.
  */
 export function buildBlockReason(
   engineId: string | null,
   payloadId: string | null,
   preview: BuildPreview | null,
-  credits: number,
 ): string | null {
   if (!engineId || !payloadId) return "shipyard.builder.choose-blocks";
-  if (!preview) return null;
-  if (preview.build_cost > credits) return "shipyard.builder.unaffordable";
-  return null;
+  if (!preview?.blocker) return null;
+  return blockerReason(preview.blocker);
 }
 
 /**
@@ -31,7 +42,9 @@ export function useShipyard(credits: number) {
   const [isBusy, setIsBusy] = useState(false);
   const [errorMessage, setErrorMessage] = useState<string | null>(null);
 
-  // Refetch the derived preview whenever a complete pair is selected (SHB-017).
+  // Refetch the derived preview whenever a complete pair is selected (SHB-017)
+  // and whenever the credits change, so the backend's verdict (SHB-017) follows
+  // the wallet. `credits` is only a trigger: nothing here reads its value.
   useEffect(() => {
     if (!engineId || !payloadId) {
       setPreview(null);
@@ -52,10 +65,11 @@ export function useShipyard(credits: number) {
     return () => {
       isCurrent = false;
     };
-  }, [engineId, payloadId]);
+  }, [engineId, payloadId, credits]);
 
-  const reason = buildBlockReason(engineId, payloadId, preview, credits);
-  const canBuild = reason === null && !isBusy;
+  const reason = buildBlockReason(engineId, payloadId, preview);
+  // Building waits for the backend's verdict: no preview, no build.
+  const canBuild = preview !== null && reason === null && !isBusy;
 
   // Returns whether the build succeeded, so the caller (BuildView) can close
   // the overlay only on success and keep it open with the error otherwise.

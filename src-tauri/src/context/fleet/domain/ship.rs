@@ -72,6 +72,26 @@ pub struct ShipView {
     pub state: ShipState,
 }
 
+/// Why a candidate cannot be built right now (SHB-017). Serialized with a
+/// kebab-case `kind` tag so the FE narrows on `blocker.kind`.
+#[derive(Debug, Clone, Serialize, PartialEq, Eq, specta::Type)]
+#[serde(tag = "kind", rename_all = "kebab-case")]
+pub enum BuildBlocker {
+    /// Current credits are below the combined build cost (SHB-012).
+    InsufficientCredits { required: i64, available: i64 },
+}
+
+impl BuildBlocker {
+    /// The one affordability rule (SHB-012): a build is blocked when credits
+    /// do not cover its cost. The preview reports it; the build enforces it.
+    pub fn for_cost(cost: i64, available: i64) -> Option<Self> {
+        (available < cost).then_some(Self::InsufficientCredits {
+            required: cost,
+            available,
+        })
+    }
+}
+
 /// Derived stats for an un-built candidate (SHB-017), shown by the builder
 /// before committing. `speed` is the rendered `power / size` ratio; the money
 /// fields are credits.
@@ -82,6 +102,8 @@ pub struct BuildPreview {
     pub build_cost: i64,
     pub maintenance_per_tick: i64,
     pub fuel_per_leg: i64,
+    /// Present iff the candidate cannot be built right now (SHB-017).
+    pub blocker: Option<BuildBlocker>,
 }
 
 /// Ship speed (SHB-020): engine power ÷ payload size.

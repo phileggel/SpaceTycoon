@@ -8,6 +8,30 @@ the pull request that resolves it.
 
 ---
 
+## 2026-10-04 — DEBT-026 — a line with one leg reads "1 legs"
+
+**Found by:** manual (first visual proof of the main view, branch `chore/debt-006-screenshot-tooling`)
+
+**Where:** `src/features/main/Main.tsx` (`main.lines.legs`), `src/infra/i18n/locales/en.json`
+
+**Severity:** 🔵
+
+**Observation:** The leg count under a line's name is one fixed string with a number in it, so a single-leg line shows "1 legs" (visible in `screenshots/Main-dark-blocked.png`). The i18n helper has no plural form.
+
+---
+
+## 2026-10-04 — DEBT-025 — after a failed load the main view still says "Loading world…"
+
+**Found by:** manual (first visual proof of the main view, branch `chore/debt-006-screenshot-tooling`)
+
+**Where:** `src/features/main/Main.tsx` (the `world === null` branch)
+
+**Severity:** 🔵
+
+**Observation:** When the first snapshot cannot be fetched, the view shows the error alert and, under it, "Loading world…" for ever: the same `world === null` covers "not loaded yet" and "could not load", and nothing offers to try again (`screenshots/Main-dark-error.png`).
+
+---
+
 ## 2026-10-04 — DEBT-024 — a docs-only pull request waits on the whole pipeline
 
 **Found by:** manual (branch `docs/queue-2026-10-04`, gh#12)
@@ -197,18 +221,6 @@ the pull request that resolves it.
 **Severity:** 🔵
 
 **Observation:** Error/destructive surfaces use raw `text-red-100` / `border-red-400/60` / `bg-red-950/40` rather than a shared M3 error token (e.g. a `text-error` alias). The pattern pre-dates this branch (the main error alert); the SHB builder + scrap-confirm follow it for consistency. Best fixed as one M3-token migration across all error surfaces, not per-component.
-
----
-
-## 2026-06-07 — DEBT-006 — visual proof not captured for the Main UI (infra absent)
-
-**Found by:** manual (Phase 3) (branch `feat/ship-lines` @ `0ca24be`)
-
-**Where:** src/features/main/Main.tsx / scripts/visual-proof-capture.mjs
-
-**Severity:** 🔵
-
-**Observation:** `/visual-proof` was skipped for this feature: Playwright is not installed and there is no per-component preview harness, so capturing screenshots of the idle / running / ineligible-with-reason states would require a one-time `/setup`-style bootstrap. The states are behaviour-verified by the 9 `Main.integration.test.tsx` integration tests in the interim. A future `/setup-visual-proof` would install Playwright + a preview harness and let the screenshot artifact be generated.
 
 ---
 

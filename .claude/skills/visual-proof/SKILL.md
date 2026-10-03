@@ -34,7 +34,7 @@ Automate the visual proof workflow defined in `docs/frontend-visual-proof.md` �
 
 Read `.claude/visual-proof.json`.
 
-**If present**: load `vite_preview_port`, `vite_preview_host`, `global_css_import`, `i18n_import`. Proceed to Step 1.
+**If present**: load `vite_preview_port`, `vite_preview_host`, `global_css_import`, `i18n_import` and `schemes` (the themes the app ships; `["light", "dark"]` when absent). Proceed to Step 1.
 
 **If absent**, discover from the project:
 
@@ -50,9 +50,12 @@ Write `.claude/visual-proof.json`:
   "vite_preview_port": 1422,
   "vite_preview_host": "127.0.0.1",
   "global_css_import": "src/index.css",
-  "i18n_import": "src/infra/i18n/index.ts"
+  "i18n_import": "src/infra/i18n/index.ts",
+  "schemes": ["light", "dark"]
 }
 ```
+
+`schemes` lists the themes to capture: both by default, one when the app ships a single theme.
 
 **Never overwrite** this file once written — it is project-owned.
 
@@ -120,7 +123,7 @@ Read the component file in full. Read `src/bindings.ts` for generated TypeScript
 - Import global CSS from the converted `global_css_import` path.
 - For each requested state, render the component with **hardcoded, realistic mock data** derived from the contract and bindings — no invented types.
 - Wrap each state in `<div id="state-{name}" style={{ padding: 24 }}>` for Playwright targeting (the `id` selector strategy here matches F25 / E4 — see Critical Rules).
-- **No `invoke()` calls** — all data is hardcoded props or mocked Zustand stores.
+- **No real `invoke()` calls** — data is hardcoded props or mocked stores. A component that fetches its own data through a hook (no props to hand it) gets a **mocked backend** instead: call `mockIPC` from `@tauri-apps/api/mocks` with `{ shouldMockEvents: true }`, return one hardcoded fixture per state typed from `src/bindings.ts`, and throw for an error state. Read the state from `?state=` (the capture loads the page once per state) and render only that state's `<div id="state-{name}">`.
 - **If the component imports `react-router` hooks (`useNavigate`, `useLocation`) or other context hooks**, wrap each state in the required provider with mock values. Otherwise the component throws at render time and Playwright captures a blank `#state-{name}` — silent failure mode.
 
 Example (adapt to the real component interface):
@@ -194,8 +197,12 @@ until curl -sf http://{vite_preview_host}:{vite_preview_port}/preview.html >/dev
 Run the capture (pass mask selectors via `VP_MASK` if the user provided any, comma-separated):
 
 ```bash
-VP_PORT={vite_preview_port} VP_HOST={vite_preview_host} VP_NAME={ComponentName} VP_STATES={state1,state2,...} node scripts/visual-proof-capture.mjs
+VP_PORT={vite_preview_port} VP_HOST={vite_preview_host} VP_NAME={ComponentName} VP_STATES={state1,state2,...} VP_SCHEMES={scheme1,scheme2} node scripts/visual-proof-capture.mjs
 ```
+
+`VP_SCHEMES` is the config's `schemes`, comma-separated. A component that draws on a canvas needs time for its first frame: add `VP_SETTLE_MS=1500`.
+
+A console error is expected when a state is an error state the component logs; any other one is a finding.
 
 Stop Vite — **always run this, even if the capture step failed**, otherwise Vite leaks. The `lsof | xargs kill` pipeline is the canonical port-kill idiom; splitting loses the PID context:
 
@@ -273,10 +280,10 @@ Add a `Video clips ({count}):` section listing each `.webm` file before the clea
 ## Critical Rules
 
 1. **Never commit `preview.html` or `src/__preview__/`** — always deleted before the final commit.
-2. **No `invoke()` in preview** — all data must be hardcoded props or mocked stores.
+2. **No real `invoke()` in preview** — data is hardcoded props, mocked stores, or a `mockIPC` backend returning hardcoded fixtures.
 3. **`.claude/visual-proof.json` is project-owned** — never overwrite once written.
 4. **Screenshots go to `screenshots/`** — intentionally git-tracked for visual history.
-5. **Always capture both light and dark mode** — one set of screenshots per colour scheme.
+5. **Capture every theme the app ships** — one set of screenshots per entry of the config's `schemes`.
 6. **Real imports only** — real i18n, real CSS, real component. No stubs or placeholders.
 7. **Convert config paths to relative imports** — strip leading `src/`, prefix with `../`.
 8. **Target preview elements by `id`, never by `aria-label` or text content** — locale-invariant and refactor-stable (see E4 in `docs/e2e-rules.md`, F25 in `docs/frontend-rules.md`).

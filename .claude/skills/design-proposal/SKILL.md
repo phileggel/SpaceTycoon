@@ -10,8 +10,8 @@ The proposal is the screenshot the human confirms before the work starts
 (`docs/workflow.md` § 4). It shows the target state with the real components and
 tokens, so what they approve is what ships.
 
-The capture needs Playwright. If it is not installed, stop and say so: installing it
-is an entry of its own (DEBT-006), never a side effect of a proposal.
+The capture needs Playwright (a dev dependency; its browser is installed once per
+machine with `npx playwright install chromium`).
 
 ## Step 1 — Read the task
 
@@ -37,10 +37,11 @@ for a proposal; the preview is disposable.
 wait until the preview answers, capture, stop Vite.
 
 ```bash
-VP_PORT={port} VP_HOST={host} VP_NAME={id} VP_STATES={state1,state2} VP_OUT_DIR=screenshots/design node scripts/visual-proof-capture.mjs
+VP_PORT={port} VP_HOST={host} VP_NAME={id} VP_STATES={state1,state2} VP_SCHEMES={schemes} VP_OUT_DIR=screenshots/design node scripts/visual-proof-capture.mjs
 ```
 
-Produces `screenshots/design/{id}-{light|dark}-{state}.png`. Delete `preview.html` and
+`{schemes}` is the `schemes` list of `.claude/visual-proof.json`, comma-separated.
+Produces `screenshots/design/{id}-{scheme}-{state}.png`. Delete `preview.html` and
 `src/__preview__/` afterwards.
 
 ## Step 4 — Write the note

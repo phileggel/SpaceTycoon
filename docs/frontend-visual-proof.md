@@ -3,8 +3,9 @@
 > Required by F18 in [`frontend-rules.md`](frontend-rules.md) § Tests.
 
 Any change that touches a `.tsx`, `.css`, or visual asset file **MUST** include committed
-screenshots in `screenshots/` before merging. Screenshots must always cover both **light and
-dark mode**. Use `/visual-proof` to automate the full capture workflow.
+screenshots in `screenshots/` before merging. Screenshots cover every theme the app ships —
+today **dark only** (`schemes` in `.claude/visual-proof.json`). Use `/visual-proof` to automate
+the full capture workflow.
 
 ---
 
@@ -22,10 +23,10 @@ Then screenshot at least one screen that _consumes_ the modified code as a non-r
 
 | Change type                                                          | Required artefact                                   |
 | -------------------------------------------------------------------- | --------------------------------------------------- |
-| New component or layout change                                       | Screenshot of every affected state, light + dark    |
+| New component or layout change                                       | Screenshot of every affected state, in each theme   |
 | Interaction (hover, animation, modal open/close, loading transition) | Playwright video clip saved as `.webm`              |
-| Shared / design-system component                                     | Screenshot of 2–3 distinct call sites, light + dark |
-| Dark mode                                                            | **Always required** — capture both modes every time |
+| Shared / design-system component                                     | Screenshot of 2–3 distinct call sites, each theme   |
+| A second theme                                                       | Add it to `schemes`; every capture then covers both |
 
 **States to cover for every component:** idle · loading · results/content · empty · error.
 
@@ -42,7 +43,8 @@ On first run, `/visual-proof` discovers and writes `.claude/visual-proof.json`:
   "vite_preview_port": 1422,
   "vite_preview_host": "127.0.0.1",
   "global_css_import": "src/styles/index.css",
-  "i18n_import": "src/infra/i18n/index.ts"
+  "i18n_import": "src/infra/i18n/index.ts",
+  "schemes": ["dark"]
 }
 ```
 
@@ -50,6 +52,9 @@ On first run, `/visual-proof` discovers and writes `.claude/visual-proof.json`:
 - **`vite_preview_host`**: default `127.0.0.1`. Set to `0.0.0.0` for WSL2 / VM access.
 - **`global_css_import`**: path from project root to the global CSS entry point.
 - **`i18n_import`**: path from project root to the i18n initializer.
+- **`schemes`**: the themes to capture. The app ships a single dark theme.
+
+The browser Playwright drives is installed once per machine: `npx playwright install chromium`.
 
 ---
 
@@ -142,7 +147,7 @@ function PreviewModalPanel({ title, children, footer }) {
 Wrap it in a `min-h-screen bg-{surface-container}` outer container so the dark-mode tone
 matches the production card surface, not page-level near-black.
 
-### 2 — Capture with Playwright (light + dark)
+### 2 — Capture with Playwright
 
 Start the Vite dev server on the configured port:
 
@@ -150,59 +155,25 @@ Start the Vite dev server on the configured port:
 npx vite --port {vite_preview_port} --host {vite_preview_host}
 ```
 
-Run Playwright against the preview page. Iterate over both colour schemes and capture each state
-element individually:
+Run the capture script. It loads the preview once per theme and per state
+(`preview.html?state={name}&theme=dark`) and screenshots the `#state-{name}` element:
 
-```js
-for (const scheme of ["light", "dark"]) {
-  const context = await browser.newContext({
-    colorScheme: scheme,
-    viewport: { width: 1600, height: 900 },
-  });
-  const page = await context.newPage();
-
-  await page.goto(
-    `http://{vite_preview_host}:{vite_preview_port}/preview.html`,
-    {
-      waitUntil: "domcontentloaded",
-    },
-  );
-  await page.waitForSelector("#state-idle", { timeout: 10000 });
-
-  for (const state of ["idle", "loading", "error"]) {
-    const el = page.locator(`#state-${state}`);
-    await el.screenshot({
-      path: `screenshots/{ComponentName}-${scheme}-${state}.png`,
-    });
-  }
-}
+```bash
+VP_PORT={vite_preview_port} VP_HOST={vite_preview_host} VP_NAME={ComponentName} VP_STATES=idle,loading,error VP_SCHEMES=dark node scripts/visual-proof-capture.mjs
 ```
 
-Use `domcontentloaded` + `waitForSelector` instead of `networkidle` — more reliable for
-frontend hydration, and `networkidle` is officially discouraged in Playwright.
-
-For interaction clips, use video recording:
-
-```js
-const context = await browser.newContext({
-  colorScheme: "light",
-  recordVideo: { dir: "screenshots/" },
-});
-```
+A preview may render every state on one page, or only the one named in `?state=` — the second is how
+a component that fetches its own data gets a different mocked backend per state (`mockIPC` from
+`@tauri-apps/api/mocks`, one hardcoded fixture per state). A state that cannot be captured fails the
+run. A component that draws on a canvas needs `VP_SETTLE_MS=1500` for its first frame.
 
 ### 3 — Console error monitoring (bug discovery)
 
-Attach a console listener before navigation to catch any runtime errors during render:
-
-```js
-page.on("console", (msg) => {
-  if (msg.type() === "error") consoleErrors.push({ scheme, text: msg.text() });
-});
-```
-
-If errors are found, write them to `screenshots/.console-errors.json` and report them. This makes
-`/visual-proof` useful as a **bug discovery tool** even on unmodified components — run it on any
-component you suspect has render errors, missing translations, or broken data shapes.
+The script records every console error raised while a state renders and writes them to
+`screenshots/.console-errors.json` (never committed). An error state the component logs on purpose
+is expected there; anything else is a finding. This makes `/visual-proof` useful as a **bug discovery
+tool** even on unmodified components — run it on any component you suspect has render errors, missing
+translations, or broken data shapes.
 
 ### 4 — Commit the artefacts
 

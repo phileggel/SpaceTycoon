@@ -42,18 +42,17 @@ shipped and been judged. Also waiting until then: worker offload for heavy mutat
 <!-- reference only in the pull request that ships its entry, and stops when the list -->
 <!-- is empty. It adds or reorders only what the owner validated in /whats-next. -->
 
-1. DEBT-006
-2. DEBT-018
-3. DEBT-019
-4. TODO-003
-5. DEBT-020
-6. DEBT-021
-7. TODO-005
-8. DEBT-022
-9. DEBT-002
-10. DEBT-005
-11. TODO-001
-12. TODO-002
+1. DEBT-018
+2. DEBT-019
+3. TODO-003
+4. DEBT-020
+5. DEBT-021
+6. TODO-005
+7. DEBT-022
+8. DEBT-002
+9. DEBT-005
+10. TODO-001
+11. TODO-002
 
 ---
 

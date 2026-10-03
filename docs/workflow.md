@@ -95,7 +95,7 @@ pushes; CI builds the draft; the owner publishes it.
 
 Before **any** change to what the player sees — a new screen, a moved or added control,
 a changed layout or wording — the agent renders the target state with the real
-components and tokens (`/design-proposal`): `screenshots/design/{id}-{state}.png` plus a
+components and tokens (`/design-proposal`): `screenshots/design/{id}-{scheme}-{state}.png` plus a
 five-line note (what moves, is added, is removed, stays). The screenshots are shown in
 chat; nothing is built until the owner says yes. The yes sets the entry's `Design` line
 to `validated`. On a no, what the owner wants becomes an open question on the entry and

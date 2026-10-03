@@ -70,7 +70,8 @@ struct WorldSnapshot {
     credits: Credits,
     bodies: Vec<Body>,
     routes: Vec<Route>,
-    ships: Vec<ShipView>,                  // SHB: resolved engine + payload + age
+    ships: Vec<ShipView>,                  // SHB: resolved engine + payload + age, plus `line_id`,
+                                           // `can_scrap`, `can_unassign` (fleet contract)
     lines: Vec<Line>,
     line_eligibilities: Vec<LineEligibility>,
     engine_catalog: Vec<EngineSpec>,       // SHB-060 (fleet contract)
@@ -92,3 +93,4 @@ struct WorldSnapshot {
 
 - 2026-06-06 — Added by `ship-lines` (LIN): `assign_ship_to_line`, `unassign_ship`. Removed `assign_ship_to_route`. `WorldSnapshot` gains `lines` + `line_eligibilities` (drops `route_eligibilities`); `ShipState.Loading` / `InTransit` gain `line_id`. `LineEligibility.blocker` modeled as `Option<EligibilityBlocker>` (matches existing route-eligibility shape; per contract-reviewer).
 - 2026-06-27 — Amended by `ship-builder` (SHB): `ShipState.Loading` gains `dwell_ticks` (SHB-051); `WorldSnapshot.ships` becomes `Vec<ShipView>` and the snapshot gains `engine_catalog` + `payload_catalog` (shapes owned by the fleet contract).
+- 2026-10-04 — Each ship in `WorldSnapshot.ships` reports `line_id` and `can_unassign` (LIN-044); shapes owned by the fleet contract.

@@ -172,20 +172,24 @@ impl World {
                 ship_id: ship_id.to_string(),
             })?;
 
-        match &self.ships[index].state {
-            ShipState::IdleAtBody { .. } => Err(LogisticsError::ShipNotAssigned {
+        if !self.ships[index].can_unassign() {
+            return Err(LogisticsError::ShipNotAssigned {
                 ship_id: ship_id.to_string(),
-            }),
+            });
+        }
+
+        match &self.ships[index].state {
             ShipState::Loading { body_id, .. } => {
                 let body_id = body_id.clone();
                 self.ships[index].state = ShipState::IdleAtBody { body_id };
-                Ok(())
             }
             ShipState::InTransit { .. } => {
                 self.unassign_pending.insert(ship_id.to_string());
-                Ok(())
             }
+            // Refused above: an idle ship runs no line.
+            ShipState::IdleAtBody { .. } => {}
         }
+        Ok(())
     }
 
     /// Derived stats for an un-built candidate (SHB-017), with the verdict on
@@ -268,7 +272,7 @@ impl World {
                 ship_id: ship_id.to_string(),
             })?;
 
-        if !matches!(self.ships[index].state, ShipState::IdleAtBody { .. }) {
+        if !self.ships[index].can_scrap() {
             return Err(FleetError::ShipNotIdle);
         }
 
@@ -472,6 +476,9 @@ impl World {
             engine: ShipEngine::resolve(engine, ship.engine.age),
             payload: ShipPayload::resolve(payload, ship.payload.age),
             state: ship.state.clone(),
+            line_id: ship.line_id().map(str::to_string),
+            can_scrap: ship.can_scrap(),
+            can_unassign: ship.can_unassign(),
         }
     }
 
@@ -1460,6 +1467,61 @@ mod build_tests {
             .expect_err("a loading/in-motion ship cannot be scrapped");
         assert!(matches!(err, FleetError::ShipNotIdle));
         assert_eq!(world.ships.len(), 1, "ship not removed on rejected scrap");
+    }
+
+    // DEBT-019: the snapshot tells the view what an idle ship may do, and the
+    // commands agree with it.
+    #[test]
+    fn test_snapshot_says_an_idle_ship_can_be_scrapped_and_not_unassigned() {
+        let mut world = world_with_credits(0);
+        let view = world.snapshot().ships.remove(0);
+        assert!(view.can_scrap);
+        assert!(!view.can_unassign);
+        assert_eq!(view.line_id, None);
+
+        assert!(world.unassign_ship("ship1").is_err());
+        assert!(world.scrap_ship("ship1").is_ok());
+    }
+
+    // DEBT-019: same for a ship running a line.
+    #[test]
+    fn test_snapshot_says_an_assigned_ship_can_be_unassigned_and_not_scrapped() {
+        let mut world = world_with_credits(0);
+        world
+            .assign_ship_to_line("ship1", "ferry-line")
+            .expect("assign");
+        let view = world.snapshot().ships.remove(0);
+        assert!(!view.can_scrap);
+        assert!(view.can_unassign);
+        assert_eq!(view.line_id.as_deref(), Some("ferry-line"));
+
+        assert!(world.scrap_ship("ship1").is_err());
+        assert!(world.unassign_ship("ship1").is_ok());
+    }
+
+    // DEBT-019: and for a ship in transit — the flag and the commands agree.
+    #[test]
+    fn test_snapshot_and_commands_agree_for_a_ship_in_transit() {
+        let mut world = world_with_credits(0);
+        world
+            .assign_ship_to_line("ship1", "ferry-line")
+            .expect("assign");
+        for _ in 0..20 {
+            if matches!(world.ships[0].state, ShipState::InTransit { .. }) {
+                break;
+            }
+            world.advance_tick();
+        }
+        assert!(matches!(world.ships[0].state, ShipState::InTransit { .. }));
+
+        let view = world.snapshot().ships.remove(0);
+        assert!(!view.can_scrap);
+        assert!(view.can_unassign);
+        assert!(world.scrap_ship("ship1").is_err());
+        assert!(world.unassign_ship("ship1").is_ok());
+        // LIN-044/046: it stays assigned until it arrives; asking again is accepted.
+        assert!(world.snapshot().ships[0].can_unassign);
+        assert!(world.unassign_ship("ship1").is_ok());
     }
 
     #[test]

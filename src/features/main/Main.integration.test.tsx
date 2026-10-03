@@ -31,8 +31,14 @@ import * as gateway from "@/infra/gateway/world";
 import { Main } from "./Main";
 
 // A resolved fleet ship (ShipView) carrying the baseline engine + payload.
-function makeShip(state: ShipView["state"]): ShipView {
+// The flags default to what the backend sends for that state; a test that
+// checks the view reads the flags (not the state) overrides them.
+function makeShip(state: ShipView["state"], flags: Partial<ShipView> = {}): ShipView {
+  const lineId = state.kind === "IdleAtBody" ? null : state.line_id;
   return {
+    line_id: lineId,
+    can_scrap: lineId === null,
+    can_unassign: lineId !== null,
     id: "ship1",
     name: "Pioneer",
     engine: {
@@ -46,6 +52,7 @@ function makeShip(state: ShipView["state"]): ShipView {
     },
     payload: { id: "passenger-1", payload_type: "passenger", size: 1, capacity: 10, age: 0 },
     state,
+    ...flags,
   };
 }
 
@@ -330,6 +337,72 @@ describe("Main component", () => {
 
     await screen.findByTestId("main-unassign-ship1");
     expect(screen.queryByTestId("main-scrap-ship1")).not.toBeInTheDocument();
+  });
+
+  // ── DEBT-019: the view shows what the backend says a ship may do ─────────
+
+  it("DEBT-019: offers no scrap control for an idle ship the backend says cannot be scrapped", async () => {
+    const snapshot = makeSnapshot({
+      ships: [makeShip({ kind: "IdleAtBody", body_id: "earth" }, { can_scrap: false })],
+    });
+    vi.mocked(gateway.getWorldSnapshot).mockResolvedValue(snapshot);
+
+    render(<Main />);
+
+    await screen.findByTestId("main-ship-ship1");
+    expect(screen.queryByTestId("main-scrap-ship1")).not.toBeInTheDocument();
+  });
+
+  it("DEBT-019: offers no unassign control when the backend says the ship cannot be unassigned", async () => {
+    const snapshot = makeSnapshot({
+      ships: [
+        makeShip(
+          {
+            kind: "Loading",
+            line_id: "line-alpha",
+            route_id: "r1",
+            body_id: "earth",
+            dwell_ticks: 0,
+          },
+          { can_unassign: false },
+        ),
+      ],
+    });
+    vi.mocked(gateway.getWorldSnapshot).mockResolvedValue(snapshot);
+
+    render(<Main />);
+
+    await screen.findByTestId("main-ship-ship1");
+    expect(screen.queryByTestId("main-unassign-ship1")).not.toBeInTheDocument();
+  });
+
+  it("DEBT-019: offers unassign and no scrap for an idle ship when the flags say so", async () => {
+    const snapshot = makeSnapshot({
+      ships: [
+        makeShip(
+          { kind: "IdleAtBody", body_id: "earth" },
+          { can_scrap: false, can_unassign: true },
+        ),
+      ],
+    });
+    vi.mocked(gateway.getWorldSnapshot).mockResolvedValue(snapshot);
+
+    render(<Main />);
+
+    expect(await screen.findByTestId("main-unassign-ship1")).toBeInTheDocument();
+    expect(screen.queryByTestId("main-scrap-ship1")).not.toBeInTheDocument();
+  });
+
+  it("DEBT-019: names the line the backend says the ship runs", async () => {
+    const snapshot = makeSnapshot({
+      ships: [makeShip({ kind: "IdleAtBody", body_id: "earth" }, { line_id: "line-beta" })],
+    });
+    vi.mocked(gateway.getWorldSnapshot).mockResolvedValue(snapshot);
+
+    render(<Main />);
+
+    const status = await screen.findByTestId("main-ship-status-ship1");
+    expect(status.textContent).toContain("Beta Circuit");
   });
 
   // ── Tick speed control (replaces the manual advance-tick button) ─────────

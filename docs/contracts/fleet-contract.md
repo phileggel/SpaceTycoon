@@ -35,13 +35,18 @@
 ```rust
 // Ship now carries its fitted engine + payload (resolved for display) and
 // each block's in-service age. Extends the pre-V0 Ship; `state` is unchanged
-// (defined in the logistics contract).
-struct Ship {
+// (defined in the logistics contract). It also says what the player may do
+// with it, so the view offers each control on the backend's verdict. This is
+// the wire shape; the logistics contract and the bindings name it `ShipView`.
+struct ShipView {
     id: ShipId,
     name: String,
     engine: ShipEngine,
     payload: ShipPayload,
     state: ShipState,
+    line_id: Option<LineId>, // the line the ship runs, null when idle (LIN-044)
+    can_scrap: bool,         // idle and unassigned (SHB-041)
+    can_unassign: bool,      // running a line (LIN-044)
 }
 
 // Fitted engine as the view renders it (SHB-062): catalog display fields +
@@ -154,3 +159,4 @@ struct WorldSnapshot {
 - 2026-06-27 — Added by `ship-builder` (SHB): `build_ship`, `preview_build`, `scrap_ship`. `WorldSnapshot` gains `engine_catalog` + `payload_catalog`, and each `Ship` gains `engine` (`ShipEngine`) + `payload` (`ShipPayload`) with per-block `age`. New shared types: `ShipEngine`, `ShipPayload`, `PayloadType`, `Tier`, `EngineCatalogEntry`, `PayloadCatalogEntry`, `BuildPreview`.
 - 2026-06-27 — Reconciled with implementation: catalog wire types are `EngineSpec` / `PayloadSpec` (not `EngineCatalogEntry` / `PayloadCatalogEntry`); `scrap_ship` busy error is `ShipNotIdle` (distinct code from `LogisticsError::ShipBusy`).
 - 2026-10-04 — `BuildPreview` gains `blocker` (`BuildBlocker`): the preview carries the affordability verdict (SHB-017), so the frontend no longer compares cost and credits.
+- 2026-10-04 — Each ship gains `line_id`, `can_scrap` and `can_unassign`: the snapshot says what the player may do with a ship (SHB-041, LIN-044), so the frontend no longer reads it off the ship's state. The shared type is named `ShipView`, as on the wire (it was written `Ship`).

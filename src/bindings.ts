@@ -86,7 +86,7 @@ async setSimSpeed(speed: SimSpeed) : Promise<Result<null, string>> {
  */
 export type Body = { id: string; name: string }
 /**
- * Why a candidate cannot be built right now (SHB-061). Serialized with a
+ * Why a candidate cannot be built right now (SHB-017). Serialized with a
  * kebab-case `kind` tag so the FE narrows on `blocker.kind`.
  */
 export type BuildBlocker = 
@@ -101,7 +101,7 @@ export type BuildBlocker =
  */
 export type BuildPreview = { speed: number; capacity: number; build_cost: number; maintenance_per_tick: number; fuel_per_leg: number; 
 /**
- * Present iff the candidate cannot be built right now (SHB-061).
+ * Present iff the candidate cannot be built right now (SHB-017).
  */
 blocker: BuildBlocker | null }
 /**
@@ -257,9 +257,21 @@ export type ShipPayload = { id: string; payload_type: PayloadType; size: number;
 export type ShipState = { kind: "IdleAtBody"; body_id: string } | { kind: "Loading"; line_id: string; route_id: string; body_id: string; dwell_ticks: number } | { kind: "InTransit"; line_id: string; route_id: string; from_body_id: string; to_body_id: string; progress_ticks: number; duration_ticks: number }
 /**
  * A ship resolved for the wire (SHB-062): fitted blocks expanded to their
- * catalog attributes + age. Wire-out only.
+ * catalog attributes + age, with what the player may do with it. Wire-out only.
  */
-export type ShipView = { id: string; name: string; engine: ShipEngine; payload: ShipPayload; state: ShipState }
+export type ShipView = { id: string; name: string; engine: ShipEngine; payload: ShipPayload; state: ShipState; 
+/**
+ * The line the ship runs, if any (LIN-044).
+ */
+line_id: string | null; 
+/**
+ * Whether the ship may be scrapped right now (SHB-041).
+ */
+can_scrap: boolean; 
+/**
+ * Whether the ship may be unassigned right now (LIN-044).
+ */
+can_unassign: boolean }
 /**
  * The four sim speeds the player can select. Decoupled from the render clock:
  * this controls only how often the scheduler enqueues a `Tick` (ENG-021/030).

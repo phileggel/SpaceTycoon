@@ -8,6 +8,18 @@ the pull request that resolves it.
 
 ---
 
+## 2026-10-04 — DEBT-027 — nothing shows that a ship in transit has been asked to unassign
+
+**Found by:** spec-reviewer (branch `refactor/debt-019-ship-actions`)
+
+**Where:** `src/features/main/Main.tsx` (unassign control), `src-tauri/src/use_cases/tick_world/world.rs` (`unassign_pending`), `docs/spec/ship-lines.md` (LIN-041, LIN-044)
+
+**Severity:** 🔵
+
+**Observation:** A ship unassigned while in transit finishes its leg and parks on arrival (LIN-041). Until then it still runs its line, so the Unassign control stays on screen exactly as before the click and the player cannot tell the request was taken. The pending park is known to the backend (`unassign_pending`) but is not in the snapshot. Whether to show "parking on arrival", or hide the control, is the owner's call.
+
+---
+
 ## 2026-10-04 — DEBT-026 — a line with one leg reads "1 legs"
 
 **Found by:** manual (first visual proof of the main view, branch `chore/debt-006-screenshot-tooling`)
@@ -77,18 +89,6 @@ the pull request that resolves it.
 **Severity:** 🟡
 
 **Observation:** "The game is paused while a ship is being composed, and the previous speed comes back afterwards" is a game rule, and the interface carries it out: it remembers the speed in a ref, sends `pause`, and sends the remembered speed on exit. The snapshot does not carry the current speed, so the interface keeps its own copy, assumes `pause` at start, and updates it before the backend has answered — after a failed command, or a reload, the highlighted speed and the scheduler's real speed can differ. The spec tags both rules "(frontend)".
-
----
-
-## 2026-10-03 — DEBT-019 — what a ship may do is read off its state by the view
-
-**Found by:** manual (logic-in-Rust audit, branch `chore/logic-in-rust`)
-
-**Where:** `src/features/main/Main.tsx` (`assignedLineId`, `isIdle`, `activeShipId`), `src-tauri/src/use_cases/tick_world/world.rs` (`ships.first()` in `snapshot`)
-
-**Severity:** 🟡
-
-**Observation:** The view decides which controls a ship gets from `state.kind`: scrap only when `IdleAtBody` (SHB-040), unassign whenever the state names a line. The backend applies the same rules when the command arrives (`ShipNotIdle`), so each rule is written twice and the two can drift. The ship that receives an assignment is `world.ships[0]` in the view, mirroring `ships.first()` in the backend's eligibility computation — one choice made on both sides; TODO-003 replaces that choice with the player's.
 
 ---
 

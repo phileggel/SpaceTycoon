@@ -33,6 +33,27 @@ impl Ship {
             state: ShipState::IdleAtBody { body_id },
         }
     }
+
+    /// The line this ship runs, if any (LIN-044): known while it is loading or
+    /// in transit.
+    pub fn line_id(&self) -> Option<&str> {
+        match &self.state {
+            ShipState::IdleAtBody { .. } => None,
+            ShipState::Loading { line_id, .. } | ShipState::InTransit { line_id, .. } => {
+                Some(line_id)
+            }
+        }
+    }
+
+    /// Scrapping requires an idle, unassigned ship (SHB-041).
+    pub fn can_scrap(&self) -> bool {
+        matches!(self.state, ShipState::IdleAtBody { .. })
+    }
+
+    /// A ship can be unassigned exactly while it runs a line (LIN-044).
+    pub fn can_unassign(&self) -> bool {
+        self.line_id().is_some()
+    }
 }
 
 /// A ship's activity. `Loading` is the turnaround dwell (SHB-051); `InTransit`
@@ -62,7 +83,7 @@ pub enum ShipState {
 }
 
 /// A ship resolved for the wire (SHB-062): fitted blocks expanded to their
-/// catalog attributes + age. Wire-out only.
+/// catalog attributes + age, with what the player may do with it. Wire-out only.
 #[derive(Debug, Clone, Serialize, PartialEq, Eq, specta::Type)]
 pub struct ShipView {
     pub id: String,
@@ -70,6 +91,12 @@ pub struct ShipView {
     pub engine: ShipEngine,
     pub payload: ShipPayload,
     pub state: ShipState,
+    /// The line the ship runs, if any (LIN-044).
+    pub line_id: Option<String>,
+    /// Whether the ship may be scrapped right now (SHB-041).
+    pub can_scrap: bool,
+    /// Whether the ship may be unassigned right now (LIN-044).
+    pub can_unassign: bool,
 }
 
 /// Why a candidate cannot be built right now (SHB-017). Serialized with a
@@ -160,5 +187,82 @@ mod tests {
                 body_id: "earth".into()
             }
         );
+    }
+
+    fn ship_in(state: ShipState) -> Ship {
+        let mut ship = Ship::assemble(
+            "ship1".into(),
+            "Ship 1".into(),
+            "chemical-mk1".into(),
+            "passenger-1".into(),
+            "earth".into(),
+        );
+        ship.state = state;
+        ship
+    }
+
+    fn loading() -> ShipState {
+        ShipState::Loading {
+            line_id: "ferry-line".into(),
+            route_id: "earth-to-station".into(),
+            body_id: "earth".into(),
+            dwell_ticks: 0,
+        }
+    }
+
+    fn in_transit() -> ShipState {
+        ShipState::InTransit {
+            line_id: "ferry-line".into(),
+            route_id: "earth-to-station".into(),
+            from_body_id: "earth".into(),
+            to_body_id: "earth-station".into(),
+            progress_ticks: 1,
+            duration_ticks: 3,
+        }
+    }
+
+    // SHB-041: only an idle, unassigned ship may be scrapped.
+    #[test]
+    fn test_can_scrap_only_when_idle() {
+        let idle = ShipState::IdleAtBody {
+            body_id: "earth".into(),
+        };
+        assert!(ship_in(idle).can_scrap());
+        assert!(!ship_in(loading()).can_scrap());
+        assert!(!ship_in(in_transit()).can_scrap());
+    }
+
+    // LIN-044: a ship can be unassigned exactly while it runs a line.
+    #[test]
+    fn test_can_unassign_only_while_running_a_line() {
+        let idle = ShipState::IdleAtBody {
+            body_id: "earth".into(),
+        };
+        assert!(!ship_in(idle).can_unassign());
+        assert!(ship_in(loading()).can_unassign());
+        assert!(ship_in(in_transit()).can_unassign());
+    }
+
+    // The view shows one control or the other: no state allows both.
+    #[test]
+    fn test_can_scrap_and_can_unassign_never_both_hold() {
+        let idle = ShipState::IdleAtBody {
+            body_id: "earth".into(),
+        };
+        for state in [idle, loading(), in_transit()] {
+            let ship = ship_in(state);
+            assert!(!(ship.can_scrap() && ship.can_unassign()));
+        }
+    }
+
+    // LIN-044: the line a ship runs is known while loading and in transit.
+    #[test]
+    fn test_line_id_is_set_while_loading_and_in_transit() {
+        let idle = ShipState::IdleAtBody {
+            body_id: "earth".into(),
+        };
+        assert_eq!(ship_in(idle).line_id(), None);
+        assert_eq!(ship_in(loading()).line_id(), Some("ferry-line"));
+        assert_eq!(ship_in(in_transit()).line_id(), Some("ferry-line"));
     }
 }

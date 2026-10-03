@@ -1,6 +1,6 @@
 import { BuildView } from "@/features/shipyard";
 import { SpaceCanvas } from "@/features/space_view";
-import type { ShipView, SimSpeed } from "@/infra/gateway/world";
+import type { SimSpeed } from "@/infra/gateway/world";
 import { t } from "@/infra/i18n";
 import { logger } from "@/infra/logger";
 import { useEffect, useRef, useState } from "react";
@@ -16,11 +16,6 @@ import {
   shipStatus,
   useMainState,
 } from "./useMainState";
-
-/** The line a ship is currently running, if any (Loading / InTransit). */
-function assignedLineId(shipState: ShipView["state"]): string | null {
-  return shipState.kind === "IdleAtBody" ? null : shipState.line_id;
-}
 
 export function Main() {
   const {
@@ -124,8 +119,6 @@ export function Main() {
             <p className="text-xs uppercase text-slate-400">{t("main.fleet.label")}</p>
             <ul className="mt-3 grid gap-3">
               {world.ships.map((ship) => {
-                const assignedLine = assignedLineId(ship.state);
-                const isIdle = ship.state.kind === "IdleAtBody";
                 return (
                   <li
                     key={ship.id}
@@ -165,9 +158,9 @@ export function Main() {
                               data-testid={`main-ship-status-${ship.id}`}
                               className="text-slate-300"
                             >
-                              {assignedLine && (
+                              {ship.line_id && (
                                 <span className="text-accent">
-                                  {lineName(world, assignedLine)} —{" "}
+                                  {lineName(world, ship.line_id)} —{" "}
                                 </span>
                               )}
                               {shipStatus(world, ship)}
@@ -177,7 +170,7 @@ export function Main() {
                       </div>
 
                       <div className="flex items-center gap-3">
-                        {assignedLine ? (
+                        {ship.can_unassign && (
                           <button
                             id={`main-unassign-${ship.id}`}
                             data-testid={`main-unassign-${ship.id}`}
@@ -188,10 +181,9 @@ export function Main() {
                           >
                             {t("main.lines.unassign")}
                           </button>
-                        ) : (
-                          isIdle && (
-                            <ScrapControl shipId={ship.id} isBusy={isBusy} onScrap={scrap} />
-                          )
+                        )}
+                        {ship.can_scrap && (
+                          <ScrapControl shipId={ship.id} isBusy={isBusy} onScrap={scrap} />
                         )}
                       </div>
                     </div>

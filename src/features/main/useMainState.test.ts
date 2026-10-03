@@ -29,8 +29,14 @@ import {
 } from "./useMainState";
 
 // A resolved fleet ship (ShipView) carrying the baseline engine + payload.
-function makeShip(state: ShipView["state"]): ShipView {
+// The flags default to what the backend sends for that state; a test that
+// checks the view reads the flags (not the state) overrides them.
+function makeShip(state: ShipView["state"], flags: Partial<ShipView> = {}): ShipView {
+  const lineId = state.kind === "IdleAtBody" ? null : state.line_id;
   return {
+    line_id: lineId,
+    can_scrap: lineId === null,
+    can_unassign: lineId !== null,
     id: "ship1",
     name: "Pioneer",
     engine: {
@@ -44,6 +50,7 @@ function makeShip(state: ShipView["state"]): ShipView {
     },
     payload: { id: "passenger-1", payload_type: "passenger", size: 1, capacity: 10, age: 0 },
     state,
+    ...flags,
   };
 }
 
@@ -340,6 +347,9 @@ describe("ship block presenters", () => {
     },
     payload: { id: "passenger-1", payload_type: "passenger", size: 1, capacity: 10, age: 12 },
     state: { kind: "IdleAtBody", body_id: "earth" },
+    line_id: null,
+    can_scrap: true,
+    can_unassign: false,
   };
 
   it("shipEngineLabel joins brand, model, and mark", () => {

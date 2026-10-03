@@ -132,7 +132,7 @@ freight.
 
 **SHB-040 — Scrap a ship (frontend + backend)**: The player removes a ship from the fleet with a single action; its maintenance and fuel costs stop. No refund is given.
 
-**SHB-041 — Scrapping requires an idle ship (backend)**: A ship may be scrapped only when it is idle and unassigned; a ship that is assigned or in motion must be unassigned first, otherwise the scrap is rejected with a specific error. _(Mirrors the idle precondition of LIN-011.)_
+**SHB-041 — Scrapping requires an idle ship (backend)**: A ship may be scrapped only when it is idle and unassigned; a ship that is assigned or in motion must be unassigned and come to rest first, otherwise the scrap is rejected with a specific error. Each ship in the fleet reports whether it can be scrapped right now, by this same rule. _(Mirrors the idle precondition of LIN-011.)_
 
 ### Configuration (050–059)
 
@@ -150,7 +150,7 @@ freight.
 
 **SHB-062 — Each ship shows its blocks and age (frontend)**: A ship is presented with its engine (brand, model, mark), its payload (type and size), and its current age.
 
-**SHB-063 — Scrap is offered only for an idle ship (frontend)**: An idle, unassigned ship offers a scrap control; a ship that is assigned or in motion does not, consistent with SHB-041.
+**SHB-063 — Scrap is offered only for a scrappable ship (frontend)**: A ship the fleet reports as scrappable (SHB-041) offers a scrap control; any other ship does not. The frontend shows that verdict and does not judge it from the ship's activity.
 
 **SHB-064 — Opening the build view pauses the simulation (frontend)**: Entering the build view sets the simulation speed to pause, so the world does not advance while the player composes a ship.
 
@@ -247,7 +247,7 @@ scrap control on idle ships.
 - [x] Starting fleet — the player begins with one pre-built baseline ship (Chemical Mk I + Passenger size 1) since starting credits are zero (SHB-016).
 - [x] Fuel timing — fuel is charged once per leg at departure, not per transit tick (SHB-033).
 - [x] Payload capacity role — `capacity` is display-only in V1; revenue scales with `size` and passenger/freight earn identically (SHB-022/023).
-- [x] Scrapping a busy ship — disallowed; the ship must be unassigned first (SHB-041), mirroring LIN-011.
+- [x] Scrapping a busy ship — disallowed; the ship must be unassigned and come to rest first (SHB-041), mirroring LIN-011.
 - [x] Fitted-block modeling — a ship's engine/payload reference their catalog entry for static attributes and carry their own `age`; the catalog is the single source of truth (Entity Definition note, SHB-025).
 - [x] Refit/upgrade — composition is immutable in V1; a loadout change means scrap + rebuild (SHB-025).
 - [x] Build preview source — derived stats and costs for an un-built candidate, and whether it can be built, are computed backend-side (SHB-017); the frontend mirrors no derivation (SHB-060/061).

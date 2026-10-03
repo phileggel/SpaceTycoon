@@ -83,6 +83,12 @@ not author Lines.
 
 **LIN-043 — Reject unassigning a free ship (backend)**: Unassigning a ship that is not currently assigned to any Line is rejected with a specific error.
 
+**LIN-044 — Each ship reports its Line and whether it can be unassigned (backend)**: Each ship reports the Line it runs, if any, and whether it can be unassigned right now: exactly while it runs a Line, by the same rule that rejects unassigning a free ship (LIN-043). A ship unassigned in transit (LIN-041) stays assigned to its Line until it arrives and parks: until then it still reports that Line and can be unassigned.
+
+**LIN-045 — Unassign is offered only for a ship that can be unassigned (frontend)**: A ship reported as able to be unassigned (LIN-044) offers the unassign control; any other ship does not. The frontend shows that verdict and does not judge it from the ship's activity.
+
+**LIN-046 — Unassigning a ship already finishing its leg changes nothing (backend)**: Unassigning again a ship that was unassigned in transit and has not yet arrived (LIN-041) is accepted and has no further effect.
+
 ### Line definition and integrity (050–059)
 
 **LIN-050 — A line must form a closed cycle (backend)**: A Line is valid only when each leg's destination is the next leg's origin and the final leg's destination is the first leg's origin; a Line that does not close into a loop is rejected as invalid when the world is loaded.

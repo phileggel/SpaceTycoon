@@ -1,27 +1,25 @@
 # SpaceTycoon
 
 2D interplanetary transport tycoon. Tauri 2 + React 19 + Tailwind v4 +
-PixiJS + Rust, scaffolded with
-[claude-kit](https://github.com/phileggel/claude-kit) — React stream,
-pinned via `.claude/kit.config.json`.
+PixiJS + Rust.
 
-> **This is a game project, not a CRUD app.** Several kit defaults are
-> tightened — read `docs/roadmap.md` and `docs/repo-layout.md` before
-> writing code. Current code state: [`ARCHITECTURE.md`](ARCHITECTURE.md).
+> **This is a game project, not a CRUD app.** Several convention-doc
+> defaults are tightened — read `docs/roadmap.md` and
+> `docs/repo-layout.md` before writing code. Current code state:
+> [`ARCHITECTURE.md`](ARCHITECTURE.md).
 
-This project is governed by `claude-kit`. Consult `.claude/kit-tools.md`
-to discover available agents, skills, scripts, and recipes.
+Agents and skills live in `.claude/`, helper scripts in `scripts/`,
+recipes in `justfile` (`just --list`). The conventions they rely on:
+[`docs/workflow.md`](docs/workflow.md).
 
 ---
 
 ## Hooks
 
-`just sync-kit` activates the kit-shipped hooks automatically
-(`core.hooksPath = .githooks`): blocks direct commits to `main`,
-enforces conventional-commit format, runs lint/format pre-commit
-and full quality suite pre-push. To opt out, pre-set
-`core.hooksPath` to another value (e.g. for Husky) or run
-`SYNC_NO_HOOKS=1 just sync-kit`.
+After cloning: `git config core.hooksPath .githooks`. The hooks block
+direct commits to `main`, enforce conventional-commit format, run
+lint/format pre-commit and the full quality suite pre-push. See
+`.githooks/README.md`.
 
 ---
 
@@ -46,8 +44,8 @@ and full quality suite pre-push. To opt out, pre-set
    `/smart-commit` at the end of a workflow the user just authorized.
    `just merge` runs only when the user types it.
 2. **Always use `just`.** Never run native commands (`cargo build`,
-   `npm install`, `cargo test`) when a recipe exists in `common.just`
-   or `justfile`. The recipes encode quality discipline.
+   `npm install`, `cargo test`) when a recipe exists in `justfile`.
+   The recipes encode quality discipline.
 3. **Plan before implementation.** An implementation task is any code
    file change (`.rs`, `.ts`, `.tsx`, `.css`,
    migrations, configs). Before touching code: list exact file paths,
@@ -66,7 +64,7 @@ Each task ships under these constraints, in priority order:
 1. **Surgical** — touch only the file set the task requires. Refuse
    "while I'm here" expansions. Every PR tells one story.
 2. **Gold for new code; bit-by-bit for existing** — apply gold to new
-   code (kit B0/B37–B43 for BE, F1/F28 for FE). For touched existing
+   code (B0/B37–B43 for BE, F1/F28 for FE). For touched existing
    code, fold conformance in only when the 50-LOC + locality +
    mechanical gates hold (see § Gold standards). When in doubt, defer.
 3. **Boyscout** — small mechanical fixes inside the files you're
@@ -97,8 +95,8 @@ Run `/whats-next` first to triage, then `/start` to pick the workflow.
 End with `/smart-commit` (validated commit) then `/create-pr` (push +
 open PR with title/body drafted from commits + plan doc). Close a
 session with `/session-reflect` to audit CLAUDE.md for rules earned or
-now surplus. See `.claude/kit-readme.md` for the workflow guide and
-`.claude/kit-tools.md` for the full skill/recipe/agent inventory.
+now surplus. See `docs/workflow.md` for the conventions agents and
+skills rely on.
 
 ### Mandatory pre-read by task type
 
@@ -132,7 +130,7 @@ Default to one PR per layer when either BE or FE exceeds ~20 files or
 spec/contract/BE first (mergeable alone), FE second (branched off
 merged BE), E2E + ARCHITECTURE + `spec-checker` closure third. Run
 `reviewer-e2e` on E2E test files (`reviewer-arch` / `reviewer-frontend`
-no longer cover them in v4.6+). `feature-planner` emits a PR plan;
+do not cover them). `feature-planner` emits a PR plan;
 `plan-reviewer` validates it before any test-writer runs.
 
 ---
@@ -145,10 +143,10 @@ refactor.
 
 ### The two golds
 
-1. **Backend layout** — kit B0 + B37–B43 in `docs/backend-rules.md`.
+1. **Backend layout** — B0 + B37–B43 in `docs/backend-rules.md`.
    `shared/` + per-BC `context/{bc}/{application,domain,infrastructure}/`
    symmetric trio. `infrastructure/`, not `repository/`.
-2. **Frontend layout** — kit F1 + F28 in `docs/frontend-rules.md`.
+2. **Frontend layout** — F1 + F28 in `docs/frontend-rules.md`.
    Four buckets `features/` / `shell/` / `ui/` / `infra/` +
    framework-resource exception (`styles/`, `assets/`, `public/`).
    Component logic in colocated hooks (`useX.ts`); app-wide state in
@@ -178,9 +176,7 @@ that leave neither standard intact are not.
   Application-layer scheduler; aggregates expose
   `advance(dt) -> Vec<Event>`. No event sourcing.
 - **Persistence** — `serde_json` snapshots for save state, JSON files
-  in `assets/data/` for static reference data. **No SQLite.** Kit's
-  SQL recipes (`just migrate`, `just prepare-sqlx`, `reviewer-sql`)
-  stay dormant.
+  in `assets/data/` for static reference data. **No SQLite.**
 - **Art** — vector-first duotone (Lucide + game-icons + procedural
   shaders). Palette: `deep #0A1628` + `accent #FF8C42`. Operating
   manual in `docs/asset-pipeline.md`.
@@ -212,10 +208,9 @@ tightenings (pure domain crate, JSON persistence) in
 | Where does this code live (target)? | `docs/repo-layout.md`    |
 | What is each entity?                | `docs/codex/`            |
 | How do I make a sprite?             | `docs/asset-pipeline.md` |
-| What does the kit ship?             | `.claude/kit-tools.md`   |
-| What kit version are we on?         | `.claude/kit-version.md` |
+| How does work move?                 | `docs/workflow.md`       |
 
-Kit convention docs (`backend-rules.md`, `frontend-rules.md`,
+Convention docs (`backend-rules.md`, `frontend-rules.md`,
 `ddd-reference.md`, `i18n-rules.md`, `test_convention.md`,
 `e2e-rules.md`) apply except where `docs/repo-layout.md` tightens them.
 
@@ -224,7 +219,7 @@ Kit convention docs (`backend-rules.md`, `frontend-rules.md`,
 ## Standards
 
 - **Commits** — Conventional (`feat:`, `fix:`, `chore:`, …). ≤72-char
-  title, ≤5-line body (enforced by the kit's `commit-msg` hook).
+  title, ≤5-line body (enforced by the `commit-msg` hook).
 - **Style** — React 19 (function components, colocated hooks); Rust
   traits for repositories; pure functions for presenters.
 - **Lints** — Oxlint + Biome (FE), Clippy + rustfmt (BE),
@@ -233,17 +228,3 @@ Kit convention docs (`backend-rules.md`, `frontend-rules.md`,
 - **Decisions** — edit `docs/roadmap.md` directly for SpaceTycoon-level
   choices; reserve `/adr-writer` for cross-cutting architectural
   decisions that warrant formal review.
-
----
-
-## Updating the kit
-
-```bash
-just sync-kit                          # latest release on the pinned stream
-just sync-kit v4.18.1                   # pin to a specific tag (React stream)
-```
-
-`.claude/kit.config.json` selects the tag stream (`svelte-v*` vs
-`v*`). The bootstrap (`scripts/sync-config.sh`) self-updates from the
-kit when upstream changes; review the diff after each sync. Run
-`/kit-discover` to reconcile this file with the new kit surface.

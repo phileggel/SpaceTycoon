@@ -2,7 +2,7 @@ use serde::{Deserialize, Serialize};
 
 /// A directed traversal between two bodies, with a transit duration
 /// and a minimum capability tier the ship's class must meet or
-/// exceed. Tier validation lives in the world validator (kit B5
+/// exceed. Tier validation lives in the world validator (B5
 /// rules will move this into a dedicated value object later).
 #[derive(Debug, Clone, Deserialize, Serialize, PartialEq, Eq, specta::Type)]
 pub struct Route {

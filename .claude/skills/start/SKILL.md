@@ -22,7 +22,7 @@ Invocation: `/start [fix|chore|test|feature|refactor]`
 - **When picking up a fresh feature or fix** — establishes the session contract the main agent will follow
 - **When the scope is known up front** — pass it as the argument (`/start fix`) to skip one prompt
 
-Not for mid-session triage of in-flight work — use `/whats-next` instead. Not for exploring what the kit ships — use `/kit-discover` instead.
+Not for mid-session triage of in-flight work — use `/whats-next` instead.
 
 ---
 
@@ -110,7 +110,7 @@ Pick the template matching the chosen workflow. Replace `{task}` with the user's
 - [ ] Database migration (`just migrate` + `just prepare-sqlx`) _(if schema changes per plan)_
 - [ ] `test-writer-backend` → Rust stubs from contract, confirm red
 - [ ] Implement backend (make tests green)
-- [ ] Run `reviewer-backend` + `reviewer-arch` _(if any `.rs` modified)_ + `reviewer-sql` _(if migrations)_ in parallel → `/review-triage` → apply Follow-ups; halt for user on any (b)/(c) row
+- [ ] Run `reviewer-backend` + `reviewer-arch` _(if any `.rs` modified)_ in parallel → `/review-triage` → apply Follow-ups; halt for user on any (b)/(c) row
 - [ ] `just generate-types` → updates `src/bindings.ts`
 - [ ] Run `npx tsc --noEmit` → fix TS errors from new bindings only (no UI work)
 - [ ] `just format`
@@ -167,7 +167,6 @@ Pick the template matching the chosen workflow. Replace `{task}` with the user's
       - `reviewer-backend` _(if any `.rs` modified)_
       - `reviewer-frontend` _(if any `.ts`/`.tsx` modified)_
       - `reviewer-arch` _(if any `.rs` — skip on docs-only or config-only fixes)_
-      - `reviewer-sql` _(if migrations)_
       - `reviewer-infra` _(if scripts, hooks, config, or workflow files changed)_
       - `reviewer-security` _(if Tauri command, capability, or security-sensitive file modified)_
 - [ ] `/review-triage` → triage findings; halt for user on any (b)/(c) row

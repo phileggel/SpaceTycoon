@@ -1,18 +1,11 @@
 # Repo layout — V0
 
-> Backend follows the **gold layout** from claude-kit issues
-> [`#16`](https://github.com/phileggel/claude-kit/issues/16),
-> [`#17`](https://github.com/phileggel/claude-kit/issues/17),
-> [`#18`](https://github.com/phileggel/claude-kit/issues/18),
-> [`#19`](https://github.com/phileggel/claude-kit/issues/19) — landed
-> upstream in `backend-rules.md` / `ddd-reference.md` as of kit v4.4.
-> This doc remains canonical for project-specific tightening (pure
-> domain crate, no SQLite, etc).
+> Backend follows the **gold layout** in `backend-rules.md` (B0,
+> B37–B43) and `ddd-reference.md`. This doc remains canonical for
+> project-specific tightening (pure domain crate, no SQLite, etc).
 >
-> Frontend follows kit F1 plus the top-level `src/` layout from
-> [`#23`](https://github.com/phileggel/claude-kit/issues/23) — `lib/`
-> renamed to `infra/` with sharpened mandates per bucket. Landed
-> upstream in `frontend-rules.md` (F28) on the React stream.
+> Frontend follows F1 plus the top-level `src/` layout in
+> `frontend-rules.md` (F28) — four buckets with sharpened mandates.
 
 ---
 
@@ -28,15 +21,14 @@ SpaceTycoon/
 │   ├── shaders/
 │   ├── data/              # JSON reference data (Godot-native)
 │   └── CREDITS.md
-├── docs/                  # project docs (roadmap, asset-pipeline, repo-layout, codex, kit conventions)
+├── docs/                  # project docs (roadmap, asset-pipeline, repo-layout, codex, conventions)
 │   └── codex/             # cross-linked entity reference — see docs/codex/README.md
-├── scripts/               # kit-managed
-├── .claude/               # kit-managed
-├── .githooks/             # kit-managed
+├── scripts/               # quality, release and review helpers
+├── .claude/               # agents + skills
+├── .githooks/             # commit-msg, pre-commit, pre-push
 ├── tests-e2e/             # WebDriverIO E2E (deferred past V0)
 ├── CLAUDE.md
-├── common.just            # kit-managed
-├── justfile               # imports common.just
+├── justfile
 ├── package.json
 ├── tsconfig.json
 └── vite.config.ts
@@ -48,10 +40,10 @@ SpaceTycoon/
 
 ```
 src-tauri/src/
-├── shared/                                # cross-cutting (kit issue #18 — was: core/)
+├── shared/                                # cross-cutting (B42)
 │   ├── application/
 │   │   └── error.rs                       # shared InfrastructureError catch-all
-│   ├── domain/                            # Shared Kernel (kit issue #19) — empty in V0
+│   ├── domain/                            # Shared Kernel — empty in V0
 │   └── infrastructure/
 │       ├── event_bus/
 │       │   ├── bus.rs
@@ -59,12 +51,12 @@ src-tauri/src/
 │       │   └── mod.rs
 │       ├── logger.rs                      # tracing facade + BACKEND const
 │       ├── specta_types.rs
-│       ├── specta_builder.rs              # ONLY place commands are registered (kit B3)
+│       ├── specta_builder.rs              # ONLY place commands are registered (B3)
 │       ├── persistence.rs                 # serde_json file primitives (used by save/load use cases)
 │       └── scheduler.rs                   # the ticker — interval that enqueues tick_world::WorldCommand::AdvanceTick
 ├── context/
 │   ├── cartography/
-│   │   ├── api.rs                         # Tauri commands for this BC (kit B16)
+│   │   ├── api.rs                         # Tauri commands for this BC (B16)
 │   │   ├── application/
 │   │   │   ├── error.rs                   # CartographyApplicationError + ServiceError composite
 │   │   │   ├── service.rs                 # CartographyApplicationService
@@ -77,7 +69,7 @@ src-tauri/src/
 │   │   ├── infrastructure/
 │   │   │   ├── body.rs                    # InMemoryBodyRepository (impl)
 │   │   │   └── mod.rs
-│   │   └── mod.rs                         # BC public surface (kit B14)
+│   │   └── mod.rs                         # BC public surface (B14)
 │   ├── fleet/                             # same shape — ship aggregate
 │   ├── logistics/                         # same shape — route aggregate
 │   └── economy/                           # same shape — market aggregate
@@ -93,7 +85,7 @@ src-tauri/src/
 └── main.rs                                # Tauri entry point
 ```
 
-### Conventions (per kit issue #18)
+### Conventions (per `backend-rules.md` B0, B38–B43)
 
 1. **Three layer folders** (`application/`, `domain/`, `infrastructure/`)
    appear everywhere DDD layering applies — inside each BC and inside
@@ -108,7 +100,7 @@ src-tauri/src/
 5. **`shared/` not `core/`** — `core` overpromises; `shared` is direct.
 6. **Layer folders kept even when empty/small** — `shared/domain/` is
    empty in V0; the folder documents the layering and reserves the spot
-   for Shared Kernel content (kit issue #19).
+   for Shared Kernel content (`ddd-reference.md` § Shared Kernel).
 
 ### Project-specific tightenings
 
@@ -124,7 +116,7 @@ This keeps the `domain/` folders mechanically extractable into a future
 `crates/domain/` workspace if a Godot/GDExtension migration lands. No
 crate split today — discipline first.
 
-**T2 — Aggregates own their state-dependent invariants** (kit issue #17).
+**T2 — Aggregates own their state-dependent invariants** (B37).
 Service-layer state-dependent pre-checks are an anemic-domain
 anti-pattern.
 
@@ -138,7 +130,7 @@ Service-layer checks are reserved for cross-aggregate invariants
 (uniqueness across the BC) and application concerns (NotFound,
 cross-BC preconditions).
 
-**T3 — Rejection-layer rule for errors** (kit issue #16).
+**T3 — Rejection-layer rule for errors** (`ddd-reference.md` § Errors).
 
 - `*DomainError` (in `domain/error.rs`) — IFF raised by an aggregate
   method or value-object constructor enforcing an invariant on its own
@@ -155,7 +147,7 @@ cross-BC preconditions).
 **T4 — Repositories are in-memory for V0.**
 `infrastructure/{aggregate}.rs` implements the trait declared in
 `domain/repository.rs`, backed by `HashMap<Id, Aggregate>` held by the
-application layer. Kit rule **B27** (sqlx macros) does not apply — no
+application layer. Rule **B27** (sqlx macros) does not apply — no
 DB exists. New impls (SQLite, etc.) drop in alongside if/when justified.
 
 **T5 — Save / load are use cases.**
@@ -174,7 +166,7 @@ player intents (see `docs/spec/engine.md`, ENG-010/021).
 
 ### Multi-aggregate scaling (no V0 case)
 
-Per kit issue #18, when a BC has multiple aggregates, files in each
+Per B41, when a BC has multiple aggregates, files in each
 layer gain aggregate prefixes; structure stays flat:
 
 ```
@@ -201,16 +193,15 @@ context/fleet/
 
 ### What's skipped for V0
 
-- `shared/infrastructure/db.rs`, `shared/infrastructure/uow.rs` (kit B0) — no DB.
+- `shared/infrastructure/db.rs`, `shared/infrastructure/uow.rs` (B0) — no DB.
 - `migrations/` — no DB.
 - `sqlx prepare` — no DB.
-- `reviewer-sql` agent — has nothing to review.
 
 ---
 
 ## Frontend — `src/`
 
-Per kit F1, one folder per V0 feature. Features map to UI surfaces, not
+Per F1, one folder per V0 feature. Features map to UI surfaces, not
 1:1 to backend bounded contexts.
 
 ```
@@ -256,7 +247,7 @@ src/
 └── main.tsx                    # createRoot(root).render(<App />) — React 19 entry
 ```
 
-### Bucket mandates (kit F28)
+### Bucket mandates (F28)
 
 Each top-level `src/` bucket MUST reject what belongs in the others —
 the negative half is what does the diagnostic work.
@@ -286,7 +277,7 @@ paths. They hold resources, not code.
   Palette tokens live in `src/styles/index.css` under `@theme`
   (`--color-deep`, `--color-accent`); `src/ui/theme.ts` mirrors the
   same hex values for PixiJS shaders that can't read CSS vars.
-- **Component logic** lives in colocated hooks (`useX.ts`, kit F10).
+- **Component logic** lives in colocated hooks (`useX.ts`, F10).
   App-wide state lives in Zustand stores under `infra/` (F28); feature-
   scoped state in a feature's `store.ts`.
 - **`ui/format/` and `ui/hooks/`** are reserved for cross-feature
@@ -299,7 +290,7 @@ paths. They hold resources, not code.
 
 ```
 src-tauri/
-├── src/.../{module}.rs    # inline #[cfg(test)] for unit tests (kit B34)
+├── src/.../{module}.rs    # inline #[cfg(test)] for unit tests (B34)
 └── tests/
     ├── tick_world.rs      # integration: full tick cycle
     └── save_load.rs       # integration: roundtrip a World
@@ -347,6 +338,6 @@ dist/
   V0 single-aggregate contexts; switch to per-aggregate
   `domain/{aggregate}_repository.rs` when a BC adds a second aggregate.
 - **Specta builder location** — `shared/infrastructure/specta_builder.rs`,
-  no project-specific divergence (kit B3 still applies).
-- **Zustand vs other state** — assumed per kit F1; switching costs
+  no project-specific divergence (B3 still applies).
+- **Zustand vs other state** — assumed per F1; switching costs
   nothing now.

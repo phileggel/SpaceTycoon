@@ -19,18 +19,16 @@ from __future__ import annotations
 
 import argparse
 import json
-import os
 import re
 import shutil
 import subprocess
 import sys
-import time
 from pathlib import Path
 
 
 def _project_root() -> Path:
     """Resolve repo root via `git rev-parse --show-toplevel`, matching the
-    convention used by the kit's bash helpers. Fall back to `Path.cwd()` if
+    convention used by the bash helpers. Fall back to `Path.cwd()` if
     git is unavailable or the script is invoked outside a checkout."""
     try:
         out = subprocess.run(
@@ -334,8 +332,7 @@ def collect_gh_issues() -> list[dict]:
     """Open GitHub issues via `gh issue list`.
 
     Returns [] when gh is not on PATH, the repo has no GitHub remote, or the
-    call fails for any reason — the kit must stay portable to non-GitHub
-    downstream projects, so this collector skips silently rather than failing.
+    call fails for any reason — this collector skips silently rather than failing.
     """
     if not shutil.which("gh"):
         return []
@@ -378,139 +375,6 @@ def _where_path_exists(where: str) -> bool | None:
     return p.exists()
 
 
-KIT_REPO = "phileggel/claude-kit"
-KIT_TAG_CACHE_TTL_SECONDS = 24 * 3600
-
-
-def _kit_tag_cache_file(stream: str) -> Path:
-    """Honor XDG_CACHE_HOME when set; fall back to ~/.cache otherwise.
-
-    Cache is per-stream so React and Svelte lookups never collide.
-    """
-    base = os.environ.get("XDG_CACHE_HOME") or (Path.home() / ".cache")
-    return Path(base) / "claude-kit" / f"whats-next-latest-{stream}.json"
-
-
-# Per-stream tag-shape filters consumed by `gh api … --jq`. React tags are
-# strict `vX.Y.Z`; Svelte tags are `svelte-vX.Y.Z+M.N.P` (the `+M.N.P` suffix
-# encodes the React-lineage version that svelte-main was cherry-picked from).
-# GitHub returns tags newest-first, so `[0]` is the latest in each stream.
-_STREAM_TAG_JQ = {
-    "react": r'map(.name | select(test("^v[0-9]+\\.[0-9]+\\.[0-9]+$")))[0]',
-    "svelte": r'map(.name | select(test("^svelte-v[0-9]+\\.[0-9]+\\.[0-9]+\\+[0-9]+\\.[0-9]+\\.[0-9]+$")))[0]',
-}
-
-_STREAM_VERSION_PAT = {
-    "react": re.compile(r"v\d+\.\d+\.\d+"),
-    "svelte": re.compile(r"svelte-v\d+\.\d+\.\d+\+\d+\.\d+\.\d+"),
-}
-
-
-def _detect_stream(version_text: str) -> str | None:
-    """Identify which release stream the synced kit version belongs to.
-
-    Returns "svelte" when the text matches `svelte-vX.Y.Z+M.N.P`, "react" when
-    it matches `vX.Y.Z`, else None. Svelte is checked first because its tag
-    embeds a `vX.Y.Z` substring that would otherwise misroute to React.
-    """
-    if _STREAM_VERSION_PAT["svelte"].search(version_text):
-        return "svelte"
-    if _STREAM_VERSION_PAT["react"].search(version_text):
-        return "react"
-    return None
-
-
-def _latest_kit_tag(stream: str) -> str | None:
-    """Return the latest tag for `stream` from the kit repo, cached for 24h.
-
-    `stream` selects the release lineage to query (see `_STREAM_TAG_JQ`).
-    Returns None when `gh` is missing, the network call fails, or the cache
-    file is unreadable — release cadence is days/weeks, so any single miss is
-    non-fatal and the next invocation retries.
-    """
-    cache_file = _kit_tag_cache_file(stream)
-    if cache_file.exists():
-        try:
-            data = json.loads(cache_file.read_text(encoding="utf-8"))
-            age = time.time() - float(data.get("fetched_at", 0))
-            latest = data.get("latest")
-            # `0 <= age` defends against clock-skew (negative age → refetch),
-            # NOT redundant — do not simplify.
-            if 0 <= age < KIT_TAG_CACHE_TTL_SECONDS and isinstance(latest, str):
-                return latest
-        except (json.JSONDecodeError, OSError, TypeError, ValueError):
-            pass
-
-    if not shutil.which("gh"):
-        return None
-    try:
-        # stderr=DEVNULL: `gh` prints auth-required / rate-limit hints to
-        # stderr; we honor the "skips silently" contract in the docstring and
-        # the JSON stdout consumer must stay clean.
-        # OSError: covers the TOCTOU window between shutil.which() and execve
-        # (broken symlink, permission flip).
-        # /releases/latest 404s on this kit (we publish via git tags only, not
-        # GitHub Releases). Query /tags and filter per stream.
-        result = subprocess.run(
-            [
-                "gh",
-                "api",
-                f"repos/{KIT_REPO}/tags",
-                "--jq",
-                _STREAM_TAG_JQ[stream],
-            ],
-            check=True,
-            stdout=subprocess.PIPE,
-            stderr=subprocess.DEVNULL,
-            text=True,
-            timeout=10,
-        )
-    except (subprocess.CalledProcessError, subprocess.TimeoutExpired, OSError):
-        return None
-    latest = result.stdout.strip()
-    if not latest:
-        return None
-    try:
-        # Two concurrent /whats-next invocations may interleave write_text —
-        # benign (last writer wins, content is idempotent), no os.replace needed.
-        cache_file.parent.mkdir(parents=True, exist_ok=True)
-        cache_file.write_text(
-            json.dumps({"latest": latest, "fetched_at": time.time()}),
-            encoding="utf-8",
-        )
-    except OSError:
-        pass  # cache write failure is non-fatal
-    return latest
-
-
-def collect_kit_update() -> dict | None:
-    """Compare the project's synced kit version against the latest release.
-
-    Reads the version tag from `.claude/kit-version.md` (written by
-    `sync-config.sh`), detects whether the project tracks the React or Svelte
-    release stream, and compares against the latest tag in that stream on the
-    kit's GitHub repo. Returns None when the version file is absent (the kit
-    itself, or a project that has never synced), when the stream cannot be
-    identified, when `gh` is missing, or when the network call fails —
-    kit-update is a courtesy signal, never load-bearing.
-    """
-    version_file = ROOT / ".claude" / "kit-version.md"
-    text = _read(version_file)
-    if text is None:
-        return None
-    stream = _detect_stream(text)
-    if stream is None:
-        return None
-    m = _STREAM_VERSION_PAT[stream].search(text)
-    if not m:
-        return None
-    current = m.group(0)
-    latest = _latest_kit_tag(stream)
-    if latest is None:
-        return None
-    return {"current": current, "latest": latest, "behind": current != latest}
-
-
 def main() -> int:
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument(
@@ -529,7 +393,6 @@ def main() -> int:
         "roadmap": collect_roadmap(),
         "techdebt": collect_techdebt(),
         "gh_issues": collect_gh_issues(),
-        "kit_update": collect_kit_update(),
     }
     indent = 2 if args.pretty else None
     json.dump(out, sys.stdout, indent=indent, ensure_ascii=False)

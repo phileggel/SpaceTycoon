@@ -27,5 +27,5 @@ The tick model and 10 Hz cadence are fixed in
 ## Cross-aggregate references
 
 Aggregates reference each other by ID only — never by direct object
-reference (kit B4). E.g. `Ship.state = InTransit { to: BodyId, … }`,
+reference (B4). E.g. `Ship.state = InTransit { to: BodyId, … }`,
 not `InTransit { to: &Body, … }`.

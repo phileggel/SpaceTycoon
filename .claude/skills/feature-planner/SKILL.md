@@ -1,6 +1,6 @@
 ---
 name: feature-planner
-description: Translates a validated spec into an implementation plan (docs/plan/{feature}-plan.md) mapping TRIGRAM-NNN rules to DDD layers and the kit workflow. Use after `spec-reviewer` and `contract-reviewer` approve. Output is gated by `plan-reviewer` before any test-writer runs. Not for spec or contract authoring — use `/spec-writer` or `/contract` instead.
+description: Translates a validated spec into an implementation plan (docs/plan/{feature}-plan.md) mapping TRIGRAM-NNN rules to DDD layers and the project workflow. Use after `spec-reviewer` and `contract-reviewer` approve. Output is gated by `plan-reviewer` before any test-writer runs. Not for spec or contract authoring — use `/spec-writer` or `/contract` instead.
 tools: Read, Write, Grep, Glob, Bash, AskUserQuestion
 model: opus
 ---
@@ -141,7 +141,7 @@ A synthetic checklist for mandatory quality and process steps, grouped by phase.
 - [ ] 🗄️ Database Migration (`just migrate` + `just prepare-sqlx`) — if schema changes required
 - [ ] ✍️ Backend test stubs (`test-writer-backend` — all stubs written, red confirmed)
 - [ ] 🏗️ Backend Implementation (minimal — make failing tests pass, green confirmed)
-- [ ] 🔍 Backend Review (`reviewer-backend` + `reviewer-arch` + `reviewer-sql` if migrations — all in parallel → `/review-triage` → apply Follow-ups)
+- [ ] 🔍 Backend Review (`reviewer-backend` + `reviewer-arch` — in parallel → `/review-triage` → apply Follow-ups)
 - [ ] 🔗 Type Synchronization (`just generate-types`)
 - [ ] 🔧 Run `npx tsc --noEmit` → fix TS errors from new bindings only (no UI work)
 - [ ] 🧹 `just format` (rustfmt + clippy --fix)

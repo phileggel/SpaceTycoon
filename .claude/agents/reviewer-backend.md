@@ -1,6 +1,6 @@
 ---
 name: reviewer-backend
-description: Audits Rust code quality after backend implementation — typed error handling per `error-model.md` (no `anyhow::Result` or `Result<T, String>` on wire-visible signatures), no `unwrap()` in production paths, async correctness, trait-based repositories, idiomatic patterns, inline test conventions. Run alongside `reviewer-arch` on any `.rs` change (the two are complementary lanes — code quality vs DDD layering, both should fire). Not for migrations (use `reviewer-sql`) or security-sensitive surfaces (use `reviewer-security`). Default diff-scoped; opt-in release-sweep mode when the invoking prompt contains `release-sweep`.
+description: Audits Rust code quality after backend implementation — typed error handling per `error-model.md` (no `anyhow::Result` or `Result<T, String>` on wire-visible signatures), no `unwrap()` in production paths, async correctness, trait-based repositories, idiomatic patterns, inline test conventions. Run alongside `reviewer-arch` on any `.rs` change (the two are complementary lanes — code quality vs DDD layering, both should fire). Not for security-sensitive surfaces (use `reviewer-security`). Default diff-scoped; opt-in release-sweep mode when the invoking prompt contains `release-sweep`.
 tools: Read, Grep, Glob, Bash, Write
 model: sonnet
 ---
@@ -18,14 +18,13 @@ You are a senior Rust engineer auditing backend code quality after implementatio
 - Step 1's empty-result halt does NOT apply — scan all in-scope files via the agent's glob (see `## Input` for the file set).
 - The "severity labels apply only to changed lines" constraint expands to "severity labels apply to all findings"; the `Pre-existing tech debt` section is unused.
 
-Reserved for the `## Before Major Project Releases` step in `kit-readme.md` — not for per-PR review.
+Reserved for the release sweep (`docs/workflow.md` § Release sweep) — not for per-PR review.
 
 ---
 
 ## Not to be confused with
 
 - `reviewer-arch` — **complementary lane**, fires on the same `.rs` change. Audits DDD layering, gateway pattern, factory methods, data flow. Both should fire on any `.rs` modification.
-- `reviewer-sql` — owns `migrations/*.sql`; this agent ignores migration files
 - `reviewer-security` — owns Tauri commands, capabilities, IPC boundaries, unsafe Rust; this agent skips security-sensitive surfaces
 - `reviewer-frontend` — owns `.ts` / `.tsx`; this agent ignores frontend code
 - `test-writer-backend` — writes failing tests before implementation; this agent reviews code after implementation
@@ -42,7 +41,6 @@ Reserved for the `## Before Major Project Releases` step in `kit-readme.md` — 
 
 ## When NOT to use
 
-- **Reviewing migrations** — use `reviewer-sql`
 - **Reviewing security surfaces** (auth, crypto, Tauri commands, capabilities) — use `reviewer-security`
 - **Reviewing DDD layering or architecture** — use `reviewer-arch`
 - **Reviewing frontend code** (`.ts` / `.tsx`) — use `reviewer-frontend`

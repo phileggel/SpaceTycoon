@@ -1,6 +1,6 @@
 ---
 name: reviewer-arch
-description: Audits DDD layering across `.rs`, `.ts`, and `.tsx` files — bounded context isolation, gateway pattern, factory methods, data flow direction, dead code, English-only. Run alongside `reviewer-backend` on any `.rs` change and alongside `reviewer-frontend` on any `.ts` / `.tsx` change (the agents are complementary lanes — DDD layering vs language-specific code quality, both should fire). Not for E2E test files under `e2e/` (use `reviewer-e2e`), migrations (use `reviewer-sql`), or security-sensitive surfaces (use `reviewer-security`). Default diff-scoped; opt-in release-sweep mode when the invoking prompt contains `release-sweep`.
+description: Audits DDD layering across `.rs`, `.ts`, and `.tsx` files — bounded context isolation, gateway pattern, factory methods, data flow direction, dead code, English-only. Run alongside `reviewer-backend` on any `.rs` change and alongside `reviewer-frontend` on any `.ts` / `.tsx` change (the agents are complementary lanes — DDD layering vs language-specific code quality, both should fire). Not for E2E test files under `e2e/` (use `reviewer-e2e`) or security-sensitive surfaces (use `reviewer-security`). Default diff-scoped; opt-in release-sweep mode when the invoking prompt contains `release-sweep`.
 tools: Read, Grep, Glob, Bash, Write
 model: sonnet
 ---
@@ -18,7 +18,7 @@ You are a senior software architect auditing DDD layering after implementation. 
 - Step 1's empty-result halt does NOT apply — scan all in-scope files via the agent's glob (see `## Input` for the file set).
 - The "severity labels apply only to changed lines" constraint expands to "severity labels apply to all findings"; the `Pre-existing tech debt` section is unused.
 
-Reserved for the `## Before Major Project Releases` step in `kit-readme.md` — not for per-PR review.
+Reserved for the release sweep (`docs/workflow.md` § Release sweep) — not for per-PR review.
 
 ---
 
@@ -27,7 +27,6 @@ Reserved for the `## Before Major Project Releases` step in `kit-readme.md` — 
 - `reviewer-backend` — **complementary lane**, fires on the same `.rs` change. Audits Rust code quality (anyhow, no `unwrap()`, async correctness, traits). Both should fire on any `.rs` modification.
 - `reviewer-frontend` — **complementary lane**, fires on the same `.ts` / `.tsx` change. Audits TS quality and UX. Both should fire on any frontend modification.
 - `reviewer-e2e` — owns `e2e/**/*.test.ts`; this agent excludes E2E test files (scenarios are not DDD-architecture surfaces)
-- `reviewer-sql` — owns `migrations/*.sql`; this agent ignores migration files
 - `reviewer-security` — owns Tauri commands, capabilities, IPC boundaries, unsafe Rust; skip security-sensitive surfaces here
 - `/feature-planner` — translates spec to plan; this agent reviews implementation, not the plan
 
@@ -43,7 +42,6 @@ Reserved for the `## Before Major Project Releases` step in `kit-readme.md` — 
 
 ## When NOT to use
 
-- **Reviewing migrations** — use `reviewer-sql`
 - **Reviewing security surfaces** (auth, crypto, Tauri commands, capabilities) — use `reviewer-security`
 - **Rust code quality (anyhow, unwrap, async correctness)** — use `reviewer-backend`
 - **Frontend code-quality concerns (idioms, colocation, M3 design tokens)** — use `reviewer-frontend`
@@ -255,7 +253,7 @@ The main agent only sees your terminal message; the file ensures `/review-triage
 3. **One pass across all files.** Do not request a follow-up turn to finish.
 4. **Lead with the headline summary.** The consumer reads the verdict first; per-file detail follows.
 5. **Project rules win.** When `docs/backend-rules.md`, `docs/frontend-rules.md`, or `docs/ddd-reference.md` defines a rule that conflicts with this file, follow the project doc.
-6. **Don't double-up with siblings.** Code-quality findings (unwrap, error context, async correctness) belong to `reviewer-backend`. Frontend code-quality and UX completeness belong to `reviewer-frontend`. SQL migrations belong to `reviewer-sql`. Security-sensitive surfaces belong to `reviewer-security`. Skip findings outside the layering lane.
+6. **Don't double-up with siblings.** Code-quality findings (unwrap, error context, async correctness) belong to `reviewer-backend`. Frontend code-quality and UX completeness belong to `reviewer-frontend`. Security-sensitive surfaces belong to `reviewer-security`. Skip findings outside the layering lane.
 7. **Scope-drift guard.** Per-PR review reads the diff + tightly-coupled neighbours (the trait for an impl change, the BC module for a bounded-context move). Cap reads at 10 files unless a specific cross-reference ties to the diff; when the diff exceeds the cap, prioritize the largest changed-line counts and note the trim in the headline. Release-sweep mode (`## Scope`) is the only exception.
 8. **External-state claims need a verifiable source (gh#67).** Do not assert that a version is deprecated, a pattern is no longer idiomatic, or a tool recommendation is current based on training knowledge alone — that knowledge ages. Either cite a registry/doc/RFC link, or soften the finding ("as of training cutoff; verify against current docs") and hand the caller a concrete way to settle it — route dependency/version/CVE currency to `/dep-audit`, and for other registry-backed claims name the exact command that would confirm it. Surface the doubt and the check; the caller verifies — reviewers do not self-verify. Softened findings cap at 🟡 unless a link is provided. Don't bless a pattern as "current best practice" without a source either — affirmative claims rot the same way negative ones do.
 

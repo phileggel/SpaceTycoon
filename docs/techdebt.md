@@ -1,6 +1,6 @@
 # Tech debt
 
-Normalized observations (not commitments). Format owned by the kit's
+Normalized observations (not commitments). Format owned by the
 `/techdebt` skill; `/whats-next` surfaces these as backlog candidates
 labelled `docs/techdebt.md (DATE)`. Each entry describes _what's odd_,
 not _what to do_.
@@ -47,7 +47,7 @@ not _what to do_.
 - Where: context/logistics (`LogisticsError::TierTooLow`, `EligibilityBlocker::TierTooLow`) + context/logistics/domain/line.rs (`required_tier`'s local `TIERS`)
 - Context: branch `feat/ship-lines` @ `0ca24be`; partially resolved on `feat/v0.1.0` (SHB)
 - Severity: 🟡
-- Observation: SHB introduced `fleet::Tier` (`#[derive(Ord)] enum Tier { Ferry, … }`) and `world.rs` now ranks via it, removing that duplication. **Remaining**: `LogisticsError`/`EligibilityBlocker` still carry tier as `String`, and `line.rs::required_tier` still returns a `&str` from a local `TIERS` slice — bridged to `Tier` in the `tick_world` aggregator. A `[DECISION]` is open on whether `Tier` is fleet-owned or belongs in `shared/domain/` (shared kernel) so logistics can reference it without a cross-context import (kit B13).
+- Observation: SHB introduced `fleet::Tier` (`#[derive(Ord)] enum Tier { Ferry, … }`) and `world.rs` now ranks via it, removing that duplication. **Remaining**: `LogisticsError`/`EligibilityBlocker` still carry tier as `String`, and `line.rs::required_tier` still returns a `&str` from a local `TIERS` slice — bridged to `Tier` in the `tick_world` aggregator. A `[DECISION]` is open on whether `Tier` is fleet-owned or belongs in `shared/domain/` (shared kernel) so logistics can reference it without a cross-context import (B13).
 
 ## 2026-06-07 — Line couples to cartography Route; stops/required_tier panic on missing routes
 
@@ -111,7 +111,7 @@ not _what to do_.
 - Where: src-tauri/src/use_cases/tick_world/api.rs (`actor_gone()`)
 - Context: branch `feat/v0.1.0` @ SHB; updated `feat/v0.2.0` @ actor PR1
 - Severity: 🔵
-- Observation: kit B29/B30 want backend-specific logs tagged `target: BACKEND` against a named `BACKEND` constant in `shared::infrastructure::logger`. That constant does not exist yet. The actor refactor removed the per-command lock-poison logs; the single remaining production `tracing::error!` is in `actor_gone()` and still omits the target. Introducing the logger constant + tagging the call site is a single small infra sweep.
+- Observation: B29/B30 want backend-specific logs tagged `target: BACKEND` against a named `BACKEND` constant in `shared::infrastructure::logger`. That constant does not exist yet. The actor refactor removed the per-command lock-poison logs; the single remaining production `tracing::error!` is in `actor_gone()` and still omits the target. Introducing the logger constant + tagging the call site is a single small infra sweep.
 
 ## 2026-06-27 — orchestrator/composite typed-error seams
 

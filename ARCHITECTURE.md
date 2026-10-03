@@ -74,7 +74,7 @@ src-tauri/src/
 │   ├── domain/mod.rs                   # empty (Shared Kernel reserved)
 │   ├── infrastructure/
 │   │   ├── scheduler.rs               # the ticker — interval enqueues AdvanceTick at SimSpeed cadence
-│   │   ├── specta_builder.rs          # ONLY place commands/types are registered (kit B3)
+│   │   ├── specta_builder.rs          # ONLY place commands/types are registered (B3)
 │   │   └── mod.rs
 │   └── mod.rs
 ├── context/
@@ -140,7 +140,7 @@ into the otherwise-pure domain (serde derive only — no `serde_json` in
 
 Registered in `lib.rs` via `tauri_specta::Builder` returned by
 `shared/infrastructure/specta_builder.rs::create_specta_builder()` —
-single source of truth for the typed BE↔FE bridge (kit B3). The
+single source of truth for the typed BE↔FE bridge (B3). The
 builder is consumed by the live Tauri runtime
 (`builder.invoke_handler()`) and by the standalone dev binary at
 `src-tauri/dev/generate_bindings.rs` (invoked via `just generate-types`,
@@ -347,12 +347,12 @@ These are **knowingly off-gold** and tracked here so future sessions
 don't try to "fix" them piecemeal. They land properly when the
 matching spec runs.
 
-| Deviation                                                                        | Gold target                                                 | Trigger to fix                                               |
-| -------------------------------------------------------------------------------- | ----------------------------------------------------------- | ------------------------------------------------------------ |
-| `String` errors on `get_world_snapshot` + `set_sim_speed`                        | Typed errors per kit T3 + ddd-reference (done elsewhere)    | Migrate these commands to `TickWorldError` (techdebt)        |
-| Display presenters live in `useMainState.ts` (no separate `shared/presenter.ts`) | Pure `shared/presenter.ts` for error/i18n mapping (kit F27) | First cross-page presenter need (e.g. shared error pipeline) |
-| `LogisticsError::TierTooLow` carries `tier` as `String`, not `fleet::Tier`       | Share the `Tier` enum (shared kernel) or reference it       | When logistics formalizes / `Tier` moves to `shared/domain/` |
-| `TimeConfig` + `starting_credits` live in fleet's `BalanceConfig`                | Scheduler/economy config in `shared/domain/`                | When a dedicated tick/economy config type is formalized      |
+| Deviation                                                                        | Gold target                                             | Trigger to fix                                               |
+| -------------------------------------------------------------------------------- | ------------------------------------------------------- | ------------------------------------------------------------ |
+| `String` errors on `get_world_snapshot` + `set_sim_speed`                        | Typed errors per T3 + ddd-reference (done elsewhere)    | Migrate these commands to `TickWorldError` (techdebt)        |
+| Display presenters live in `useMainState.ts` (no separate `shared/presenter.ts`) | Pure `shared/presenter.ts` for error/i18n mapping (F27) | First cross-page presenter need (e.g. shared error pipeline) |
+| `LogisticsError::TierTooLow` carries `tier` as `String`, not `fleet::Tier`       | Share the `Tier` enum (shared kernel) or reference it   | When logistics formalizes / `Tier` moves to `shared/domain/` |
+| `TimeConfig` + `starting_credits` live in fleet's `BalanceConfig`                | Scheduler/economy config in `shared/domain/`            | When a dedicated tick/economy config type is formalized      |
 
 The fleet bounded context, `Ship`/`ShipState` migration, and the `Tier`
 enum landed with the Ship Builder spec (SHB) — the prototype scaffolding
@@ -368,5 +368,5 @@ matching spec, not ahead of it.
 - **Code layout target** → `docs/repo-layout.md`
 - **Per-entity reference (target shape, fields, owner BC)** → `docs/codex/`
 - **Current code state** (this file) → `ARCHITECTURE.md`
-- **Kit-shipped conventions** → `docs/backend-rules.md`, `docs/frontend-rules.md`, etc.
+- **Conventions** → `docs/backend-rules.md`, `docs/frontend-rules.md`, etc.
 - **Active prototype code** → `src-tauri/src/use_cases/tick_world/`, `src/App.tsx`

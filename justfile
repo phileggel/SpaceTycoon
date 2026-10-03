@@ -1,13 +1,32 @@
-import 'common.just'
+# SpaceTycoon - Command Runner
+# Install just: https://github.com/casey/just
 
-# Allow the local recipes below to override kit defaults shipped in common.just.
-set allow-duplicate-recipes := true
+# List all available commands
+default:
+    @just --list
 
+# Start the application with hot reload
 dev:
     npm run tauri dev
 
-# Override kit default: project uses a dedicated binary at src-tauri/dev/
-# (outside src/bin/ to dodge the Tauri Windows NSIS bundler's filesystem walk).
+# Run fast quality check (lint/format only, no tests)
+check:
+    python3 scripts/check.py --fast
+
+# Run full quality check (tests + build + lint)
+check-full:
+    python3 scripts/check.py
+
+# Auto-fix formatting and linting
+format:
+    cd src-tauri && cargo fmt
+    cd src-tauri && cargo clippy --fix --allow-dirty --quiet
+    npm run format:fix
+    npm run format:docs
+
+# The binding generator is a dedicated binary at src-tauri/dev/ (outside
+# src/bin/ to dodge the Tauri Windows NSIS bundler's filesystem walk).
+# Regenerate Specta bindings (src/bindings.ts)
 generate-types:
     cd src-tauri && cargo run --features generate-bindings --bin generate_bindings
 
@@ -15,10 +34,33 @@ generate-types:
 coverage-fe:
     npm run test:coverage
 
-# No database here (locked decision) → no SQLX_OFFLINE wrapper needed.
 # Backend coverage report (outputs coverage/backend/lcov.info)
 coverage-be:
     mkdir -p coverage/backend && cd src-tauri && cargo tarpaulin --out Lcov --output-dir ../coverage/backend --lib --tests --exclude-files "build.rs" --exclude-files "dev/generate_bindings.rs"
 
 # Generate both coverage reports (run before /prune)
 coverage: coverage-fe coverage-be
+
+# Refuses with a specific diagnostic + recovery command if FF is not safe
+# (squash/rebase merge on GitHub, divergence, dirty tree, etc.).
+# Fast-forward merge the current feature branch into main and delete it
+merge:
+    python3 scripts/merge.py
+
+# Release new version (interactive)
+release *ARGS:
+    python3 scripts/release.py {{ARGS}}
+
+# ⚠️  Destructive: removes stale remote-tracking branches
+clean-branches:
+    #!/usr/bin/env bash
+    set -euo pipefail
+    git fetch --prune
+    # Portable equivalent of `xargs -r` (which is GNU-only — BSD/macOS
+    # xargs runs the command once with no arguments instead of skipping).
+    stale=$(git branch -vv | grep ': gone]' | awk '{print $1}')
+    [ -n "$stale" ] && echo "$stale" | xargs git branch -D || true
+
+# Count lines of code per language
+stat:
+    cloc . --vcs=git

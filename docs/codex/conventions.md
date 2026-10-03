@@ -78,4 +78,4 @@ agreeing on a `BodyId` (a string) is cheap; agreeing on a full
 struct is private to its owner.
 
 See `../backend-rules.md` (B42, B43) and `../ddd-reference.md` §
-Shared Kernel for the kit's framing.
+Shared Kernel for the framing.

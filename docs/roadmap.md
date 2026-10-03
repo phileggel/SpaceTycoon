@@ -84,9 +84,8 @@ snapshots.
   in `assets/data/`, loaded at boot. JSON chosen for Godot/GDExtension
   parity — Godot reads it natively. Same crate (`serde_json`) handles
   save state and reference data.
-- **SQLite is not adopted.** The kit's SQL recipes
-  (`just migrate`, `just prepare-sqlx`, `just clean-db`,
-  `reviewer-sql`) stay dormant. Revisit only if event sourcing or
+- **SQLite is not adopted.** No SQL recipes, migrations or SQL
+  reviewer exist in the repo. Revisit only if event sourcing or
   partial loads become a real need.
 
 ### Asset direction — vector-first duotone
@@ -148,8 +147,8 @@ tokens) per `docs/repo-layout.md`.
 
 ## Workflow
 
-Follows the claude-kit flow: **spec → contract → plan → test-first →
-verify** (see `CLAUDE.md` and `.claude/kit-tools.md`).
+Follows the flow **spec → contract → plan → test-first → verify** (see
+`CLAUDE.md` and `docs/workflow.md`).
 
 - Task start: `/start [scope]`
 - Cold-session triage: `/whats-next`

@@ -218,7 +218,7 @@ export type PayloadType = "passenger" | "freight"
 /**
  * A directed traversal between two bodies, with a transit duration
  * and a minimum capability tier the ship's class must meet or
- * exceed. Tier validation lives in the world validator (kit B5
+ * exceed. Tier validation lives in the world validator (B5
  * rules will move this into a dedicated value object later).
  */
 export type Route = { id: string; name: string; from_body_id: string; to_body_id: string; duration_ticks: number; min_tier: string }

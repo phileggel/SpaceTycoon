@@ -1,21 +1,21 @@
 # Codex Adapter
 
-This repository is primarily managed with Claude Code and `claude-kit`.
+This repository is primarily managed with Claude Code.
 The canonical workflow, roles, and conventions live in `CLAUDE.md`,
 `.claude/`, and `docs/`. This file is only a thin compatibility layer
 for Codex.
 
-Do not duplicate Claude kit instructions here. Keep `.claude/`
+Do not duplicate Claude instructions here. Keep `.claude/`
 canonical.
 
 ## Source Of Truth
 
 - Read `CLAUDE.md` first for project status, locked decisions, layout,
   and workflow.
-- Read `.claude/kit-readme.md` and `.claude/kit-tools.md` to understand
-  the available kit workflows, skills, agents, scripts, and checks.
-- Treat kit convention docs in `docs/` as active unless project docs
-  explicitly tighten them.
+- Read `docs/workflow.md` for the conventions the skills and agents rely
+  on; the skills and agents themselves live in `.claude/`.
+- Treat the convention docs in `docs/` as active unless
+  `docs/repo-layout.md` explicitly tightens them.
 
 ## Skills
 
@@ -69,15 +69,16 @@ role boundaries and output formats, but isolation is not preserved.
 
 ## Workflow
 
-Follow the same high-level kit flow as Claude Code:
+Follow the same high-level flow as Claude Code:
 
 ```text
 spec -> contract -> plan -> test-first -> verify
 ```
 
-For simple maintenance work, use the simple workflow from
-`.claude/kit-readme.md`. For new features, business logic, significant UI
-work, or complex refactors, use the full feature workflow from the kit.
+For simple maintenance work, use the simple workflow (Workflow B) from
+`.claude/skills/start/SKILL.md`. For new features, business logic,
+significant UI work, or complex refactors, use the full feature workflow
+(Workflow A) from the same skill.
 
 Before code changes:
 

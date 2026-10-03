@@ -10,7 +10,7 @@ Emits a single JSON document on stdout describing:
 
 - spec: TRIGRAM-NNN rules (id, scope, description), trigram, registration status
 - layout: backend/frontend module roots from ARCHITECTURE.md or fallback search
-- conventions: presence map of each kit convention doc (per-scope subset)
+- conventions: presence map of each convention doc (per-scope subset)
 - adrs: ADRs in docs/adr/ with title and status
 
 Usage:
@@ -133,8 +133,8 @@ def collect_spec(spec_path: Path) -> dict:
 def collect_layout() -> dict:
     """Discover backend + frontend module roots from ARCHITECTURE.md or fallback.
 
-    Auto-discovery is intentionally narrow — only the layouts the kit ships
-    for (Tauri 2 / standard Rust+Node). Projects with novel layouts (e.g.
+    Auto-discovery is intentionally narrow — only the layouts the project
+    uses (Tauri 2 / standard Rust+Node). Projects with novel layouts (e.g.
     `apps/web/src`, `packages/backend/src`) are expected to declare them in
     ARCHITECTURE.md; the planner reads it there. No regex tuning per project.
     """
@@ -194,7 +194,7 @@ CONVENTION_FILES = {
 
 
 def collect_conventions() -> dict:
-    """Presence map of each kit convention doc."""
+    """Presence map of each convention doc."""
     return {key: (ROOT / path).is_file() for key, path in CONVENTION_FILES.items()}
 
 

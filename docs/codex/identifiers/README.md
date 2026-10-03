@@ -23,7 +23,7 @@ tightly. The id is the join key.
 
 See [conventions § Shared Kernel](../conventions.md#shared-kernel) for
 the framing and [`../../ddd-reference.md`](../../ddd-reference.md) §
-Shared Kernel for the kit's canonical definition.
+Shared Kernel for the canonical definition.
 
 ## Format
 

@@ -17,6 +17,14 @@ check:
 check-full:
     python3 scripts/check.py
 
+# Check the mechanical architecture rules (scripts/arch-check.py); pass --write-allowlist to lower arch-allowlist.json to today's state
+arch-check *ARGS:
+    python3 scripts/arch-check.py {{ARGS}}
+
+# Run the unit tests of the scripts in scripts/
+test-scripts:
+    python3 -m unittest discover -s scripts/tests -p "test_*.py"
+
 # Auto-fix formatting and linting
 format:
     cd src-tauri && cargo fmt

@@ -267,6 +267,13 @@ the screen — rather than the interface working it out. A spec rule about what 
 backend rule, whatever screen shows it. Today's exceptions are listed in `docs/techdebt.md`
 (DEBT-018 to DEBT-022) and may only disappear.
 
+Architecture rule **A1** (`scripts/arch-check.py`, run by the hooks and CI) is the mechanical floor:
+it counts, per interface file, the collection calls that select or aggregate, the ordering
+comparisons, the arithmetic and the literal indexes, freezes today's counts in `arch-allowlist.json`
+and fails on a new one. A count is never raised by hand. A file that turns a position the backend
+sent into pixels is listed under `drawing`, where arithmetic is not counted. What a pattern cannot
+see — an equality test on a state, a value held in a hook — is the reviewer's to catch.
+
 ## Tests
 
 **F18** — MUST have tests for non-trivial logic worth protecting:

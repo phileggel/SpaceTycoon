@@ -1,0 +1,12 @@
+{
+  "decision_sites": {
+    "src/features/main/Main.tsx": 3,
+    "src/features/main/useMainState.ts": 4,
+    "src/features/shipyard/BlockSlot.tsx": 1,
+    "src/features/shipyard/useShipyard.ts": 1,
+    "src/features/space_view/layout.ts": 7
+  },
+  "drawing": [
+    "src/features/space_view/SpaceCanvas.tsx"
+  ]
+}

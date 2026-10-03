@@ -127,7 +127,7 @@ All game logic lives in Rust. In `src/features/**`, `src/ui/**` and `src/infra/*
 - Game state held only in the interface, in a hook or a store — the simulation speed, a value remembered to restore a game setting (🔴)
 - A collection or maths call over game data whose purpose is unclear (🟡 — ask what it decides)
 
-The 🔴 bullets are found by reading the diff: there is no pattern for "a decision". The grep below is only a hint for where to look; a match is not a finding by itself, and no match proves nothing.
+`scripts/arch-check.py` (rule A1) already fails on a new collection call, ordering comparison, arithmetic or literal index in these files, so read for what it cannot see: an equality test on a state, a value held in a hook or a store, a decision hidden behind a helper. A raised count or a new `drawing` entry in `arch-allowlist.json` is 🔴 unless the file only turns a backend position into pixels. The 🔴 bullets are found by reading the diff: there is no pattern for "a decision". The grep below is only a hint for where to look; a match is not a finding by itself, and no match proves nothing.
 
 - _Grep_: `grep -nE '\.(filter|sort|reduce|find|some|every)\(|\.length|Math\.' <changed feature file>`
 

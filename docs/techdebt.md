@@ -8,18 +8,6 @@ the pull request that resolves it.
 
 ---
 
-## 2026-10-03 — DEBT-023 — nothing mechanical keeps a game decision out of the interface
-
-**Found by:** manual (logic-in-Rust audit, branch `chore/logic-in-rust`)
-
-**Where:** `scripts/` (no architecture check exists) / `.claude/agents/reviewer-frontend.md`
-
-**Severity:** 🔵
-
-**Observation:** F29 is enforced only by the local `reviewer-frontend` run. No script fails when feature code gains a new comparison on game values, a `.filter(` / `.sort(` / `.reduce(` or a `Math.` use, so a pull request that skips the reviewer can add a decision unnoticed. The sibling projects freeze today's sites per file in an allowlist that may only shrink; this project has chosen to keep its checks light until a failure shows the need.
-
----
-
 ## 2026-10-03 — DEBT-022 — the snapshot is not shaped like the screen, so the view joins and counts
 
 **Found by:** manual (logic-in-Rust audit, branch `chore/logic-in-rust`)

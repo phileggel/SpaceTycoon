@@ -114,6 +114,9 @@ need for it, not before.
 - **CI on every pull request** (`.github/workflows/quality.yml`) — commit hygiene,
   frontend quality and coverage, backend quality and coverage. Scripts only: no agent
   runs in CI.
+- **Architecture rule A1** (`scripts/arch-check.py`, in the hooks and CI) — the interface
+  gains no game decision; today's sites are frozen in `arch-allowlist.json` and may only
+  shrink. The scripts' own unit tests (`just test-scripts`) run in CI.
 - **`just merge`** — refuses unless the pull request is open and every check is green.
 - **Dependency advisories** — `security-audit.yml`, on a schedule.
 
@@ -122,7 +125,7 @@ need for it, not before.
 - **Gold layouts** for new code (`docs/backend-rules.md` B0/B37–B43,
   `docs/frontend-rules.md` F1/F28); bit by bit for existing code (§ 9).
 - **All game logic in Rust, a dumb interface** — the frontend renders and forwards
-  intents; it decides and derives nothing (`docs/frontend-rules.md` F29).
+  intents; it decides and derives nothing (`docs/frontend-rules.md` F29, guarded by A1).
 - **The domain stays pure** — no `tauri`, `tokio`, I/O, async or `serde_json` inside a
   `domain/` folder (`ARCHITECTURE.md` § Locked decisions).
 - **Typed errors** on the wire (`docs/error-model.md`); Tauri commands are player
@@ -164,7 +167,7 @@ request body:
   than estimated: split?", stop that entry.
 - **Never:** commit or push to `main` directly, force-push, bypass a hook
   (`--no-verify`), cut a release, edit a released changelog line, change `## Next`
-  without the owner's yes, put AI attribution in a commit or a pull request.
+  without the owner's yes, raise a count in `arch-allowlist.json`, put AI attribution in a commit or a pull request.
 
 ## 9. Gold for new code, bit by bit for existing
 

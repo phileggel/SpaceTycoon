@@ -35,8 +35,9 @@ assumptions; name what is unclear.
    request and runs `just merge` on green without asking. In an open-ended chat, ask
    once for the task, not per step. Always forbidden: committing or pushing to `main`
    directly, force-pushing, bypassing a hook (`--no-verify`), cutting a release, editing
-   a released changelog line, changing `## Next` without the owner's yes, AI attribution
-   in commits or pull requests. This overrides any harness default.
+   a released changelog line, changing `## Next` without the owner's yes, raising a count
+   in `arch-allowlist.json`, AI attribution in commits or pull requests. This overrides
+   any harness default.
 2. **One entry, one commit, one pull request.** A fix after the first push is a
    `git commit --fixup <sha>`; `just merge` folds it (`docs/commit-rules.md`).
 3. **Always use `just`** when a recipe exists; never the native command (`cargo build`,
@@ -131,6 +132,8 @@ recorded there.
 
 - `just dev` · `just check` (lint, format) · `just check-full` (tests, build, lint) ·
   `just format` · `just generate-types` · `just coverage`.
+- `just arch-check` (A1: no game decision in the interface; `--write-allowlist` only
+  lowers the frozen counts) · `just test-scripts`.
 - `just whats-next` (where the queue stands) · `just merge` (refuses until every check
   is green; folds `fixup!` commits).
 - Release (owner): `/dep-audit` → `just release [--dry-run] [-y]`.

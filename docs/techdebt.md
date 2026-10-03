@@ -8,6 +8,18 @@ the pull request that resolves it.
 
 ---
 
+## 2026-10-04 — DEBT-024 — a docs-only pull request waits on the whole pipeline
+
+**Found by:** manual (branch `docs/queue-2026-10-04`, gh#12)
+
+**Where:** `.github/workflows/quality.yml` (jobs `frontend`, `backend`), `.githooks/pre-push`
+
+**Severity:** 🔵
+
+**Observation:** A pull request that changes only Markdown still runs the frontend and backend jobs — about eight minutes for the backend build, tests and coverage — and the pre-push hook runs the full local suite twice more (once for the branch, once when `just merge` pushes `main`). Nothing in a docs-only diff can change their result, so each queue or closure edit costs roughly a quarter of an hour of waiting before it can merge.
+
+---
+
 ## 2026-10-03 — DEBT-022 — the snapshot is not shaped like the screen, so the view joins and counts
 
 **Found by:** manual (logic-in-Rust audit, branch `chore/logic-in-rust`)
@@ -101,18 +113,6 @@ the pull request that resolves it.
 **Severity:** 🔵
 
 **Observation:** both parse bundled `assets/data/*.json` (baked via `include_str!`) and `expect` on parse failure, panicking inside `setup()` before the event loop starts. `include_str!` guarantees the bytes exist + are UTF-8 at compile time but not valid JSON structure — that runs at startup. Practical risk is low: inline tests (`scheduler::tests`, `world` seed tests) parse the same files, so a malformed bundle fails CI before merge. Kept consistent with the established `load_initial_world().expect(...)` startup idiom. The clean fix is to thread `Result` out of both loaders and bubble through the `setup()` closure (which already returns `Result`); migrate both together so the startup path is uniform.
-
----
-
-## 2026-06-28 — DEBT-014 — no concurrency guard between auto-tick and user commands
-
-**Found by:** reviewer-frontend (original), manual (regression) (branch `feat/v0.2.0`)
-
-**Where:** src/features/main/useMainState.ts (`run`)
-
-**Severity:** 🔵
-
-**Observation:** `run` has no re-entrancy guard, so an auto-tick can fire while a user command (assign/scrap/unassign) is in flight; whichever resolves last sets `world`. Benign today because every command returns the full authoritative `WorldSnapshot`, so any transient overwrite self-heals within one tick. A `useRef` guard was tried but **removed** — combined with React StrictMode's double-mount it dropped the initial load's refetch and stuck the UI on "Loading world..." (covered now by a StrictMode regression test in `Main.integration.test.tsx`). The correct fix, if a real race ever surfaces, is a per-request generation token / `AbortController` that ignores stale resolutions without blocking new calls.
 
 ---
 

@@ -352,7 +352,7 @@ matching spec runs.
 | -------------------------------------------------------------------------------- | ------------------------------------------------------- | ------------------------------------------------------------ |
 | `String` errors on `get_world_snapshot` + `set_sim_speed`                        | Typed errors per T3 + ddd-reference (done elsewhere)    | Migrate these commands to `TickWorldError` (techdebt)        |
 | Display presenters live in `useMainState.ts` (no separate `shared/presenter.ts`) | Pure `shared/presenter.ts` for error/i18n mapping (F27) | First cross-page presenter need (e.g. shared error pipeline) |
-| `LogisticsError::TierTooLow` carries `tier` as `String`, not `fleet::Tier`       | Share the `Tier` enum (shared kernel) or reference it   | When logistics formalizes / `Tier` moves to `shared/domain/` |
+| `LogisticsError::TierTooLow` carries `tier` as `String`, not `fleet::Tier`       | `Tier` lives in `shared/domain/` (shared kernel)        | DEBT-003                                                     |
 | `TimeConfig` + `starting_credits` live in fleet's `BalanceConfig`                | Scheduler/economy config in `shared/domain/`            | When a dedicated tick/economy config type is formalized      |
 
 The fleet bounded context, `Ship`/`ShipState` migration, and the `Tier`

@@ -244,7 +244,7 @@ the pull request that resolves it.
 
 **Severity:** 🟡
 
-**Observation:** SHB introduced `fleet::Tier` (`#[derive(Ord)] enum Tier { Ferry, … }`) and `world.rs` now ranks via it, removing that duplication. **Remaining**: `LogisticsError`/`EligibilityBlocker` still carry tier as `String`, and `line.rs::required_tier` still returns a `&str` from a local `TIERS` slice — bridged to `Tier` in the `tick_world` aggregator. A `[DECISION]` is open on whether `Tier` is fleet-owned or belongs in `shared/domain/` (shared kernel) so logistics can reference it without a cross-context import (B13).
+**Observation:** SHB introduced `fleet::Tier` (`#[derive(Ord)] enum Tier { Ferry, … }`) and `world.rs` now ranks via it, removing that duplication. **Remaining**: `LogisticsError`/`EligibilityBlocker` still carry tier as `String`, and `line.rs::required_tier` still returns a `&str` from a local `TIERS` slice — bridged to `Tier` in the `tick_world` aggregator. The owner has decided that `Tier` belongs in `shared/domain/` (shared kernel), so logistics can reference it without a cross-context import (B13); it still sits in `fleet`.
 
 ---
 

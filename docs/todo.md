@@ -42,6 +42,19 @@ shipped and been judged. Also waiting until then: worker offload for heavy mutat
 <!-- reference only in the pull request that ships its entry, and stops when the list -->
 <!-- is empty. It adds or reorders only what the owner validated in /whats-next. -->
 
+1. DEBT-006
+2. DEBT-018
+3. DEBT-019
+4. TODO-003
+5. DEBT-020
+6. DEBT-021
+7. TODO-005
+8. DEBT-022
+9. DEBT-002
+10. DEBT-005
+11. TODO-001
+12. TODO-002
+
 ---
 
 <!-- Entries: `## TODO-NNN — (domain) — title`. Ids are permanent, never renumbered, never -->
@@ -56,14 +69,16 @@ V0 is "the loop runs and you can save it", and nothing persists today:
 `use_cases/save_game` and `use_cases/load_game` are empty modules. The persistence
 decision is locked (`ARCHITECTURE.md` § Locked decisions): a `serde_json` snapshot of
 `World` plus a `version: u32`, written atomically (tempfile + rename) to Tauri's
-`app_data_dir()`, one file per slot. The engine spec defers the intent log (ENG-024) to
-this work.
+`app_data_dir()`, one file per slot. Saving is manual and V0 has one slot: nothing is
+written on quit. The intent log (ENG-024) is not part of this entry; a snapshot save does
+not need it.
 
 **User value:** the player quits and later finds the world — ships, credits, clock —
 where they left it.
 
-**Done when:** a save writes the world snapshot and its version atomically to the app
-data folder; a load restores it and the scheduler resumes from the saved tick, paused; a
+**Done when:** the player saves by hand, to a single slot: a save writes the world
+snapshot and its version atomically to the app data folder, and nothing is saved
+automatically; a load restores it and the scheduler resumes from the saved tick, paused; a
 snapshot with an unknown version, or an unreadable one, is refused with a typed error
 and the running world is untouched; the rules are in a spec with its trigram
 registered; Rust tests cover the round trip, the refusals and the atomic write; the UI
@@ -71,10 +86,7 @@ offers save and load.
 
 **Design:** none
 
-**Open questions:**
-
-- [ ] Manual save only, or also an automatic save on quit?
-- [ ] Does the intent log (ENG-024) ship in this entry, or as an entry of its own?
+**Open questions:** none
 
 ---
 
@@ -82,23 +94,23 @@ offers save and load.
 
 The `economy` context holds `Credits` and nothing else; a ship earns a size-scaled fare
 whatever it carries. V0's point is a closed loop where price answers flow: one resource,
-a stockpile and a price at each end, a naive equilibrium.
+a stockpile and a price at each end, a naive equilibrium. The resource is **water ice**.
+A freight payload earns from the price difference between where it loaded and where it
+delivered; a passenger payload keeps today's fare.
 
-**User value:** carrying the resource moves its price at both ends, so the player sees
-the market answer their ship and has a reason to choose a route.
+**User value:** carrying water ice moves its price at both ends, so the player sees the
+market answer their freighter and has a reason to choose a route.
 
-**Done when:** each body holds a stockpile and a price for the one V0 resource; a
-delivery moves stock from one body to the other and both prices respond; what a ship
-earns on a leg comes from those prices; the rules are in a spec with its trigram
+**Done when:** each body holds a stockpile and a price for water ice; a freight delivery
+moves stock from one body to the other and both prices respond; a freight ship earns the
+price difference of what it delivered, and a passenger ship still earns its size-scaled
+fare; the rules are in a spec with its trigram
 registered and every rule is covered by Rust tests; the ledger shows stock and price per
 body.
 
 **Design:** none
 
-**Open questions:**
-
-- [ ] What is the V0 resource?
-- [ ] Does the price-driven income replace today's size-scaled fare, or add to it?
+**Open questions:** none
 
 ---
 
@@ -119,23 +131,23 @@ refused with the reason shown; Rust and Vitest tests cover each clause.
 
 ---
 
-## TODO-004 — (fullstack) — A second engine to progress to
+## TODO-004 — (fullstack) — Engine marks beyond Mk I and a higher tier to unlock
 
-The shipyard offers one engine (Chemical Mk I). `ARCHITECTURE.md` lists multi-engine
-progression as missing for V0, while the V0 table above leaves ship classes out.
+The shipyard offers three engines (Chemical, NTR, Plasma), all Mk I and all ferry tier:
+there is nothing to progress to. This is for after V0 — the V0 table above leaves ship
+classes out.
 
-**User value:** the player has something to save credits for: a better engine that opens
-a faster or higher-tier ship.
+**User value:** the player has something to save credits for: a better mark of an engine,
+or an engine of the next tier that opens lines a ferry cannot run.
 
-**Done when:** a second engine exists in `assets/data/balance.json` with its cost, power
-and tier; the builder offers it and previews the resulting ship; the rules extend the
+**Done when:** `assets/data/balance.json` holds at least one engine beyond Mk I and one
+above ferry tier, each with its cost and power; the builder offers them and previews the
+resulting ship; a line that requires the higher tier accepts a ship fitted with it; the rules extend the
 ship-builder spec (SHB) and are covered by tests.
 
 **Design:** none
 
-**Open questions:**
-
-- [ ] Is this V0, or the first thing after it?
+**Open questions:** none
 
 ---
 

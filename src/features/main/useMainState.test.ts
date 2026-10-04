@@ -16,7 +16,13 @@ vi.mock("@/infra/logger", () => ({
   logger: { info: vi.fn(), error: vi.fn(), warn: vi.fn(), debug: vi.fn() },
 }));
 
-import type { EligibilityBlocker, FleetShip, WorldSnapshot } from "@/infra/gateway/world";
+import type {
+  Cadence,
+  EligibilityBlocker,
+  FleetShip,
+  SimSpeed,
+  WorldSnapshot,
+} from "@/infra/gateway/world";
 import * as gateway from "@/infra/gateway/world";
 import {
   blockerReason,
@@ -28,6 +34,13 @@ import {
   shipStatus,
   useMainState,
 } from "./useMainState";
+
+const TICK_PERIOD_MS = { pause: null, slow: 1000, medium: 500, fast: 250 } as const;
+
+// A speed answer as the backend sends it (ENG-032): the speed with its tick period.
+function cadence(speed: SimSpeed): Cadence {
+  return { speed, tick_period_ms: TICK_PERIOD_MS[speed] };
+}
 
 // A fleet ship carrying the baseline engine + payload.
 // The flags default to what the backend sends for that state; a test that
@@ -99,7 +112,7 @@ beforeEach(() => {
     return Promise.resolve(vi.fn());
   });
   // On mount the hook tells the backend no build is open and takes its answer.
-  vi.mocked(gateway.endBuild).mockResolvedValue("pause");
+  vi.mocked(gateway.endBuild).mockResolvedValue(cadence("pause"));
 });
 
 // ── display helpers (no snapshot) ──────────────────────────────────────────
@@ -259,7 +272,7 @@ describe("useMainState actions", () => {
   });
 
   it("DEBT-020: on start it reports no build is open and shows the speed the backend answers", async () => {
-    vi.mocked(gateway.endBuild).mockResolvedValue("medium");
+    vi.mocked(gateway.endBuild).mockResolvedValue(cadence("medium"));
 
     const { result } = renderHook(() => useMainState());
 
@@ -285,15 +298,29 @@ describe("useMainState actions", () => {
     expect(result.current.simSpeed).toBeNull();
   });
 
+  it("ENG-027: exposes the tick period the backend answers, and none at pause", async () => {
+    vi.mocked(gateway.endBuild).mockResolvedValue(cadence("medium"));
+    vi.mocked(gateway.setSimSpeed).mockResolvedValue(cadence("pause"));
+
+    const { result } = renderHook(() => useMainState());
+    expect(result.current.tickPeriodMs).toBeNull();
+    await vi.waitFor(() => expect(result.current.tickPeriodMs).toBe(500));
+
+    await act(async () => {
+      await result.current.setSpeed("pause");
+    });
+    expect(result.current.tickPeriodMs).toBeNull();
+  });
+
   it("DEBT-020: an answer that arrives after a later request's is ignored", async () => {
-    let answerFirst: (speed: "slow") => void = () => {};
+    let answerFirst: (answer: Cadence) => void = () => {};
     vi.mocked(gateway.setSimSpeed)
       .mockReturnValueOnce(
         new Promise((resolve) => {
           answerFirst = resolve;
         }),
       )
-      .mockResolvedValueOnce("fast");
+      .mockResolvedValueOnce(cadence("fast"));
 
     const { result } = renderHook(() => useMainState());
     await vi.waitFor(() => expect(result.current.simSpeed).toBe("pause"));
@@ -306,16 +333,17 @@ describe("useMainState actions", () => {
       await result.current.setSpeed("fast");
     });
     await act(async () => {
-      answerFirst("slow");
+      answerFirst(cadence("slow"));
       await first;
     });
 
     expect(result.current.simSpeed).toBe("fast");
+    expect(result.current.tickPeriodMs).toBe(250);
   });
 
   it("DEBT-020: setSpeed forwards the choice and shows the speed the backend answers", async () => {
     // The backend answers pause: a ship is being composed, the choice applies later.
-    vi.mocked(gateway.setSimSpeed).mockResolvedValue("pause");
+    vi.mocked(gateway.setSimSpeed).mockResolvedValue(cadence("pause"));
 
     const { result } = renderHook(() => useMainState());
     await act(async () => {
@@ -327,7 +355,7 @@ describe("useMainState actions", () => {
   });
 
   it("DEBT-020: a refused speed change leaves the shown speed as it was", async () => {
-    vi.mocked(gateway.endBuild).mockResolvedValue("slow");
+    vi.mocked(gateway.endBuild).mockResolvedValue(cadence("slow"));
     vi.mocked(gateway.setSimSpeed).mockRejectedValue(new Error("scheduler unavailable"));
 
     const { result } = renderHook(() => useMainState());
@@ -341,8 +369,8 @@ describe("useMainState actions", () => {
   });
 
   it("DEBT-020: beginBuild and endBuild show the speed the backend answers", async () => {
-    vi.mocked(gateway.beginBuild).mockResolvedValue("pause");
-    vi.mocked(gateway.endBuild).mockResolvedValue("medium");
+    vi.mocked(gateway.beginBuild).mockResolvedValue(cadence("pause"));
+    vi.mocked(gateway.endBuild).mockResolvedValue(cadence("medium"));
 
     const { result } = renderHook(() => useMainState());
     await vi.waitFor(() => expect(result.current.simSpeed).toBe("medium"));

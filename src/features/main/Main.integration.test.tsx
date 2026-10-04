@@ -20,17 +20,30 @@ vi.mock("@/infra/logger", () => ({
   logger: { info: vi.fn(), error: vi.fn(), warn: vi.fn(), debug: vi.fn() },
 }));
 
-// The PixiJS canvas needs WebGL; stub it out under jsdom so Main can render.
-vi.mock("@pixi/react", () => ({
-  Application: () => null,
-  extend: () => {},
-  useTick: () => {},
-  useApplication: () => ({ app: { screen: { width: 0, height: 0 } }, isInitialised: false }),
+// The PixiJS canvas needs WebGL; under jsdom a stub stands in for it and shows
+// the tick period Main hands it.
+vi.mock("@/features/space_view", () => ({
+  SpaceCanvas: ({ tickPeriodMs }: { tickPeriodMs: number | null }) => (
+    <div data-testid="space-canvas" data-tick-period={tickPeriodMs ?? "none"} />
+  ),
 }));
 
-import type { FleetShip, LineEligibility, WorldSnapshot } from "@/infra/gateway/world";
+import type {
+  Cadence,
+  FleetShip,
+  LineEligibility,
+  SimSpeed,
+  WorldSnapshot,
+} from "@/infra/gateway/world";
 import * as gateway from "@/infra/gateway/world";
 import { Main } from "./Main";
+
+const TICK_PERIOD_MS = { pause: null, slow: 1000, medium: 500, fast: 250 } as const;
+
+// A speed answer as the backend sends it (ENG-032): the speed with its tick period.
+function cadence(speed: SimSpeed): Cadence {
+  return { speed, tick_period_ms: TICK_PERIOD_MS[speed] };
+}
 
 // A resolved fleet ship (ShipView) carrying the baseline engine + payload.
 // The flags default to what the backend sends for that state; a test that
@@ -97,9 +110,9 @@ describe("Main component", () => {
     // default both to benign resolutions so every test can mount cleanly.
     vi.mocked(gateway.onWorldUpdated).mockResolvedValue(vi.fn());
     // The backend answers with the speed the world now runs at.
-    vi.mocked(gateway.setSimSpeed).mockImplementation((speed) => Promise.resolve(speed));
-    vi.mocked(gateway.beginBuild).mockResolvedValue("pause");
-    vi.mocked(gateway.endBuild).mockResolvedValue("pause");
+    vi.mocked(gateway.setSimSpeed).mockImplementation((speed) => Promise.resolve(cadence(speed)));
+    vi.mocked(gateway.beginBuild).mockResolvedValue(cadence("pause"));
+    vi.mocked(gateway.endBuild).mockResolvedValue(cadence("pause"));
   });
 
   // ── Initial load ────────────────────────────────────────────────────────
@@ -525,13 +538,26 @@ describe("Main component", () => {
 
   it("DEBT-020: highlights the speed the backend reports, not a local default", async () => {
     vi.mocked(gateway.getWorldSnapshot).mockResolvedValue(makeSnapshot());
-    vi.mocked(gateway.endBuild).mockResolvedValue("medium");
+    vi.mocked(gateway.endBuild).mockResolvedValue(cadence("medium"));
 
     render(<Main />);
 
     const medium = await screen.findByTestId("simulation-speed-medium");
     await vi.waitFor(() => expect(medium).toHaveAttribute("aria-checked", "true"));
     expect(screen.getByTestId("simulation-speed-pause")).toHaveAttribute("aria-checked", "false");
+  });
+
+  it("ENG-027: hands the map the tick period the backend answers, and none at pause", async () => {
+    vi.mocked(gateway.getWorldSnapshot).mockResolvedValue(makeSnapshot());
+    vi.mocked(gateway.endBuild).mockResolvedValue(cadence("medium"));
+
+    render(<Main />);
+
+    const canvas = await screen.findByTestId("space-canvas");
+    await vi.waitFor(() => expect(canvas).toHaveAttribute("data-tick-period", "500"));
+
+    fireEvent.click(screen.getByTestId("simulation-speed-pause"));
+    await vi.waitFor(() => expect(canvas).toHaveAttribute("data-tick-period", "none"));
   });
 
   // ── Build view (SHB-066): the view says when it opens and closes ─────────
@@ -555,7 +581,7 @@ describe("Main component", () => {
 
     // The backend restores a speed the view never asked for: only its answer
     // can put the highlight there.
-    vi.mocked(gateway.endBuild).mockResolvedValue("slow");
+    vi.mocked(gateway.endBuild).mockResolvedValue(cadence("slow"));
 
     // Pick a running speed, then open + cancel the build view.
     fireEvent.click(await screen.findByTestId("simulation-speed-medium"));

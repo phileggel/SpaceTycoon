@@ -8,6 +8,18 @@ the pull request that resolves it.
 
 ---
 
+## 2026-10-04 — DEBT-032 — the map follows a window resize only when the next world arrives
+
+**Found by:** reviewer-frontend (branch `feat/todo-005-ships-glide`)
+
+**Where:** `src/features/space_view/SpaceCanvas.tsx` (`Scene`)
+
+**Severity:** 🔵
+
+**Observation:** `Scene` reads `app.screen` while rendering to frame the bodies, and nothing re-renders it when the canvas is resized: Pixi resizes the canvas, but the bodies, routes and ships keep the old framing until the next world is published. That is up to one tick while the world runs, and for as long as it stays paused.
+
+---
+
 ## 2026-10-04 — DEBT-031 — where bodies sit has no business rule
 
 **Found by:** spec-reviewer, contract-reviewer (branch `refactor/debt-021-positions-from-backend`)
@@ -36,11 +48,11 @@ the pull request that resolves it.
 
 **Found by:** reviewer-arch (branch `refactor/debt-020-build-pause`)
 
-**Where:** `src-tauri/src/shared/infrastructure/scheduler.rs` (`use crate::use_cases::tick_world::{SimSpeed, SpeedControl, WorldCommand}`), `src-tauri/src/use_cases/tick_world/speed.rs`
+**Where:** `src-tauri/src/shared/infrastructure/scheduler.rs` (`use crate::use_cases::tick_world::{SpeedControl, TickRates, WorldCommand}`), `src-tauri/src/use_cases/tick_world/speed.rs`
 
 **Severity:** 🔵
 
-**Observation:** `shared/` is meant to know nothing above it (B1), yet the scheduler in `shared/infrastructure` imports its speed and command types from `use_cases/tick_world`. The import predates the build pause; that work added `SpeedControl`, a value that carries a game rule, to it. `speed.rs` also keeps the pure value types (`SimSpeed`, `SpeedControl`) in the same file as `change_speed`, which depends on tokio's `watch` channel, so the pure part cannot be lifted out as it stands.
+**Observation:** `shared/` is meant to know nothing above it (B1), yet the scheduler in `shared/infrastructure` imports its speed and command types from `use_cases/tick_world`. The import predates the build pause; that work added `SpeedControl`, a value that carries a game rule, to it. `speed.rs` also keeps the pure value types (`SimSpeed`, `SpeedControl`, `TickRates`, `Cadence`) in the same file as `change_speed`, which depends on tokio's `watch` channel, so the pure part cannot be lifted out as it stands. `TickRates` is read from `balance.json` by `load_tick_rates`, which stays in the scheduler, apart from the type it fills.
 
 ---
 
@@ -52,7 +64,7 @@ the pull request that resolves it.
 
 **Severity:** 🟡
 
-**Observation:** `set_sim_speed` and `get_world_snapshot` belong to the engine spec (ENG), which has no contract: their arguments, return values and errors are described only in `ARCHITECTURE.md` and in the code. `set_sim_speed` now returns the speed the world runs at, and that change had no contract to be recorded in. The interface's speed control now depends on that uncontracted return value. `begin_build` and `end_build` change engine state too; they are recorded in the fleet contract because their rules are ship-builder rules, and `SimSpeed` is declared there for the same reason — both would sit more naturally in an engine contract.
+**Observation:** `set_sim_speed` and `get_world_snapshot` belong to the engine spec (ENG), which has no contract: their arguments, return values and errors are described only in `ARCHITECTURE.md` and in the code. `set_sim_speed` returns a `Cadence` — the speed the world runs at and its tick period (ENG-032) — and that return value has no contract to be recorded in, although the interface's speed control and the map's glide depend on it. `begin_build` and `end_build` change engine state too; they are recorded in the fleet contract because their rules are ship-builder rules, and `SimSpeed` and `Cadence` are declared there for the same reason — all would sit more naturally in an engine contract.
 
 ---
 

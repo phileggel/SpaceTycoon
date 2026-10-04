@@ -107,8 +107,9 @@ stale copy. Affordability, eligibility, and id assignment are looper-side.
 
 **ENG-014 — Publish the resulting world (frontend + backend)**: after each
 applied mutation the looper publishes the full resulting `WorldSnapshot`. The
-renderer renders the latest published world and derives no state of its own. A
-rejected intent (ENG-015) changes nothing and publishes nothing.
+renderer renders the latest published world and derives no state of its own,
+apart from presentation interpolation (ENG-025). A rejected intent (ENG-015)
+changes nothing and publishes nothing.
 
 **ENG-015 — Intents are fallible (backend)**: an intent is validated against
 live state at apply time and may be _rejected_ — insufficient credits, a ship
@@ -149,10 +150,34 @@ replay / multiplayer path.
 
 **ENG-025 — Render is decoupled and may interpolate (frontend)**: the renderer
 runs at its own rate (target 60 fps), independent of the sim tick (1–4 Hz). To
-keep motion smooth it may _interpolate_ presentation — e.g. a ship's position —
-between the last two published worlds. Interpolated values are presentation-only:
+keep motion smooth it may _interpolate_ presentation — e.g. a ship's position,
+between the place its marker is shown at and the latest reported one (ENG-026).
+Interpolated values are presentation-only:
 never authoritative, never fed back into the world (consistent with
 ENG-010/014). This realises the locked "render-decoupled" decision.
+
+**ENG-026 — A ship marker glides to each newly reported place (frontend)**: when
+a published world reports a new place for a ship (LIN-025), its marker starts a
+step toward it — a straight line from where the marker is shown, even if an
+earlier step was still under way, covered in proportion to the time elapsed
+since the step started (ENG-027) — and then rests there. The marker therefore
+comes to rest at a reported place one step after it is reported, and trails the
+ship's card (LIN-061) by up to one step; when a tick comes late, it rests until
+the next place is reported.
+
+**ENG-027 — A step lasts the tick period in effect when it starts (frontend)**:
+the tick period in effect is the one in the speed answer the speed control
+shows (ENG-032, ENG-033), so equal steps one tick period apart chain into one
+constant speed. A later change of speed does not alter a step under way.
+
+**ENG-028 — A step that starts with no tick period in effect (frontend)**: when
+the answer shown reports no tick period — the world is paused — the step lasts
+the latest tick period that an answer shown did report. When none ever did, the
+marker stays where it is shown, and the step starts once one is reported.
+
+**ENG-029 — A marker appears in place and disappears at once (frontend)**: a
+ship's marker first appears at the place the ship reports, with no step to make;
+the marker of a ship no longer reported is removed at once.
 
 ### Speed & scheduling (030–039)
 
@@ -171,8 +196,10 @@ per-tick cost; stated so the property is preserved as the world grows.)
 
 **ENG-032 — A change of cadence answers the effective speed (backend)**:
 selecting a speed, and beginning or ending the composing of a ship (SHB-064,
-SHB-065), are each answered with the speed the world now runs at. A change of
-cadence is not a world mutation and is not part of the intent log (ENG-024).
+SHB-065), are each answered with the speed the world now runs at and its tick
+period — the time between two ticks at that speed, none at pause (ENG-030). A
+change of cadence is not a world mutation and is not part of the intent log
+(ENG-024).
 
 **ENG-033 — The speed control shows the effective speed (frontend)**: the speed
 control shows the answer (ENG-032) to the player's latest action — pause,
@@ -257,9 +284,9 @@ single-threaded-sim discipline expressed in async tasks.
   `world-updated` event in `lib.rs`; the FE renders that stream and dropped its
   local tick loop. Speeds 0/1/2/4 Hz from `balance.json`.
 - **Render canvas (done, ENG-025)** — `features/space_view` draws the world on a
-  PixiJS canvas (`@pixi/react`); ship markers ease toward their reported position (LIN-025)
-  each frame, smoothing the 1–4 Hz ticks. A more faithful interpolation across
-  the _known_ tick interval (rather than frame-rate easing) is a refinement.
+  PixiJS canvas (`@pixi/react`); each ship marker glides from one reported place
+  (LIN-025) to the next over the tick period the backend reports (ENG-026 to
+  ENG-029), so the discrete ticks do not show.
 - **Deferred** — the intent log (ENG-024) and worker offload (ENG-050) are
   specified but not yet built; they land with save/load and the first expensive
   mutation respectively.

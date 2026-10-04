@@ -22,6 +22,7 @@ export function Main() {
     errorMessage,
     isBusy,
     simSpeed,
+    tickPeriodMs,
     refresh,
     setSpeed,
     beginBuild,
@@ -110,7 +111,7 @@ export function Main() {
 
       {world ? (
         <>
-          <SpaceCanvas world={world} />
+          <SpaceCanvas world={world} tickPeriodMs={tickPeriodMs} />
 
           <section className="border border-white/10 bg-white/[0.03] p-5">
             <p className="text-xs uppercase text-slate-400">{t("main.fleet.label")}</p>

@@ -57,11 +57,11 @@ async scrapShip(shipId: string) : Promise<Result<null, TickWorldError>> {
 }
 },
 /**
- * Select the simulation speed (ENG-030) and return the speed the world now
+ * Select the simulation speed (ENG-030) and return the cadence the world now
  * runs at. The scheduler watches it and retunes its cadence; `Pause` stops
  * ticks. Fails only if the scheduler task is gone, which is unrecoverable.
  */
-async setSimSpeed(speed: SimSpeed) : Promise<Result<SimSpeed, string>> {
+async setSimSpeed(speed: SimSpeed) : Promise<Result<Cadence, string>> {
     try {
     return { status: "ok", data: await TAURI_INVOKE("set_sim_speed", { speed }) };
 } catch (e) {
@@ -71,9 +71,9 @@ async setSimSpeed(speed: SimSpeed) : Promise<Result<SimSpeed, string>> {
 },
 /**
  * The player starts composing a ship: the world pauses (SHB-064). Returns the
- * speed the world now runs at.
+ * cadence the world now runs at.
  */
-async beginBuild() : Promise<Result<SimSpeed, TickWorldError>> {
+async beginBuild() : Promise<Result<Cadence, TickWorldError>> {
     try {
     return { status: "ok", data: await TAURI_INVOKE("begin_build") };
 } catch (e) {
@@ -83,11 +83,11 @@ async beginBuild() : Promise<Result<SimSpeed, TickWorldError>> {
 },
 /**
  * The player leaves the build, built or cancelled: the speed selected before
- * is back (SHB-065). Returns the speed the world now runs at. Safe to call
+ * is back (SHB-065). Returns the cadence the world now runs at. Safe to call
  * when no build is open: a view that has just started says so this way, so a
  * reload during a build cannot leave the world paused for nobody.
  */
-async endBuild() : Promise<Result<SimSpeed, TickWorldError>> {
+async endBuild() : Promise<Result<Cadence, TickWorldError>> {
     try {
     return { status: "ok", data: await TAURI_INVOKE("end_build") };
 } catch (e) {
@@ -135,6 +135,11 @@ export type BuildPreview = { speed: number; capacity: number; build_cost: number
  * Present iff the candidate cannot be built right now (SHB-017).
  */
 blocker: BuildBlocker | null }
+/**
+ * The speed the world runs at and the time between two of its ticks, `None`
+ * when it emits none (ENG-032). Wire-out only.
+ */
+export type Cadence = { speed: SimSpeed; tick_period_ms: number | null }
 /**
  * Monetary value the player accumulates. V0 newtype over `i64` —
  * negative values are not produced today (no spending surface) but

@@ -40,7 +40,8 @@ pub fn run() {
             let (cmd_tx, mut world_rx) = use_cases::tick_world::spawn(world);
             let (speed_tx, speed_rx) =
                 tokio::sync::watch::channel(use_cases::tick_world::SpeedControl::default());
-            shared::infrastructure::scheduler::spawn(cmd_tx.clone(), speed_rx);
+            let tick_rates = shared::infrastructure::scheduler::load_tick_rates();
+            shared::infrastructure::scheduler::spawn(cmd_tx.clone(), speed_rx, tick_rates);
 
             let handle = app.handle().clone();
             tauri::async_runtime::spawn(async move {
@@ -53,7 +54,9 @@ pub fn run() {
                 }
             });
 
-            app.manage(use_cases::tick_world::TickWorldState::new(cmd_tx, speed_tx));
+            app.manage(use_cases::tick_world::TickWorldState::new(
+                cmd_tx, speed_tx, tick_rates,
+            ));
             Ok(())
         })
         .run(tauri::generate_context!())

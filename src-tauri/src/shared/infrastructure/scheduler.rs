@@ -5,7 +5,7 @@
 //!
 //! Speed changes arrive on a `watch` channel; `Pause` (0 Hz) parks the task
 //! until a non-zero speed is selected. Cadences load from `balance.json`
-//! (ENG-030) and are whole Hz that divide 1000, so each period is integer ms.
+//! (ENG-030).
 
 use std::time::Duration;
 
@@ -13,7 +13,7 @@ use serde::Deserialize;
 use tokio::sync::{mpsc, watch};
 use tokio::time::{interval, MissedTickBehavior};
 
-use crate::use_cases::tick_world::{SimSpeed, SpeedControl, WorldCommand};
+use crate::use_cases::tick_world::{SpeedControl, TickRates, WorldCommand};
 
 /// Bundled balance config, baked at compile time. Only the `simulation` block
 /// is read here; serde ignores the rest (fleet owns the other sections).
@@ -26,58 +26,28 @@ struct BalanceFile {
 
 #[derive(Deserialize)]
 struct SimulationConfig {
-    tick_rates_hz: TickRatesHz,
-}
-
-/// Tick rate per speed, in whole Hz. `0` means "no ticks" (pause).
-#[derive(Deserialize, Clone, Copy)]
-struct TickRatesHz {
-    pause: u32,
-    slow: u32,
-    medium: u32,
-    fast: u32,
-}
-
-impl TickRatesHz {
-    fn hz(self, speed: SimSpeed) -> u32 {
-        match speed {
-            SimSpeed::Pause => self.pause,
-            SimSpeed::Slow => self.slow,
-            SimSpeed::Medium => self.medium,
-            SimSpeed::Fast => self.fast,
-        }
-    }
-
-    /// Tick period for a speed, or `None` when the speed is paused / 0 Hz.
-    fn period(self, speed: SimSpeed) -> Option<Duration> {
-        // Pause emits no ticks structurally — never dependent on the config
-        // value (ENG-030). Any other speed configured to 0 Hz also parks.
-        if matches!(speed, SimSpeed::Pause) {
-            return None;
-        }
-        match self.hz(speed) {
-            0 => None,
-            hz => Some(Duration::from_millis(1000 / u64::from(hz))),
-        }
-    }
+    tick_rates_hz: TickRates,
 }
 
 /// Spawn the scheduler. It watches `speed_rx` for the current speed and enqueues
-/// `AdvanceTick` on `actor_tx` at the matching cadence. The task ends when the
-/// actor queue or the speed channel closes (app shutdown).
-pub fn spawn(actor_tx: mpsc::Sender<WorldCommand>, speed_rx: watch::Receiver<SpeedControl>) {
-    let rates = load_tick_rates();
+/// `AdvanceTick` on `actor_tx` at the cadence `rates` gives it. The task ends
+/// when the actor queue or the speed channel closes (app shutdown).
+pub fn spawn(
+    actor_tx: mpsc::Sender<WorldCommand>,
+    speed_rx: watch::Receiver<SpeedControl>,
+    rates: TickRates,
+) {
     tauri::async_runtime::spawn(run(actor_tx, speed_rx, rates));
 }
 
 async fn run(
     actor_tx: mpsc::Sender<WorldCommand>,
     mut speed_rx: watch::Receiver<SpeedControl>,
-    rates: TickRatesHz,
+    rates: TickRates,
 ) {
     loop {
         let speed = speed_rx.borrow_and_update().effective();
-        match rates.period(speed) {
+        match rates.period_ms(speed) {
             // Paused: park until the speed changes (or the channel closes).
             None => {
                 if speed_rx.changed().await.is_err() {
@@ -87,8 +57,8 @@ async fn run(
             // Ticking: fire at `period` until the speed changes, then re-evaluate.
             // `interval` fires its first tick immediately, so un-pausing (or any
             // speed change) advances once at once — intended: instant feedback.
-            Some(period) => {
-                let mut ticker = interval(period);
+            Some(period_ms) => {
+                let mut ticker = interval(Duration::from_millis(u64::from(period_ms)));
                 // If the looper falls behind, delay the next tick rather than
                 // firing a catch-up burst — backpressure, not compression (ENG-031).
                 ticker.set_missed_tick_behavior(MissedTickBehavior::Delay);
@@ -115,7 +85,7 @@ async fn run(
 /// Parse the tick-rate table from the bundled balance config. A malformed table
 /// is a build-time data error, so panicking here is correct (it cannot happen at
 /// runtime with a valid bundle).
-fn load_tick_rates() -> TickRatesHz {
+pub fn load_tick_rates() -> TickRates {
     let parsed: BalanceFile =
         serde_json::from_str(BALANCE_JSON).expect("balance.json has a valid simulation block");
     parsed.simulation.tick_rates_hz
@@ -124,30 +94,16 @@ fn load_tick_rates() -> TickRatesHz {
 #[cfg(test)]
 mod tests {
     use super::*;
+    use crate::use_cases::tick_world::SimSpeed;
 
-    fn rates() -> TickRatesHz {
-        load_tick_rates()
-    }
-
+    // ENG-030: the bundled rates are 1 / 2 / 4 Hz, which divide 1000, so each
+    // period is whole milliseconds.
     #[test]
-    fn test_pause_has_no_period() {
-        assert_eq!(rates().period(SimSpeed::Pause), None);
-    }
-
-    #[test]
-    fn test_speeds_map_to_integer_millisecond_periods() {
-        // 1/2/4 Hz divide 1000, so each period is whole milliseconds (ENG-030).
-        assert_eq!(
-            rates().period(SimSpeed::Slow),
-            Some(Duration::from_millis(1000))
-        );
-        assert_eq!(
-            rates().period(SimSpeed::Medium),
-            Some(Duration::from_millis(500))
-        );
-        assert_eq!(
-            rates().period(SimSpeed::Fast),
-            Some(Duration::from_millis(250))
-        );
+    fn test_bundled_rates_give_whole_millisecond_periods() {
+        let rates = load_tick_rates();
+        assert_eq!(rates.period_ms(SimSpeed::Pause), None);
+        assert_eq!(rates.period_ms(SimSpeed::Slow), Some(1000));
+        assert_eq!(rates.period_ms(SimSpeed::Medium), Some(500));
+        assert_eq!(rates.period_ms(SimSpeed::Fast), Some(250));
     }
 }

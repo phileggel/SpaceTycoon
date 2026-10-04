@@ -1,6 +1,7 @@
 //! Player-chosen simulation speed. The enum is the player's *intent* about how
-//! fast the world should advance; mapping a speed to a concrete tick rate (Hz)
-//! is the scheduler's job (ENG-030). `Pause` emits no ticks.
+//! fast the world should advance; `TickRates` maps a speed to the time between
+//! two ticks (ENG-030), which the scheduler keeps and every speed answer
+//! reports (ENG-032). `Pause` emits no ticks.
 
 use serde::{Deserialize, Serialize};
 use tokio::sync::watch;
@@ -14,6 +15,59 @@ pub enum SimSpeed {
     Slow,
     Medium,
     Fast,
+}
+
+/// Tick rate per speed, in whole Hz, from the balance config (ENG-030). `0`
+/// means "no ticks". The rates divide 1000, so each period is whole
+/// milliseconds.
+#[derive(Debug, Clone, Copy, Deserialize, PartialEq, Eq)]
+pub struct TickRates {
+    pause: u32,
+    slow: u32,
+    medium: u32,
+    fast: u32,
+}
+
+impl TickRates {
+    fn hz(self, speed: SimSpeed) -> u32 {
+        match speed {
+            SimSpeed::Pause => self.pause,
+            SimSpeed::Slow => self.slow,
+            SimSpeed::Medium => self.medium,
+            SimSpeed::Fast => self.fast,
+        }
+    }
+
+    /// The time between two ticks at `speed`, in milliseconds, or `None` when
+    /// no tick is emitted. Never zero: a rate above 1000 Hz ticks every
+    /// millisecond.
+    pub fn period_ms(self, speed: SimSpeed) -> Option<u32> {
+        // Pause emits no ticks structurally — never dependent on the config
+        // value (ENG-030). Any other speed configured to 0 Hz also parks.
+        if matches!(speed, SimSpeed::Pause) {
+            return None;
+        }
+        match self.hz(speed) {
+            0 => None,
+            hz => Some((1000 / hz).max(1)),
+        }
+    }
+
+    /// `speed` with its tick period, as a speed command answers it (ENG-032).
+    pub fn cadence(self, speed: SimSpeed) -> Cadence {
+        Cadence {
+            speed,
+            tick_period_ms: self.period_ms(speed),
+        }
+    }
+}
+
+/// The speed the world runs at and the time between two of its ticks, `None`
+/// when it emits none (ENG-032). Wire-out only.
+#[derive(Debug, Clone, Copy, Serialize, PartialEq, Eq, specta::Type)]
+pub struct Cadence {
+    pub speed: SimSpeed,
+    pub tick_period_ms: Option<u32>,
 }
 
 /// The speed the player selected, and whether a ship is being composed. The
@@ -88,6 +142,67 @@ pub fn change_speed(
 mod tests {
     use super::*;
     use tokio::sync::watch;
+
+    fn rates() -> TickRates {
+        TickRates {
+            pause: 0,
+            slow: 1,
+            medium: 2,
+            fast: 4,
+        }
+    }
+
+    // ENG-030: each speed's rate gives the time between two ticks; pause has none.
+    #[test]
+    fn test_period_ms_follows_the_rate_of_each_speed() {
+        assert_eq!(rates().period_ms(SimSpeed::Pause), None);
+        assert_eq!(rates().period_ms(SimSpeed::Slow), Some(1000));
+        assert_eq!(rates().period_ms(SimSpeed::Medium), Some(500));
+        assert_eq!(rates().period_ms(SimSpeed::Fast), Some(250));
+    }
+
+    // ENG-030: pause emits no tick whatever the config says, and so does a
+    // speed configured at 0 Hz.
+    #[test]
+    fn test_period_ms_is_none_when_no_tick_is_emitted() {
+        let odd = TickRates {
+            pause: 4,
+            slow: 0,
+            ..rates()
+        };
+        assert_eq!(odd.period_ms(SimSpeed::Pause), None);
+        assert_eq!(odd.period_ms(SimSpeed::Slow), None);
+    }
+
+    // The scheduler's interval cannot be zero: a rate above 1000 Hz is held
+    // at one tick per millisecond.
+    #[test]
+    fn test_period_ms_is_never_zero() {
+        let absurd = TickRates {
+            fast: 5000,
+            ..rates()
+        };
+        assert_eq!(absurd.period_ms(SimSpeed::Fast), Some(1));
+    }
+
+    // ENG-032: a speed answer carries the speed and its tick period.
+    #[test]
+    fn test_cadence_pairs_the_speed_with_its_tick_period() {
+        assert_eq!(
+            rates().cadence(SimSpeed::Fast),
+            Cadence {
+                speed: SimSpeed::Fast,
+                tick_period_ms: Some(250)
+            }
+        );
+        assert_eq!(
+            rates().cadence(SimSpeed::Pause),
+            Cadence {
+                speed: SimSpeed::Pause,
+                tick_period_ms: None
+            }
+        );
+    }
 
     // ENG-030: the world runs at the speed the player selected.
     #[test]

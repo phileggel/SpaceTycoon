@@ -10,8 +10,8 @@
 | `build_ship`    | `BuildShipArgs { engine_id, payload_id }`    | `WorldSnapshot` | `EngineNotFound`, `PayloadNotFound`, `InsufficientCredits` |
 | `preview_build` | `PreviewBuildArgs { engine_id, payload_id }` | `BuildPreview`  | `EngineNotFound`, `PayloadNotFound`                        |
 | `scrap_ship`    | `ScrapShipArgs { ship_id }`                  | `WorldSnapshot` | `ShipNotFound`, `ShipNotIdle`                              |
-| `begin_build`   | —                                            | `SimSpeed`      | `UnknownError`                                             |
-| `end_build`     | —                                            | `SimSpeed`      | `UnknownError`                                             |
+| `begin_build`   | —                                            | `Cadence`       | `UnknownError`                                             |
+| `end_build`     | —                                            | `Cadence`       | `UnknownError`                                             |
 
 > `build_ship` (SHB-010/011/012/013/015) assembles one engine + one payload,
 > debits the combined build cost, and spawns the ship idle at Earth.
@@ -33,12 +33,12 @@
 > re-specified here.
 
 > `begin_build` (SHB-064) and `end_build` (SHB-065) say that a ship is being
-> composed, or no longer is. Each returns the speed the world now runs at
-> (`SimSpeed`: `pause` / `slow` / `medium` / `fast`): pause while composing, the
+> composed, or no longer is. Each returns the cadence the world now runs at
+> (`Cadence`: the speed and its tick period): pause while composing, the
 > selected speed afterwards (ENG-032). Both are idempotent (SHB-067);
 > `end_build` with no build open changes nothing, and a starting view calls it
 > so the world is never left paused for a build nobody sees (SHB-068) — which
-> is also how that view learns the speed.
+> is also how that view learns the speed and its tick period.
 > `UnknownError` means the scheduler is gone. The rule they drive is about
 > whether the world advances, so they are implemented by the engine use case
 > (`tick_world`), not inside the fleet context.
@@ -46,10 +46,17 @@
 ## Shared Types
 
 ```rust
-// The speed the world runs at. Owned by the engine (ENG-030), which has no
-// contract yet; declared here because `begin_build` / `end_build` return it.
-// Wire: lowercase (`pause`, `slow`, `medium`, `fast`).
+// A speed the world can run at. Wire: lowercase (`pause`, `slow`, `medium`,
+// `fast`).
 enum SimSpeed { Pause, Slow, Medium, Fast }
+
+// The speed the world runs at and the time between two of its ticks, null
+// when it emits none (ENG-032). Owned by the engine (ENG-030), which has no
+// contract yet; declared here because `begin_build` / `end_build` return it.
+struct Cadence {
+    speed: SimSpeed,
+    tick_period_ms: Option<u32>,
+}
 
 // Ship now carries its fitted engine + payload (resolved for display) and
 // each block's in-service age. Extends the pre-V0 Ship; `state` is unchanged
@@ -180,3 +187,4 @@ struct WorldSnapshot {
 - 2026-10-04 — Each ship gains `line_id`, `can_scrap` and `can_unassign`: the snapshot says what the player may do with a ship (SHB-041, LIN-044), so the frontend no longer reads it off the ship's state. The shared type is named `ShipView`, as on the wire (it was written `Ship`).
 - 2026-10-04 — Added `begin_build` and `end_build` (SHB-064 to SHB-068): the backend pauses the world while a ship is composed and restores the selected speed, instead of the frontend remembering it.
 - 2026-10-04 — `ShipView` gains `leg_progress_percent` (LIN-026): the progress bar shows the backend's figure (LIN-061).
+- 2026-10-04 — `begin_build` and `end_build` answer a `Cadence` — the speed with its tick period (ENG-032) — so the map paces ship markers on the backend's figure (ENG-027).

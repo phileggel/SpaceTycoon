@@ -14,5 +14,5 @@ pub use actor::{spawn, WorldCommand};
 pub use api::TickWorldState;
 pub use error::TickWorldError;
 pub use orchestrator::load_initial_world;
-pub use speed::{change_speed, SimSpeed, SpeedControl};
+pub use speed::{change_speed, Cadence, SimSpeed, SpeedControl, TickRates};
 pub use world::{FleetShip, LineCard, World, WorldSnapshot};

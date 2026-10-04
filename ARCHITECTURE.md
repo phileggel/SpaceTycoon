@@ -31,8 +31,8 @@ What works end-to-end:
 
 - Boot loads `assets/data/v0_world.json` (bodies, routes, **lines**, ship)
 - FE calls `get_world_snapshot` — a **PixiJS map** (`features/space_view`)
-  draws bodies, routes, and the ship gliding along its leg (eased between
-  ticks); below it, each ship's cycle status and, on an idle ship, one
+  draws bodies, routes, and the ship gliding along its leg (at a steady
+  pace between ticks); below it, each ship's cycle status and, on an idle ship, one
   assign button per **line** (disabled with a reason when ineligible)
 - FE calls `assign_ship_to_line` / `unassign_ship` (the `logistics` BC);
   per-route assignment was removed
@@ -56,8 +56,7 @@ fleet list shows each ship's blocks + age with a confirm-gated scrap.
 
 What's missing for V0: save/load, economy (stockpiles + prices + closed
 loop), multi-engine progression (Mk II+). The deferred engine pieces (intent
-log, render interpolation, worker offload) are tracked in
-`docs/spec/engine.md`.
+log, worker offload) are tracked in `docs/spec/engine.md`.
 
 ---
 
@@ -108,7 +107,7 @@ src-tauri/src/
     │   ├── actor.rs                    # World-owning actor (looper): WorldCommand queue (FIFO) + world-publish
     │   ├── error.rs                    # TickWorldError use-case composite
     │   ├── orchestrator.rs             # thin: delegates to World methods
-    │   ├── speed.rs                    # SimSpeed (player tick-speed intent)
+    │   ├── speed.rs                    # SimSpeed (player tick-speed intent), tick rates, Cadence answer
     │   ├── world.rs                    # World aggregate (cross-BC) + per-tick economy
     │   └── mod.rs
     └── mod.rs
@@ -157,17 +156,17 @@ updates after boot — ENG-014). The FE consumes eligibility directly; no
 FE-side rule mirroring. Each tick nets per-ship maintenance + fuel against
 the size-scaled arrival reward (SHB economy).
 
-| Command               | Arguments                                 | Returns                                | Purpose                                                       |
-| --------------------- | ----------------------------------------- | -------------------------------------- | ------------------------------------------------------------- |
-| `get_world_snapshot`  | —                                         | `WorldSnapshot` / `Err(String)`        | Read current state + line eligibilities (initial load)        |
-| `assign_ship_to_line` | `ship_id: String`, `line_id: String`      | `()` / `Err(TickWorldError)`           | Start shuttling a Line. Rejects on tier / busy / not-at-stop. |
-| `unassign_ship`       | `ship_id: String`                         | `()` / `Err(TickWorldError)`           | Stop shuttling (finish current leg, then park).               |
-| `build_ship`          | `engine_id: String`, `payload_id: String` | `()` / `Err(TickWorldError)`           | Assemble engine + payload, debit cost, spawn idle at Earth.   |
-| `preview_build`       | `engine_id: String`, `payload_id: String` | `BuildPreview` / `Err(TickWorldError)` | Quote a candidate's derived stats + costs (no ship created).  |
-| `scrap_ship`          | `ship_id: String`                         | `()` / `Err(TickWorldError)`           | Remove an idle ship (no refund).                              |
-| `set_sim_speed`       | `speed: SimSpeed`                         | `SimSpeed` / `Err(String)`             | Select the speed; answers the speed the world now runs at.    |
-| `begin_build`         | —                                         | `SimSpeed` / `Err(TickWorldError)`     | A ship is being composed: the world pauses.                   |
-| `end_build`           | —                                         | `SimSpeed` / `Err(TickWorldError)`     | The build was left: the selected speed is back.               |
+| Command               | Arguments                                 | Returns                                | Purpose                                                                        |
+| --------------------- | ----------------------------------------- | -------------------------------------- | ------------------------------------------------------------------------------ |
+| `get_world_snapshot`  | —                                         | `WorldSnapshot` / `Err(String)`        | Read current state + line eligibilities (initial load)                         |
+| `assign_ship_to_line` | `ship_id: String`, `line_id: String`      | `()` / `Err(TickWorldError)`           | Start shuttling a Line. Rejects on tier / busy / not-at-stop.                  |
+| `unassign_ship`       | `ship_id: String`                         | `()` / `Err(TickWorldError)`           | Stop shuttling (finish current leg, then park).                                |
+| `build_ship`          | `engine_id: String`, `payload_id: String` | `()` / `Err(TickWorldError)`           | Assemble engine + payload, debit cost, spawn idle at Earth.                    |
+| `preview_build`       | `engine_id: String`, `payload_id: String` | `BuildPreview` / `Err(TickWorldError)` | Quote a candidate's derived stats + costs (no ship created).                   |
+| `scrap_ship`          | `ship_id: String`                         | `()` / `Err(TickWorldError)`           | Remove an idle ship (no refund).                                               |
+| `set_sim_speed`       | `speed: SimSpeed`                         | `Cadence` / `Err(String)`              | Select the speed; answers the speed the world now runs at and its tick period. |
+| `begin_build`         | —                                         | `Cadence` / `Err(TickWorldError)`      | A ship is being composed: the world pauses.                                    |
+| `end_build`           | —                                         | `Cadence` / `Err(TickWorldError)`      | The build was left: the selected speed is back.                                |
 
 > Events: **`world-updated`** carries the resulting `WorldSnapshot` after
 > every applied tick / mutation (emitted from `lib.rs`).
@@ -178,7 +177,7 @@ the size-scaled arrival reward (SHB economy).
 > (pre-typed-error debt, see `docs/techdebt.md`).
 
 State is held in
-`TickWorldState { cmd_tx: mpsc::Sender<WorldCommand>, speed_tx: watch::Sender<SpeedControl> }`,
+`TickWorldState { cmd_tx: mpsc::Sender<WorldCommand>, speed_tx: watch::Sender<SpeedControl>, tick_rates: TickRates }`,
 registered via `tauri::Builder::manage`. A single actor task — the looper
 (`use_cases/tick_world/actor.rs`) — owns `World` and serves every command
 from the queue FIFO (no lock, no global mutable state, no poison path),
@@ -231,7 +230,8 @@ src/
 │   ├── routes/                         # empty stubs
 │   └── space_view/                     # ★ PixiJS map
 │       ├── index.ts                    # feature public surface (exports SpaceCanvas)
-│       ├── SpaceCanvas.tsx             # @pixi/react canvas: bodies + routes + eased ship markers
+│       ├── SpaceCanvas.tsx             # @pixi/react canvas: bodies + routes + gliding ship markers
+│       ├── glide.ts                    # a marker's move between two reported places (testable)
 │       └── layout.ts                   # the camera: world units → canvas space (testable)
 ├── infra/
 │   ├── gateway/
@@ -373,7 +373,7 @@ Project-level choices that are costly to reverse, with why. A new one is recorde
 An application-layer scheduler advances aggregates each tick; aggregates expose
 `advance(dt) -> Vec<Event>`. A save is an aggregate snapshot plus the tick counter. The
 tick rate is locked at **10 Hz logical, render-decoupled**: the world advances every
-100 ms and the render layer interpolates between snapshots. No event sourcing.
+100 ms and the render layer interpolates toward the latest snapshot. No event sourcing.
 
 ### Persistence — JSON, no database
 

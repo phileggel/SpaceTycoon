@@ -76,7 +76,7 @@ not author Lines.
 
 **LIN-024 — One step per tick on continuation (backend)**: When a ship arrives and begins its next leg's embarkation dwell within the same tick, its new leg's transit does not also advance on that tick (a freshly continued ship advances exactly one state-step per tick).
 
-**LIN-025 — Each ship reports where it is (backend)**: A ship that is idle or loading is at the place of the body it is at. A ship in transit is on the straight line between the two bodies of its leg, measured from the body it left: as far along it as the ticks already travelled are to the ship's transit duration on that leg (SHB-021). The place uses that exact ratio, not the whole percent of LIN-026, so the progress bar may trail the map by under one percent of a leg.
+**LIN-025 — Each ship reports where it is (backend)**: A ship that is idle or loading is at the place of the body it is at. A ship in transit is on the straight line between the two bodies of its leg, measured from the body it left: as far along it as the ticks already travelled are to the ship's transit duration on that leg (SHB-021). The place uses that exact ratio, not the whole percent of LIN-026.
 
 **LIN-026 — Each ship reports how much of its current leg it has travelled (backend)**: For a ship in transit, the figure is the ticks already travelled over the ship's transit duration on that leg (SHB-021), in whole percent, rounded down. A ship that is not in transit reports 0.
 
@@ -118,7 +118,7 @@ not author Lines.
 
 **LIN-061 — A ship running a Line shows its step in the cycle (frontend)**: A ship that runs a Line shows that Line and what it is doing — loading at a stop before a leg, or in transit between two stops with its progress along the leg. The progress bar is as long as the figure the ship reports (LIN-026); the frontend does not compute it.
 
-**LIN-062 — The map draws each body and each ship where the backend reports it (frontend)**: The map places every body at its place and every ship, idle or not, at the place it reports (LIN-025), framed to fit the canvas. Between two reported places it may ease a ship's marker (ENG-025); apart from that easing, it works out no place of its own.
+**LIN-062 — The map draws each body and each ship where the backend reports it (frontend)**: The map places every body at its place, and brings every ship's marker, idle or not, to rest at the place the ship reports (LIN-025), one step after it is reported (ENG-026), all framed to fit the canvas. Apart from that glide, it works out no place of its own.
 
 ---
 

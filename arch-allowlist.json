@@ -5,6 +5,7 @@
   },
   "drawing": [
     "src/features/space_view/SpaceCanvas.tsx",
+    "src/features/space_view/glide.ts",
     "src/features/space_view/layout.ts"
   ]
 }

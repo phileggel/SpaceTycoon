@@ -2,9 +2,10 @@ import type { Body, Route, WorldSnapshot } from "@/infra/gateway/world";
 import { t } from "@/infra/i18n";
 import { logger } from "@/infra/logger";
 import { Application, extend, useApplication, useTick } from "@pixi/react";
-import { Container, Graphics, Text } from "pixi.js";
-import { useEffect, useRef } from "react";
-import { type Point, bodyLayout, viewport } from "./layout";
+import { Container, Graphics, Text, type Ticker } from "pixi.js";
+import { useCallback, useEffect, useLayoutEffect, useRef, useState } from "react";
+import { type Glide, advanceGlide, glidePosition, startGlide } from "./glide";
+import { type Camera, type Point, bodyLayout, viewport } from "./layout";
 
 // Register the Pixi classes used as JSX elements (`<pixiContainer>`, …).
 extend({ Container, Graphics, Text });
@@ -14,16 +15,20 @@ const ACCENT = 0xff8c42;
 const ROUTE = 0x1e3a5f;
 const LABEL = "#cbd5e1";
 
-/** Per-frame easing toward the target — render smoothing for the discrete tick. */
-const EASE = 0.12;
-
 /**
  * The space map (ENG-025): bodies, routes, and ships drawn on a PixiJS canvas.
- * Bodies + routes are static per world update; each ship eases toward the
- * position the backend reports every frame, so motion stays smooth between the
- * 1–4 Hz ticks.
+ * Bodies + routes are static per world update; each ship glides from one
+ * reported place to the next over one tick period (ENG-026), so the discrete
+ * ticks do not show.
  */
-export function SpaceCanvas({ world }: { world: WorldSnapshot }) {
+export function SpaceCanvas({
+  world,
+  tickPeriodMs,
+}: {
+  world: WorldSnapshot;
+  /** The time between two ticks the backend reports; `null` when paused or not yet known. */
+  tickPeriodMs: number | null;
+}) {
   const host = useRef<HTMLDivElement>(null);
   useEffect(() => {
     logger.info("space_view canvas mounted");
@@ -37,14 +42,18 @@ export function SpaceCanvas({ world }: { world: WorldSnapshot }) {
       className="h-[420px] w-full overflow-hidden border border-white/10 bg-deep"
     >
       <Application resizeTo={host} background={DEEP} antialias>
-        <Scene world={world} />
+        <Scene world={world} tickPeriodMs={tickPeriodMs} />
       </Application>
     </div>
   );
 }
 
-function Scene({ world }: { world: WorldSnapshot }) {
+function Scene({ world, tickPeriodMs }: { world: WorldSnapshot; tickPeriodMs: number | null }) {
   const { app, isInitialised } = useApplication();
+  // The latest tick period reported, kept through a pause for every marker,
+  // including one that appears meanwhile (ENG-028).
+  const [knownPeriodMs, setKnownPeriodMs] = useState(tickPeriodMs);
+  if (tickPeriodMs !== null && tickPeriodMs !== knownPeriodMs) setKnownPeriodMs(tickPeriodMs);
   if (!isInitialised) return null;
 
   // The camera frames the bodies in the canvas as it is now (LIN-062).
@@ -61,7 +70,12 @@ function Scene({ world }: { world: WorldSnapshot }) {
         return pos ? <BodyNode key={body.id} body={body} pos={pos} /> : null;
       })}
       {world.ships.map((ship) => (
-        <ShipMarker key={ship.id} at={toView(ship.position)} />
+        <ShipMarker
+          key={ship.id}
+          place={ship.position}
+          periodMs={tickPeriodMs ?? knownPeriodMs}
+          toView={toView}
+        />
       ))}
     </pixiContainer>
   );
@@ -104,27 +118,42 @@ function BodyNode({ body, pos }: { body: Body; pos: Point }) {
   );
 }
 
-/** A ship's marker, eased toward `at`: where the backend says the ship is, on the canvas. */
-function ShipMarker({ at }: { at: Point }) {
+/** A ship's marker, gliding from one reported place to the next (ENG-026). */
+function ShipMarker({
+  place,
+  periodMs,
+  toView,
+}: {
+  place: Body["position"];
+  periodMs: number | null;
+  toView: Camera;
+}) {
   const ref = useRef<Container>(null);
-  const shown = useRef<Point | null>(null);
-  const target = useRef(at);
+  const glide = useRef<Glide | null>(null);
 
-  // Stash the latest target in a ref (read by useTick after commit) rather than
-  // state, so a new world doesn't trigger a per-frame React re-render. The ref
-  // write in render is the intentional escape hatch for imperative animation.
-  target.current = at;
-
-  useTick(() => {
-    const node = ref.current;
-    const to = target.current;
-    if (!node) return;
-    if (!shown.current) shown.current = { ...to };
-    shown.current.x += (to.x - shown.current.x) * EASE;
-    shown.current.y += (to.y - shown.current.y) * EASE;
-    node.x = shown.current.x;
-    node.y = shown.current.y;
+  // The frame callback reads the latest world from a ref rather than state, so
+  // a new world doesn't trigger a per-frame React re-render.
+  const latest = useRef({ place, periodMs, toView });
+  useLayoutEffect(() => {
+    latest.current = { place, periodMs, toView };
   });
+
+  // `elapsedMS` is the real time since the last frame: Pixi caps `deltaMS`, so
+  // a stalled tab would otherwise leave the marker behind.
+  const onFrame = useCallback((ticker: Ticker) => {
+    const node = ref.current;
+    if (!node) return;
+    const world = latest.current;
+    glide.current = advanceGlide(glide.current ?? startGlide(world.place), {
+      goal: world.place,
+      periodMs: world.periodMs,
+      deltaMs: ticker.elapsedMS,
+    });
+    const at = world.toView(glidePosition(glide.current));
+    node.x = at.x;
+    node.y = at.y;
+  }, []);
+  useTick(onFrame);
 
   return (
     <pixiContainer ref={ref}>

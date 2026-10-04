@@ -8,7 +8,7 @@
 
 
 export const commands = {
-async getWorldSnapshot() : Promise<Result<WorldSnapshot, string>> {
+async getWorldSnapshot() : Promise<Result<WorldSnapshot, TickWorldError>> {
     try {
     return { status: "ok", data: await TAURI_INVOKE("get_world_snapshot") };
 } catch (e) {
@@ -61,7 +61,7 @@ async scrapShip(shipId: string) : Promise<Result<null, TickWorldError>> {
  * runs at. The scheduler watches it and retunes its cadence; `Pause` stops
  * ticks. Fails only if the scheduler task is gone, which is unrecoverable.
  */
-async setSimSpeed(speed: SimSpeed) : Promise<Result<Cadence, string>> {
+async setSimSpeed(speed: SimSpeed) : Promise<Result<Cadence, TickWorldError>> {
     try {
     return { status: "ok", data: await TAURI_INVOKE("set_sim_speed", { speed }) };
 } catch (e) {

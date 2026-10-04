@@ -387,7 +387,7 @@ describe("useMainState actions", () => {
 
   it("DEBT-020: a refused speed change leaves the shown speed as it was", async () => {
     vi.mocked(gateway.endBuild).mockResolvedValue(cadence("slow"));
-    vi.mocked(gateway.setSimSpeed).mockRejectedValue(new Error("scheduler unavailable"));
+    vi.mocked(gateway.setSimSpeed).mockRejectedValue(new Error("UnknownError"));
 
     const { result } = renderHook(() => useMainState());
     await vi.waitFor(() => expect(result.current.simSpeed).toBe("slow"));
@@ -396,7 +396,7 @@ describe("useMainState actions", () => {
     });
 
     expect(result.current.simSpeed).toBe("slow");
-    expect(result.current.errorMessage).toBe("scheduler unavailable");
+    expect(result.current.errorMessage).toBe("UnknownError");
   });
 
   it("DEBT-020: beginBuild and endBuild show the speed the backend answers", async () => {

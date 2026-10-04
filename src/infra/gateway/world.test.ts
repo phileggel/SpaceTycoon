@@ -55,6 +55,15 @@ describe("world gateway", () => {
     expect(await gateway.getWorldSnapshot()).toEqual(snapshot);
   });
 
+  it("getWorldSnapshot throws the typed code on error result", async () => {
+    vi.mocked(commands.getWorldSnapshot).mockResolvedValue({
+      status: "error",
+      error: { code: "UnknownError" },
+    });
+
+    await expect(gateway.getWorldSnapshot()).rejects.toThrow("UnknownError");
+  });
+
   // ── onWorldUpdated ────────────────────────────────────────────────────────
 
   it("onWorldUpdated subscribes to the world stream and forwards the payload", async () => {
@@ -252,9 +261,9 @@ describe("world gateway", () => {
   it("setSimSpeed throws on error result", async () => {
     vi.mocked(commands.setSimSpeed).mockResolvedValue({
       status: "error",
-      error: "scheduler unavailable",
+      error: { code: "UnknownError" },
     });
 
-    await expect(gateway.setSimSpeed("slow")).rejects.toThrow();
+    await expect(gateway.setSimSpeed("slow")).rejects.toThrow("UnknownError");
   });
 });

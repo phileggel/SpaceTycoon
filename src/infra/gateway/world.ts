@@ -15,6 +15,7 @@ import {
   type ShipState,
   type ShipView,
   type SimSpeed,
+  type TickWorldError,
   type WorldSnapshot,
   commands,
 } from "@/bindings";
@@ -43,18 +44,12 @@ export type {
 /** Backend event carrying the latest published world (ENG-014). */
 const WORLD_UPDATED = "world-updated";
 
+/** Every command fails with the typed `TickWorldError`; its `code` is the message. */
 async function unwrap<T>(
-  result: { status: "ok"; data: T } | { status: "error"; error: unknown },
+  result: { status: "ok"; data: T } | { status: "error"; error: TickWorldError },
 ): Promise<T> {
   if (result.status === "ok") return result.data;
-  // `error` is a plain string for the read/speed commands and a typed
-  // `{ code }` object for the logistics/fleet mutations — surface either.
-  const { error } = result;
-  const message =
-    typeof error === "string"
-      ? error
-      : ((error as { code?: string } | null)?.code ?? "World command failed");
-  throw new Error(message);
+  throw new Error(result.error.code);
 }
 
 export function getWorldSnapshot(): Promise<WorldSnapshot> {

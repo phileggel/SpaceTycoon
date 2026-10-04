@@ -65,6 +65,7 @@ struct ShipView {
     line_id: Option<LineId>, // the line the ship runs, null when idle (LIN-044)
     can_scrap: bool,         // idle and unassigned (SHB-041)
     can_unassign: bool,      // running a line (LIN-044)
+    leg_progress_percent: u8, // share of the current leg travelled, rounded down; 0 when not in transit (LIN-026)
 }
 
 // Fitted engine as the view renders it (SHB-062): catalog display fields +
@@ -178,3 +179,4 @@ struct WorldSnapshot {
 - 2026-10-04 — `BuildPreview` gains `blocker` (`BuildBlocker`): the preview carries the affordability verdict (SHB-017), so the frontend no longer compares cost and credits.
 - 2026-10-04 — Each ship gains `line_id`, `can_scrap` and `can_unassign`: the snapshot says what the player may do with a ship (SHB-041, LIN-044), so the frontend no longer reads it off the ship's state. The shared type is named `ShipView`, as on the wire (it was written `Ship`).
 - 2026-10-04 — Added `begin_build` and `end_build` (SHB-064 to SHB-068): the backend pauses the world while a ship is composed and restores the selected speed, instead of the frontend remembering it.
+- 2026-10-04 — `ShipView` gains `leg_progress_percent` (LIN-026): the progress bar shows the backend's figure (LIN-061).

@@ -41,6 +41,8 @@ function makeShip(state: FleetShip["state"], flags: Partial<FleetShip> = {}): Fl
     line_id: lineId,
     can_scrap: lineId === null,
     can_unassign: lineId !== null,
+    leg_progress_percent: 0,
+    position: [0, 0],
     line_options: [],
     id: "ship1",
     name: "Pioneer",
@@ -64,8 +66,8 @@ function makeSnapshot(overrides: Partial<WorldSnapshot> = {}): WorldSnapshot {
     tick: 1,
     credits: 1000,
     bodies: [
-      { id: "earth", name: "Earth" },
-      { id: "earth-station", name: "Earth Space Station" },
+      { id: "earth", name: "Earth", position: [0, 0] },
+      { id: "earth-station", name: "Earth Space Station", position: [40, 0] },
     ],
     routes: [
       {
@@ -463,6 +465,33 @@ describe("Main component", () => {
 
     const status = await screen.findByTestId("main-ship-status-ship1");
     expect(status.textContent).toContain("Beta Circuit");
+  });
+
+  // ── LIN-061: the progress shown is the backend's figure ──────────────────
+
+  it("LIN-061: the progress bar is as wide as the backend says, whatever the tick counts", async () => {
+    const snapshot = makeSnapshot({
+      ships: [
+        makeShip(
+          {
+            kind: "InTransit",
+            line_id: "line-alpha",
+            route_id: "r1",
+            from_body_id: "earth",
+            to_body_id: "earth-station",
+            progress_ticks: 1,
+            duration_ticks: 3,
+          },
+          { leg_progress_percent: 80 },
+        ),
+      ],
+    });
+    vi.mocked(gateway.getWorldSnapshot).mockResolvedValue(snapshot);
+
+    render(<Main />);
+
+    const bar = await screen.findByTestId("main-ship-progress-ship1");
+    expect(bar).toHaveStyle({ width: "80%" });
   });
 
   // ── Tick speed control (replaces the manual advance-tick button) ─────────

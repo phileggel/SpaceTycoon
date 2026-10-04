@@ -257,7 +257,7 @@ single-threaded-sim discipline expressed in async tasks.
   `world-updated` event in `lib.rs`; the FE renders that stream and dropped its
   local tick loop. Speeds 0/1/2/4 Hz from `balance.json`.
 - **Render canvas (done, ENG-025)** — `features/space_view` draws the world on a
-  PixiJS canvas (`@pixi/react`); ship markers ease toward their derived position
+  PixiJS canvas (`@pixi/react`); ship markers ease toward their reported position (LIN-025)
   each frame, smoothing the 1–4 Hz ticks. A more faithful interpolation across
   the _known_ tick interval (rather than frame-rate easing) is a refinement.
 - **Deferred** — the intent log (ENG-024) and worker offload (ENG-050) are

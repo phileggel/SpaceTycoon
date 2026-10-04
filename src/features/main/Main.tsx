@@ -249,10 +249,9 @@ export function Main() {
                         </div>
                         <div className="h-3 border border-white/10 bg-black/30">
                           <div
+                            data-testid={`main-ship-progress-${ship.id}`}
                             className="h-full bg-accent"
-                            style={{
-                              width: `${(ship.state.progress_ticks / ship.state.duration_ticks) * 100}%`,
-                            }}
+                            style={{ width: `${ship.leg_progress_percent}%` }}
                           />
                         </div>
                       </div>

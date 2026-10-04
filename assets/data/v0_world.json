@@ -4,11 +4,13 @@
   "bodies": [
     {
       "id": "earth",
-      "name": "Earth"
+      "name": "Earth",
+      "position": [0, 0]
     },
     {
       "id": "earth-station",
-      "name": "Earth Space Station"
+      "name": "Earth Space Station",
+      "position": [40, 0]
     }
   ],
   "routes": [

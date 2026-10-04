@@ -8,6 +8,18 @@ the pull request that resolves it.
 
 ---
 
+## 2026-10-04 — DEBT-031 — where bodies sit has no business rule
+
+**Found by:** spec-reviewer, contract-reviewer (branch `refactor/debt-021-positions-from-backend`)
+
+**Where:** `docs/spec/ship-lines.md` (Context, LIN-025), `docs/codex/entities/body.md`, `docs/contracts/logistics-contract.md` (`Body`), `src-tauri/src/context/cartography/domain/body.rs`
+
+**Severity:** 🔵
+
+**Observation:** Every body carries a `position`, ships are placed from it (LIN-025) and the map draws it (LIN-062, a frontend rule with no backend rule behind it), yet no spec states it: there is no cartography spec or contract, so the place of a body is described only in the codex, and `Body` is declared in the logistics contract for want of its own. Nothing says that two bodies may not share a place, or which way the y axis points on the map. `Route` is in the same position and is declared in no contract.
+
+---
+
 ## 2026-10-04 — DEBT-030 — the contracts say commands return the world; they return nothing
 
 **Found by:** contract-reviewer (branch `refactor/debt-020-build-pause`)
@@ -101,18 +113,6 @@ the pull request that resolves it.
 **Severity:** 🔵
 
 **Observation:** A ship's state carries ids, and the view looks each one up in `world.bodies` / `world.routes` / `world.lines` to print a name, pairs each line with its eligibility by id, and counts a line's legs itself. The list of selectable speeds and its order are a constant in the interface, while their rates come from `balance.json`. None of these is a decision, but each is a figure or a pairing the backend already has and the interface rebuilds.
-
----
-
-## 2026-10-03 — DEBT-021 — where things are in space is worked out by the view
-
-**Found by:** manual (logic-in-Rust audit, branch `chore/logic-in-rust`)
-
-**Where:** `src/features/space_view/layout.ts` (`bodyLayout`, `shipPoint`), `src/features/main/Main.tsx` (progress bar width)
-
-**Severity:** 🟡
-
-**Observation:** Bodies carry no coordinates in the snapshot, so `bodyLayout` invents them from their order in the list: where Earth and the Moon sit is decided by the canvas, not by `cartography`. A ship's position along its leg is then derived in the view from `progress_ticks / duration_ticks`, and the same ratio is computed a second time for the progress bar in `Main.tsx` — once with a guard against a zero duration and once without. Easing the marker between two ticks is rendering; the position and the progress it eases toward are game state.
 
 ---
 

@@ -38,15 +38,16 @@ frontend (`src/features/space_view/`) reads it via a Tauri command.
 
 ## V0 values (per `assets/data/v0_world.json`)
 
-Bodies in V0 are minimal: `{ id, name }`. The richer schema below
-(positions, visuals, `kind`) is the **target** for when the
-cartography spec lands — current bodies omit those fields until then.
+Bodies in V0 carry `{ id, name, position }`. The rest of the schema above
+(visuals, `kind`) is the **target** for when the cartography spec lands —
+current bodies omit those fields until then. The map frames whatever
+positions exist, so only their relative places matter.
 
-| ID              | Display name        | Notes                              |
-| --------------- | ------------------- | ---------------------------------- |
-| `earth`         | Earth               | Ferry origin                       |
-| `earth-station` | Earth Space Station | Tier transfer node (ferry ↔ lunar) |
-| `moon`          | Moon                | Lunar destination                  |
+| ID              | Display name        | Position   | Notes                              |
+| --------------- | ------------------- | ---------- | ---------------------------------- |
+| `earth`         | Earth               | `[0, 0]`   | Ferry origin                       |
+| `earth-station` | Earth Space Station | `[40, 0]`  | Tier transfer node (ferry ↔ lunar) |
+| `moon`          | Moon                | `[100, 0]` | Lunar destination (not in V0 data) |
 
 ## JSON example (target shape)
 

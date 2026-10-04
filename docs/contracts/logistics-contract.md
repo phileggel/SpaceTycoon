@@ -20,6 +20,15 @@
 ## Shared Types
 
 ```rust
+// A place ships can be at. Owned by cartography, which has no contract yet;
+// declared here because `WorldSnapshot.bodies` carries it and LIN-025 reads
+// its place. `position` is `[x, y]` in world units (codex § World units).
+struct Body {
+    id: BodyId,
+    name: String,
+    position: [f64; 2],
+}
+
 // New logistics reference entity: an ordered, closed cycle of routes (legs).
 struct Line {
     id: LineId,
@@ -62,11 +71,12 @@ enum ShipState {
     },
 }
 
-// A ship as the fleet panel shows it: the fleet contract's `ShipView` fields,
-// flattened, plus the lines it may take. `line_options` lists every line for
-// an idle ship and is empty for a ship that runs a line (LIN-016).
+// A ship as the main view shows it: the fleet contract's `ShipView` fields,
+// flattened, plus where it is and the lines it may take. `line_options` lists
+// every line for an idle ship and is empty for a ship that runs a line (LIN-016).
 struct FleetShip {
     ..ShipView,
+    position: [f64; 2],                 // where the ship is, in world units (LIN-025)
     line_options: Vec<LineEligibility>,
 }
 
@@ -108,3 +118,4 @@ struct WorldSnapshot {
 - 2026-06-27 — Amended by `ship-builder` (SHB): `ShipState.Loading` gains `dwell_ticks` (SHB-051); `WorldSnapshot.ships` becomes `Vec<ShipView>` and the snapshot gains `engine_catalog` + `payload_catalog` (shapes owned by the fleet contract).
 - 2026-10-04 — Each ship in `WorldSnapshot.ships` reports `line_id` and `can_unassign` (LIN-044); shapes owned by the fleet contract.
 - 2026-10-04 — Assignment is chosen per ship (LIN-016/018/019): `WorldSnapshot.ships` becomes `Vec<FleetShip>` (each ship with its `line_options`) and `lines` becomes `Vec<LineCard>` (each line with its `ship_names`); the snapshot-level `line_eligibilities`, which described the first ship only, is removed, and `EligibilityBlocker` loses `ShipBusy`, which a ship offered no line can no longer report. No command changes: `assign_ship_to_line` already names the ship.
+- 2026-10-04 — Each ship reports its `position` in world units (LIN-025), and `Body` gains `position` and is declared here, so the map draws what the backend reports (LIN-062).

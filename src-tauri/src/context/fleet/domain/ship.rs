@@ -50,6 +50,36 @@ impl Ship {
         matches!(self.state, ShipState::IdleAtBody { .. })
     }
 
+    /// The ticks travelled and the length of the current leg, for a ship in
+    /// transit on a leg that takes time.
+    fn leg_ticks(&self) -> Option<(u32, u32)> {
+        match &self.state {
+            ShipState::InTransit {
+                progress_ticks,
+                duration_ticks,
+                ..
+            } if *duration_ticks > 0 => {
+                Some(((*progress_ticks).min(*duration_ticks), *duration_ticks))
+            }
+            _ => None,
+        }
+    }
+
+    /// The share of its current leg the ship has travelled, from 0 to 1
+    /// (LIN-025): 0 when it is not in transit.
+    pub fn leg_fraction(&self) -> f64 {
+        self.leg_ticks().map_or(0.0, |(done, duration)| {
+            f64::from(done) / f64::from(duration)
+        })
+    }
+
+    /// That share in whole percent, rounded down (LIN-026).
+    pub fn leg_progress_percent(&self) -> u8 {
+        self.leg_ticks().map_or(0, |(done, duration)| {
+            u8::try_from(u64::from(done) * 100 / u64::from(duration)).unwrap_or(100)
+        })
+    }
+
     /// A ship can be unassigned exactly while it runs a line (LIN-044).
     pub fn can_unassign(&self) -> bool {
         self.line_id().is_some()
@@ -97,6 +127,9 @@ pub struct ShipView {
     pub can_scrap: bool,
     /// Whether the ship may be unassigned right now (LIN-044).
     pub can_unassign: bool,
+    /// The share of its current leg the ship has travelled, in whole percent
+    /// (LIN-026).
+    pub leg_progress_percent: u8,
 }
 
 /// Why a candidate cannot be built right now (SHB-017). Serialized with a
@@ -241,6 +274,48 @@ mod tests {
         assert!(!ship_in(idle).can_unassign());
         assert!(ship_in(loading()).can_unassign());
         assert!(ship_in(in_transit()).can_unassign());
+    }
+
+    // LIN-026: the share is whole percent, rounded down, 0 unless in transit.
+    #[test]
+    fn test_leg_progress_percent_follows_the_leg() {
+        let idle = ShipState::IdleAtBody {
+            body_id: "earth".into(),
+        };
+        assert_eq!(ship_in(idle).leg_progress_percent(), 0);
+        assert_eq!(ship_in(loading()).leg_progress_percent(), 0);
+        assert_eq!(ship_in(in_transit()).leg_progress_percent(), 33);
+
+        let leg = |progress_ticks, duration_ticks| ShipState::InTransit {
+            line_id: "ferry-line".into(),
+            route_id: "earth-to-station".into(),
+            from_body_id: "earth".into(),
+            to_body_id: "earth-station".into(),
+            progress_ticks,
+            duration_ticks,
+        };
+        assert_eq!(ship_in(leg(2, 3)).leg_progress_percent(), 66);
+        assert_eq!(ship_in(leg(3, 3)).leg_progress_percent(), 100);
+        assert_eq!(ship_in(leg(5, 3)).leg_progress_percent(), 100);
+        assert_eq!(ship_in(leg(1, 0)).leg_progress_percent(), 0);
+    }
+
+    // LIN-025: the place along the leg uses the exact share, not the rounded one.
+    #[test]
+    fn test_leg_fraction_is_the_exact_share() {
+        let leg = |progress_ticks, duration_ticks| ShipState::InTransit {
+            line_id: "ferry-line".into(),
+            route_id: "earth-to-station".into(),
+            from_body_id: "earth".into(),
+            to_body_id: "earth-station".into(),
+            progress_ticks,
+            duration_ticks,
+        };
+        assert_eq!(ship_in(leg(1, 4)).leg_fraction(), 0.25);
+        assert_eq!(ship_in(leg(1, 400)).leg_fraction(), 0.0025);
+        assert_eq!(ship_in(leg(5, 4)).leg_fraction(), 1.0);
+        assert_eq!(ship_in(leg(1, 0)).leg_fraction(), 0.0);
+        assert_eq!(ship_in(loading()).leg_fraction(), 0.0);
     }
 
     // The view shows one control or the other: no state allows both.

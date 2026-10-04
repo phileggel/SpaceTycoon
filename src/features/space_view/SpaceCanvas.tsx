@@ -1,10 +1,10 @@
-import type { Body, Route, ShipView, WorldSnapshot } from "@/infra/gateway/world";
+import type { Body, Route, WorldSnapshot } from "@/infra/gateway/world";
 import { t } from "@/infra/i18n";
 import { logger } from "@/infra/logger";
 import { Application, extend, useApplication, useTick } from "@pixi/react";
 import { Container, Graphics, Text } from "pixi.js";
-import { useEffect, useMemo, useRef } from "react";
-import { type Point, bodyLayout, shipPoint } from "./layout";
+import { useEffect, useRef } from "react";
+import { type Point, bodyLayout, viewport } from "./layout";
 
 // Register the Pixi classes used as JSX elements (`<pixiContainer>`, …).
 extend({ Container, Graphics, Text });
@@ -19,8 +19,9 @@ const EASE = 0.12;
 
 /**
  * The space map (ENG-025): bodies, routes, and ships drawn on a PixiJS canvas.
- * Bodies + routes are static per world update; each ship eases toward its
- * derived position every frame, so motion stays smooth between the 1–4 Hz ticks.
+ * Bodies + routes are static per world update; each ship eases toward the
+ * position the backend reports every frame, so motion stays smooth between the
+ * 1–4 Hz ticks.
  */
 export function SpaceCanvas({ world }: { world: WorldSnapshot }) {
   const host = useRef<HTMLDivElement>(null);
@@ -44,42 +45,29 @@ export function SpaceCanvas({ world }: { world: WorldSnapshot }) {
 
 function Scene({ world }: { world: WorldSnapshot }) {
   const { app, isInitialised } = useApplication();
-  // Recompute the body layout only when the world changes, not on every
-  // resize-triggered re-render. Kept above the early return (Rules of Hooks).
-  const layout = useMemo(() => bodyLayout(world), [world]);
   if (!isInitialised) return null;
 
-  const { width, height } = app.screen;
+  // The camera frames the bodies in the canvas as it is now (LIN-062).
+  const toView = viewport(world.bodies, app.screen);
+  const layout = bodyLayout(world.bodies, toView);
 
   return (
     <pixiContainer>
       {world.routes.map((route) => (
-        <RouteLine key={route.id} route={route} layout={layout} width={width} height={height} />
+        <RouteLine key={route.id} route={route} layout={layout} />
       ))}
       {world.bodies.map((body) => {
         const pos = layout.get(body.id);
-        return pos ? (
-          <BodyNode key={body.id} body={body} pos={pos} width={width} height={height} />
-        ) : null;
+        return pos ? <BodyNode key={body.id} body={body} pos={pos} /> : null;
       })}
       {world.ships.map((ship) => (
-        <ShipMarker key={ship.id} ship={ship} layout={layout} width={width} height={height} />
+        <ShipMarker key={ship.id} at={toView(ship.position)} />
       ))}
     </pixiContainer>
   );
 }
 
-function RouteLine({
-  route,
-  layout,
-  width,
-  height,
-}: {
-  route: Route;
-  layout: Map<string, Point>;
-  width: number;
-  height: number;
-}) {
+function RouteLine({ route, layout }: { route: Route; layout: Map<string, Point> }) {
   const from = layout.get(route.from_body_id);
   const to = layout.get(route.to_body_id);
   if (!from || !to) return null;
@@ -87,27 +75,15 @@ function RouteLine({
     <pixiGraphics
       draw={(g) => {
         g.clear();
-        g.moveTo(from.x * width, from.y * height)
-          .lineTo(to.x * width, to.y * height)
-          .stroke({ width: 2, color: ROUTE });
+        g.moveTo(from.x, from.y).lineTo(to.x, to.y).stroke({ width: 2, color: ROUTE });
       }}
     />
   );
 }
 
-function BodyNode({
-  body,
-  pos,
-  width,
-  height,
-}: {
-  body: Body;
-  pos: Point;
-  width: number;
-  height: number;
-}) {
-  const cx = pos.x * width;
-  const cy = pos.y * height;
+function BodyNode({ body, pos }: { body: Body; pos: Point }) {
+  const cx = pos.x;
+  const cy = pos.y;
   return (
     <pixiContainer>
       <pixiGraphics
@@ -128,31 +104,21 @@ function BodyNode({
   );
 }
 
-function ShipMarker({
-  ship,
-  layout,
-  width,
-  height,
-}: {
-  ship: ShipView;
-  layout: Map<string, Point>;
-  width: number;
-  height: number;
-}) {
+/** A ship's marker, eased toward `at`: where the backend says the ship is, on the canvas. */
+function ShipMarker({ at }: { at: Point }) {
   const ref = useRef<Container>(null);
   const shown = useRef<Point | null>(null);
-  const target = useRef<Point | null>(null);
+  const target = useRef(at);
 
   // Stash the latest target in a ref (read by useTick after commit) rather than
   // state, so a new world doesn't trigger a per-frame React re-render. The ref
   // write in render is the intentional escape hatch for imperative animation.
-  const norm = shipPoint(ship.state, layout);
-  target.current = norm ? { x: norm.x * width, y: norm.y * height } : null;
+  target.current = at;
 
   useTick(() => {
     const node = ref.current;
     const to = target.current;
-    if (!node || !to) return;
+    if (!node) return;
     if (!shown.current) shown.current = { ...to };
     shown.current.x += (to.x - shown.current.x) * EASE;
     shown.current.y += (to.y - shown.current.y) * EASE;

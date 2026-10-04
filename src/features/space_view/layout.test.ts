@@ -1,74 +1,59 @@
-import type { ShipState, WorldSnapshot } from "@/infra/gateway/world";
+import type { Body } from "@/infra/gateway/world";
 import { describe, expect, it } from "vitest";
-import { bodyLayout, lerp, shipPoint } from "./layout";
+import { type Point, bodyLayout, viewport } from "./layout";
 
-function worldWith(bodyIds: string[]): WorldSnapshot {
-  return {
-    tick: 0,
-    credits: 0,
-    bodies: bodyIds.map((id) => ({ id, name: id })),
-    routes: [],
-    ships: [],
-    lines: [],
-    engine_catalog: [],
-    payload_catalog: [],
-  };
+const CANVAS = { width: 1000, height: 400 };
+
+function body(id: string, position: [number, number]): Body {
+  return { id, name: id, position };
 }
 
-describe("bodyLayout", () => {
+function expectPoint(point: Point | undefined, x: number, y: number) {
+  expect(point?.x).toBeCloseTo(x);
+  expect(point?.y).toBeCloseTo(y);
+}
+
+describe("viewport", () => {
+  it("LIN-062: frames the bodies' own positions between the margins", () => {
+    const toView = viewport([body("earth", [0, 0]), body("station", [40, 0])], CANVAS);
+    expectPoint(toView([0, 0]), 150, 200);
+    expectPoint(toView([40, 0]), 850, 200);
+  });
+
+  it("LIN-062: maps any world position, such as a ship's, with the same transform", () => {
+    const toView = viewport([body("earth", [0, 0]), body("station", [40, 0])], CANVAS);
+    expectPoint(toView([10, 0]), 325, 200);
+  });
+
   it("centres a single body", () => {
-    const layout = bodyLayout(worldWith(["earth"]));
-    expect(layout.get("earth")).toEqual({ x: 0.5, y: 0.5 });
+    const toView = viewport([body("earth", [42, -7])], CANVAS);
+    expectPoint(toView([42, -7]), 500, 200);
   });
 
-  it("spaces two bodies symmetrically on the centre band", () => {
-    const layout = bodyLayout(worldWith(["earth", "station"]));
-    expect(layout.get("earth")).toEqual({ x: 0.15, y: 0.5 });
-    expect(layout.get("station")).toEqual({ x: 0.85, y: 0.5 });
+  it("centres everything when there is no body to frame", () => {
+    const toView = viewport([], CANVAS);
+    expectPoint(toView([3, 4]), 500, 200);
+  });
+
+  it("scales both axes by one factor, so distances keep their proportions", () => {
+    // 100 × 50 world units into 700 × 280 free pixels: the height decides (5.6 px per unit).
+    const toView = viewport([body("a", [0, 0]), body("b", [100, 50])], CANVAS);
+    expectPoint(toView([0, 0]), 220, 60);
+    expectPoint(toView([100, 50]), 780, 340);
+  });
+
+  it("does not depend on the order of the bodies", () => {
+    const toView = viewport([body("station", [40, 0]), body("earth", [0, 0])], CANVAS);
+    expectPoint(toView([0, 0]), 150, 200);
   });
 });
 
-describe("lerp", () => {
-  it("returns the midpoint at t=0.5", () => {
-    expect(lerp({ x: 0, y: 0 }, { x: 10, y: 4 }, 0.5)).toEqual({ x: 5, y: 2 });
-  });
-});
-
-describe("shipPoint", () => {
-  const layout = bodyLayout(worldWith(["earth", "station"]));
-
-  it("sits an idle ship on its body", () => {
-    const state: ShipState = { kind: "IdleAtBody", body_id: "station" };
-    expect(shipPoint(state, layout)).toEqual({ x: 0.85, y: 0.5 });
-  });
-
-  it("sits a loading ship on its body", () => {
-    const state: ShipState = {
-      kind: "Loading",
-      line_id: "l1",
-      body_id: "earth",
-      route_id: "r1",
-      dwell_ticks: 0,
-    };
-    expect(shipPoint(state, layout)).toEqual({ x: 0.15, y: 0.5 });
-  });
-
-  it("places an in-transit ship a leg-fraction along its route", () => {
-    const state: ShipState = {
-      kind: "InTransit",
-      line_id: "l1",
-      route_id: "r1",
-      from_body_id: "earth",
-      to_body_id: "station",
-      progress_ticks: 1,
-      duration_ticks: 2,
-    };
-    // halfway between earth (0.15) and station (0.85)
-    expect(shipPoint(state, layout)).toEqual({ x: 0.5, y: 0.5 });
-  });
-
-  it("returns null when a referenced body is unknown", () => {
-    const state: ShipState = { kind: "IdleAtBody", body_id: "mars" };
-    expect(shipPoint(state, layout)).toBeNull();
+describe("bodyLayout", () => {
+  it("places every body by id", () => {
+    const bodies = [body("earth", [0, 0]), body("station", [40, 0])];
+    const layout = bodyLayout(bodies, viewport(bodies, CANVAS));
+    expectPoint(layout.get("earth"), 150, 200);
+    expectPoint(layout.get("station"), 850, 200);
+    expect(layout.get("mars")).toBeUndefined();
   });
 });

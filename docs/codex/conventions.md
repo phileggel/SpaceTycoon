@@ -20,8 +20,10 @@ Examples: `"earth"`, `"moon"`, `"ore"`, `"freighter_mk1"`.
 
 `position` and other spatial fields use **abstract 2D world units**
 (unitless `f64` pair `[x, y]`). Earth sits at the origin; Moon at
-`[100, 0]`. The renderer scales these to pixels; the domain uses raw
-numbers for distance and travel-time math.
+`[100, 0]`. The backend places each ship on a body or between two
+(LIN-025); the renderer frames these places and scales them to pixels.
+Travel time comes from each route's configured base time (SHB-052), not
+from the distance between two positions.
 
 V0 has no orbital mechanics — bodies are static.
 

@@ -21,7 +21,7 @@ fn tier_rank_of(min_tier: &str) -> Option<u8> {
     Tier::from_label(min_tier).map(Tier::rank)
 }
 
-#[derive(Debug, Clone, Deserialize, Serialize, PartialEq, Eq, specta::Type)]
+#[derive(Debug, Clone, Deserialize, Serialize, PartialEq, specta::Type)]
 pub struct World {
     pub tick: u64,
     pub credits: Credits,
@@ -46,10 +46,12 @@ pub struct World {
 
 /// A ship as the fleet panel shows it: the resolved ship plus the lines it may
 /// be assigned to. Lives here, not in `fleet`, because it joins two contexts.
-#[derive(Debug, Clone, Serialize, PartialEq, Eq, specta::Type)]
+#[derive(Debug, Clone, Serialize, PartialEq, specta::Type)]
 pub struct FleetShip {
     #[serde(flatten)]
     pub ship: ShipView,
+    /// Where the ship is, as `[x, y]` in world units (LIN-025).
+    pub position: [f64; 2],
     /// For an idle ship: every line, with whether the ship may be assigned to
     /// it and why not (LIN-016/018). Empty for a ship that runs a line.
     pub line_options: Vec<LineEligibility>,
@@ -67,7 +69,7 @@ pub struct LineCard {
 /// World shaped for the main view: each ship with the lines it may take, each
 /// line with the ships running it, and the build catalog. Read-only projection
 /// — serialized to the FE, never deserialized.
-#[derive(Debug, Clone, Serialize, PartialEq, Eq, specta::Type)]
+#[derive(Debug, Clone, Serialize, PartialEq, specta::Type)]
 pub struct WorldSnapshot {
     pub tick: u64,
     pub credits: Credits,
@@ -457,6 +459,7 @@ impl World {
                 .iter()
                 .map(|ship| FleetShip {
                     ship: self.resolve_ship(ship),
+                    position: self.ship_position(ship),
                     line_options: self.line_options_for(ship),
                 })
                 .collect(),
@@ -492,6 +495,41 @@ impl World {
             .collect()
     }
 
+    /// Where a body sits in world units. `validate` rejects a world whose
+    /// ships or routes name an unknown body, so the origin fallback only keeps
+    /// the snapshot infallible.
+    fn body_position(&self, body_id: &str) -> [f64; 2] {
+        self.bodies
+            .iter()
+            .find(|body| body.id == body_id)
+            .map(|body| body.position)
+            .unwrap_or_default()
+    }
+
+    /// Where a ship is in world units (LIN-025): on its body while idle or
+    /// loading, and along the straight leg between two bodies, in proportion
+    /// to the ticks already travelled, while in transit.
+    fn ship_position(&self, ship: &Ship) -> [f64; 2] {
+        match &ship.state {
+            ShipState::IdleAtBody { body_id } | ShipState::Loading { body_id, .. } => {
+                self.body_position(body_id)
+            }
+            ShipState::InTransit {
+                from_body_id,
+                to_body_id,
+                ..
+            } => {
+                let from = self.body_position(from_body_id);
+                let to = self.body_position(to_body_id);
+                let fraction = ship.leg_fraction();
+                [
+                    from[0] + (to[0] - from[0]) * fraction,
+                    from[1] + (to[1] - from[1]) * fraction,
+                ]
+            }
+        }
+    }
+
     /// Names of the ships running `line`, in fleet order (LIN-019).
     fn ships_running(&self, line: &Line) -> Vec<String> {
         self.ships
@@ -521,6 +559,7 @@ impl World {
             line_id: ship.line_id().map(str::to_string),
             can_scrap: ship.can_scrap(),
             can_unassign: ship.can_unassign(),
+            leg_progress_percent: ship.leg_progress_percent(),
         }
     }
 
@@ -666,8 +705,8 @@ mod lin_tests {
       "tick": 0,
       "credits": 0,
       "bodies": [
-        { "id": "earth", "name": "Earth" },
-        { "id": "earth-station", "name": "Earth Space Station" }
+        { "id": "earth", "name": "Earth", "position": [0, 0] },
+        { "id": "earth-station", "name": "Earth Space Station", "position": [40, 0] }
       ],
       "routes": [
         { "id": "earth-to-station", "name": "Earth -> Station", "from_body_id": "earth",         "to_body_id": "earth-station", "duration_ticks": 3, "min_tier": "ferry" },
@@ -686,8 +725,8 @@ mod lin_tests {
       "tick": 0,
       "credits": 0,
       "bodies": [
-        { "id": "earth", "name": "Earth" },
-        { "id": "earth-station", "name": "Earth Space Station" }
+        { "id": "earth", "name": "Earth", "position": [0, 0] },
+        { "id": "earth-station", "name": "Earth Space Station", "position": [40, 0] }
       ],
       "routes": [
         { "id": "earth-to-station", "name": "Earth -> Station", "from_body_id": "earth",         "to_body_id": "earth-station", "duration_ticks": 3, "min_tier": "ferry" },
@@ -706,8 +745,8 @@ mod lin_tests {
       "tick": 0,
       "credits": 0,
       "bodies": [
-        { "id": "earth", "name": "Earth" },
-        { "id": "earth-station", "name": "Earth Space Station" }
+        { "id": "earth", "name": "Earth", "position": [0, 0] },
+        { "id": "earth-station", "name": "Earth Space Station", "position": [40, 0] }
       ],
       "routes": [
         { "id": "earth-to-station", "name": "Earth -> Station", "from_body_id": "earth",         "to_body_id": "earth-station", "duration_ticks": 3, "min_tier": "lunar" },
@@ -824,9 +863,9 @@ mod lin_tests {
         const SEED_SHIP_OFF_LINE: &str = r#"{
           "tick": 0, "credits": 0,
           "bodies": [
-            { "id": "earth", "name": "Earth" },
-            { "id": "earth-station", "name": "Earth Space Station" },
-            { "id": "moon", "name": "Moon" }
+            { "id": "earth", "name": "Earth", "position": [0, 0] },
+            { "id": "earth-station", "name": "Earth Space Station", "position": [40, 0] },
+            { "id": "moon", "name": "Moon", "position": [100, 0] }
           ],
           "routes": [
             { "id": "earth-to-station", "name": "Earth -> Station", "from_body_id": "earth",         "to_body_id": "earth-station", "duration_ticks": 3, "min_tier": "ferry" },
@@ -1297,8 +1336,8 @@ mod lin_tests {
         const SEED_ONE_LEG_LINE: &str = r#"{
           "tick": 0, "credits": 0,
           "bodies": [
-            { "id": "earth", "name": "Earth" },
-            { "id": "earth-station", "name": "Earth Space Station" }
+            { "id": "earth", "name": "Earth", "position": [0, 0] },
+            { "id": "earth-station", "name": "Earth Space Station", "position": [40, 0] }
           ],
           "routes": [
             { "id": "earth-to-station", "name": "Earth -> Station", "from_body_id": "earth", "to_body_id": "earth-station", "duration_ticks": 3, "min_tier": "ferry" }
@@ -1320,8 +1359,8 @@ mod lin_tests {
         const SEED_DANGLING_ROUTE: &str = r#"{
           "tick": 0, "credits": 0,
           "bodies": [
-            { "id": "earth", "name": "Earth" },
-            { "id": "earth-station", "name": "Earth Space Station" }
+            { "id": "earth", "name": "Earth", "position": [0, 0] },
+            { "id": "earth-station", "name": "Earth Space Station", "position": [40, 0] }
           ],
           "routes": [
             { "id": "earth-to-station", "name": "Earth -> Station", "from_body_id": "earth", "to_body_id": "earth-station", "duration_ticks": 3, "min_tier": "ferry" }
@@ -1343,8 +1382,8 @@ mod lin_tests {
         const SEED_BAD_ENGINE: &str = r#"{
           "tick": 0, "credits": 0,
           "bodies": [
-            { "id": "earth", "name": "Earth" },
-            { "id": "earth-station", "name": "Earth Space Station" }
+            { "id": "earth", "name": "Earth", "position": [0, 0] },
+            { "id": "earth-station", "name": "Earth Space Station", "position": [40, 0] }
           ],
           "routes": [
             { "id": "earth-to-station", "name": "Earth -> Station", "from_body_id": "earth",         "to_body_id": "earth-station", "duration_ticks": 3, "min_tier": "ferry" },
@@ -1368,9 +1407,9 @@ mod lin_tests {
         const SEED_OPEN_CYCLE: &str = r#"{
           "tick": 0, "credits": 0,
           "bodies": [
-            { "id": "earth", "name": "Earth" },
-            { "id": "earth-station", "name": "Earth Space Station" },
-            { "id": "moon", "name": "Moon" }
+            { "id": "earth", "name": "Earth", "position": [0, 0] },
+            { "id": "earth-station", "name": "Earth Space Station", "position": [40, 0] },
+            { "id": "moon", "name": "Moon", "position": [100, 0] }
           ],
           "routes": [
             { "id": "earth-to-station", "name": "Earth -> Station", "from_body_id": "earth", "to_body_id": "earth-station", "duration_ticks": 3, "min_tier": "ferry" },
@@ -1397,8 +1436,8 @@ mod build_tests {
     const SEED_WITH_LINE: &str = r#"{
       "tick": 0, "credits": 0,
       "bodies": [
-        { "id": "earth", "name": "Earth" },
-        { "id": "earth-station", "name": "Earth Space Station" }
+        { "id": "earth", "name": "Earth", "position": [0, 0] },
+        { "id": "earth-station", "name": "Earth Space Station", "position": [40, 0] }
       ],
       "routes": [
         { "id": "earth-to-station", "name": "Earth -> Station", "from_body_id": "earth",         "to_body_id": "earth-station", "duration_ticks": 3, "min_tier": "ferry" },
@@ -1704,7 +1743,7 @@ mod build_tests {
 
 #[cfg(test)]
 mod tests {
-    use super::{Credits, World};
+    use super::{Credits, ShipState, World};
 
     // The real shipped seed. Guards `assets/data/v0_world.json` against
     // malformed reference data.
@@ -1718,6 +1757,73 @@ mod tests {
         assert_eq!(world.routes.len(), 2);
         assert_eq!(world.ships.len(), 1);
         assert_eq!(world.lines.len(), 1);
+    }
+
+    // LIN-025 reads each body's place: the shipped world gives one to every
+    // body, and no two share it (they would be drawn on top of each other).
+    #[test]
+    fn test_v0_world_bodies_sit_at_distinct_places() {
+        let world = World::from_seed_json(SEED).expect("seed world should be valid");
+        assert_eq!(world.bodies[0].position, [0.0, 0.0]);
+        assert_eq!(world.bodies[1].position, [40.0, 0.0]);
+        for (index, body) in world.bodies.iter().enumerate() {
+            for other in &world.bodies[index + 1..] {
+                assert_ne!(body.position, other.position, "{} / {}", body.id, other.id);
+            }
+        }
+    }
+
+    // LIN-025: a ship that is not moving is where its body is.
+    #[test]
+    fn test_snapshot_places_an_idle_ship_on_its_body() {
+        let world = World::from_seed_json(SEED).expect("seed world should be valid");
+        let snapshot = world.snapshot();
+        assert_eq!(snapshot.bodies[1].position, [40.0, 0.0]);
+        assert_eq!(snapshot.ships[0].position, [0.0, 0.0]);
+        assert_eq!(snapshot.ships[0].ship.leg_progress_percent, 0);
+    }
+
+    // LIN-025: through its cycle, a ship in transit is along its leg in
+    // proportion to the ticks already travelled, and a loading ship is on its
+    // body. LIN-026: in transit it reports that share in whole percent.
+    #[test]
+    fn test_snapshot_places_a_ship_through_its_cycle() {
+        let mut world = World::from_seed_json(SEED).expect("seed world should be valid");
+        let line_id = world.lines[0].id.clone();
+        world
+            .assign_ship_to_line("ship1", &line_id)
+            .expect("assign");
+        let mut seen_mid_leg = false;
+        let mut seen_loading_at_station = false;
+        for _ in 0..40 {
+            world.advance_tick();
+            let view = world.snapshot().ships.remove(0);
+            match &view.ship.state {
+                ShipState::InTransit {
+                    from_body_id,
+                    progress_ticks,
+                    duration_ticks,
+                    ..
+                } if from_body_id == "earth"
+                    && *progress_ticks > 0
+                    && progress_ticks < duration_ticks =>
+                {
+                    let share = f64::from(*progress_ticks) / f64::from(*duration_ticks);
+                    assert!((view.position[0] - 40.0 * share).abs() < 1e-9);
+                    assert_eq!(view.position[1], 0.0);
+                    let percent = u32::from(view.ship.leg_progress_percent);
+                    assert_eq!(percent, progress_ticks * 100 / duration_ticks);
+                    seen_mid_leg = true;
+                }
+                ShipState::Loading { body_id, .. } if body_id == "earth-station" => {
+                    assert_eq!(view.position, [40.0, 0.0]);
+                    seen_loading_at_station = true;
+                }
+                _ => {}
+            }
+        }
+        assert!(seen_mid_leg, "never part-way along the earth → station leg");
+        assert!(seen_loading_at_station, "never loading at the station");
     }
 
     #[test]

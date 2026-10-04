@@ -38,6 +38,8 @@ function makeShip(state: FleetShip["state"], flags: Partial<FleetShip> = {}): Fl
     line_id: lineId,
     can_scrap: lineId === null,
     can_unassign: lineId !== null,
+    leg_progress_percent: 0,
+    position: [0, 0],
     line_options: [],
     id: "ship1",
     name: "Pioneer",
@@ -61,8 +63,8 @@ function makeSnapshot(overrides: Partial<WorldSnapshot> = {}): WorldSnapshot {
     tick: 0,
     credits: 0,
     bodies: [
-      { id: "earth", name: "Earth" },
-      { id: "earth-station", name: "Earth Space Station" },
+      { id: "earth", name: "Earth", position: [0, 0] },
+      { id: "earth-station", name: "Earth Space Station", position: [40, 0] },
     ],
     routes: [
       {
@@ -413,6 +415,8 @@ describe("ship block presenters", () => {
     line_id: null,
     can_scrap: true,
     can_unassign: false,
+    leg_progress_percent: 0,
+    position: [0, 0],
     line_options: [],
   };
 

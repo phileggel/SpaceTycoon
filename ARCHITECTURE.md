@@ -232,7 +232,7 @@ src/
 │   └── space_view/                     # ★ PixiJS map
 │       ├── index.ts                    # feature public surface (exports SpaceCanvas)
 │       ├── SpaceCanvas.tsx             # @pixi/react canvas: bodies + routes + eased ship markers
-│       └── layout.ts                   # pure geometry: body layout + ship position (testable)
+│       └── layout.ts                   # the camera: world units → canvas space (testable)
 ├── infra/
 │   ├── gateway/
 │   │   └── world.ts                    # typed Tauri wrappers (façade over @/bindings)

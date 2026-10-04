@@ -110,7 +110,12 @@ async endBuild() : Promise<Result<SimSpeed, TickWorldError>> {
 /**
  * A celestial location ships can be at or transit between.
  */
-export type Body = { id: string; name: string }
+export type Body = { id: string; name: string; 
+/**
+ * Where the body sits, as `[x, y]` in abstract 2D world units. The
+ * renderer scales world units to pixels; bodies are static in V0.
+ */
+position: [number, number] }
 /**
  * Why a candidate cannot be built right now (SHB-017). Serialized with a
  * kebab-case `kind` tag so the FE narrows on `blocker.kind`.
@@ -213,7 +218,16 @@ can_scrap: boolean;
 /**
  * Whether the ship may be unassigned right now (LIN-044).
  */
-can_unassign: boolean }) & { 
+can_unassign: boolean; 
+/**
+ * The share of its current leg the ship has travelled, in whole percent
+ * (LIN-026).
+ */
+leg_progress_percent: number }) & { 
+/**
+ * Where the ship is, as `[x, y]` in world units (LIN-025).
+ */
+position: [number, number]; 
 /**
  * For an idle ship: every line, with whether the ship may be assigned to
  * it and why not (LIN-016/018). Empty for a ship that runs a line.
@@ -328,7 +342,12 @@ can_scrap: boolean;
 /**
  * Whether the ship may be unassigned right now (LIN-044).
  */
-can_unassign: boolean }
+can_unassign: boolean; 
+/**
+ * The share of its current leg the ship has travelled, in whole percent
+ * (LIN-026).
+ */
+leg_progress_percent: number }
 /**
  * The four sim speeds the player can select. Decoupled from the render clock:
  * this controls only how often the scheduler enqueues a `Tick` (ENG-021/030).

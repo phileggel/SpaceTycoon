@@ -305,7 +305,7 @@ export type LogisticsError = { code: "ShipNotFound"; ship_id: string } | { code:
 /**
  * Ship's current body is not one of the line's stops (LIN-014).
  */
-{ code: "ShipNotAtLineStop"; ship_body_id: string } | 
+{ code: "ShipNotAtLineStop"; ship_body_id: string; ship_body_name: string } | 
 /**
  * Ship's class tier is below the line's required tier (LIN-012).
  */

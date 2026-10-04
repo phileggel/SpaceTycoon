@@ -52,7 +52,7 @@ export function BuildView({ engineCatalog, payloadCatalog, credits, onClose }: B
     reason,
     canBuild,
     isBusy,
-    errorMessage,
+    failure,
     build,
   } = useShipyard(credits);
 
@@ -137,9 +137,9 @@ export function BuildView({ engineCatalog, payloadCatalog, credits, onClose }: B
         </aside>
       </div>
 
-      {errorMessage && (
+      {failure && (
         <p role="alert" className="mt-4 text-sm text-red-200">
-          {errorMessage}
+          {t(failure.key, failure.params)}
         </p>
       )}
 

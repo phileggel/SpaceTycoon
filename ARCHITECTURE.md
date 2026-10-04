@@ -259,14 +259,18 @@ src/
   carries: the speed control, the map, each ship's card (activity, line,
   the lines it may take, progress) and the lines panel.
 - **`features/main/useMainState.ts`** — `useMainState` hook. Holds the
-  latest `world`, the latest speed answer, `errorMessage` and `isBusy`;
+  latest `world`, the latest speed answer, the latest `failure` and `isBusy`;
   exposes the intents over the gateway. Its pure presenters (`shipStatus`,
   `blockerReason`, `blockerParams`, the block labels) map what the backend
   sent to an i18n key and its parameters — no lookup, no rule.
 - **`infra/gateway/world.ts`** — thin façade over `@/bindings`. Imports
   the `commands` object and types, unwraps `Result<T, TickWorldError>` into a
-  `Promise<T>` that throws on error, preserves a stable surface for the
-  viewmodel. Source of truth for types is now BE annotations.
+  `Promise<T>` that throws the typed refusal (`CommandRefused`), preserves
+  a stable surface for the viewmodel. Source of truth for types is now BE
+  annotations.
+- **`infra/gateway/refusal.ts`** — `CommandRefused` and the pure presenter
+  that maps a typed refusal to an i18n key and its parameters (F27); hooks
+  keep that `Failure`, components translate it.
 - **`bindings.ts`** (root) — Specta-generated TypeScript output (committed).
   Regenerated via `just generate-types`; debug builds also auto-export
   on startup. Edit BE types and re-run to refresh.
@@ -341,12 +345,11 @@ These are **knowingly off-gold** and tracked here so future sessions
 don't try to "fix" them piecemeal. They land properly when the
 matching spec runs.
 
-| Deviation                                                                        | Gold target                                             | Trigger to fix                                               |
-| -------------------------------------------------------------------------------- | ------------------------------------------------------- | ------------------------------------------------------------ |
-| `String` errors on `get_world_snapshot` + `set_sim_speed`                        | Typed errors per T3 + ddd-reference (done elsewhere)    | Migrate these commands to `TickWorldError` (techdebt)        |
-| Display presenters live in `useMainState.ts` (no separate `shared/presenter.ts`) | Pure `shared/presenter.ts` for error/i18n mapping (F27) | First cross-page presenter need (e.g. shared error pipeline) |
-| `LogisticsError::TierTooLow` carries `tier` as `String`, not `fleet::Tier`       | `Tier` lives in `shared/domain/` (shared kernel)        | DEBT-003                                                     |
-| `TimeConfig` + `starting_credits` live in fleet's `BalanceConfig`                | Scheduler/economy config in `shared/domain/`            | When a dedicated tick/economy config type is formalized      |
+| Deviation                                                                                                          | Gold target                                                                    | Trigger to fix                                          |
+| ------------------------------------------------------------------------------------------------------------------ | ------------------------------------------------------------------------------ | ------------------------------------------------------- |
+| The gateway throws the typed refusal (`CommandRefused`); the refusal presenter lives in `infra/gateway/refusal.ts` | F27: the gateway returns `Result`, the presenter sits in `shared/presenter.ts` | A second gateway, or a refusal a view must branch on    |
+| `LogisticsError::TierTooLow` carries `tier` as `String`, not `fleet::Tier`                                         | `Tier` lives in `shared/domain/` (shared kernel)                               | DEBT-003                                                |
+| `TimeConfig` + `starting_credits` live in fleet's `BalanceConfig`                                                  | Scheduler/economy config in `shared/domain/`                                   | When a dedicated tick/economy config type is formalized |
 
 The fleet bounded context, `Ship`/`ShipState` migration, and the `Tier`
 enum landed with the Ship Builder spec (SHB) — the prototype scaffolding

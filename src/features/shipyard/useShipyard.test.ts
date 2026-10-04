@@ -10,6 +10,7 @@ vi.mock("@/infra/logger", () => ({
   logger: { info: vi.fn(), error: vi.fn(), warn: vi.fn(), debug: vi.fn() },
 }));
 
+import { CommandRefused } from "@/infra/gateway/refusal";
 import type { BuildPreview } from "@/infra/gateway/world";
 import * as gateway from "@/infra/gateway/world";
 import { buildBlockReason, useShipyard } from "./useShipyard";
@@ -96,7 +97,7 @@ describe("useShipyard", () => {
 
     expect(built).toBe(true);
     expect(gateway.buildShip).toHaveBeenCalledWith("chemical-mk1", "passenger-1");
-    expect(result.current.errorMessage).toBeNull();
+    expect(result.current.failure).toBeNull();
   });
 
   it("DEBT-018: blocks the build on the backend's verdict, whatever the credits it was handed", async () => {
@@ -149,7 +150,9 @@ describe("useShipyard", () => {
   });
 
   it("DEBT-018: does not allow building when the preview could not be fetched", async () => {
-    vi.mocked(gateway.previewBuild).mockRejectedValue(new Error("EngineNotFound"));
+    vi.mocked(gateway.previewBuild).mockRejectedValue(
+      new CommandRefused({ code: "EngineNotFound", engine_id: "warp" }),
+    );
 
     const { result } = renderHook(() => useShipyard(1_000_000));
     act(() => {
@@ -157,7 +160,7 @@ describe("useShipyard", () => {
       result.current.selectPayload("passenger-1");
     });
 
-    await waitFor(() => expect(result.current.errorMessage).toBe("EngineNotFound"));
+    await waitFor(() => expect(result.current.failure).toEqual({ key: "error.engine-not-found" }));
     expect(result.current.canBuild).toBe(false);
   });
 
@@ -180,7 +183,9 @@ describe("useShipyard", () => {
   });
 
   it("surfaces an error message when the preview fetch rejects", async () => {
-    vi.mocked(gateway.previewBuild).mockRejectedValue(new Error("EngineNotFound"));
+    vi.mocked(gateway.previewBuild).mockRejectedValue(
+      new CommandRefused({ code: "EngineNotFound", engine_id: "warp" }),
+    );
 
     const { result } = renderHook(() => useShipyard(1_000_000));
     act(() => {
@@ -188,13 +193,15 @@ describe("useShipyard", () => {
       result.current.selectPayload("passenger-1");
     });
 
-    await waitFor(() => expect(result.current.errorMessage).toBe("EngineNotFound"));
+    await waitFor(() => expect(result.current.failure).toEqual({ key: "error.engine-not-found" }));
     expect(result.current.preview).toBeNull();
   });
 
   it("captures the error message when build rejects", async () => {
     vi.mocked(gateway.previewBuild).mockResolvedValue(PREVIEW);
-    vi.mocked(gateway.buildShip).mockRejectedValue(new Error("InsufficientCredits"));
+    vi.mocked(gateway.buildShip).mockRejectedValue(
+      new CommandRefused({ code: "InsufficientCredits", required: 570000, available: 0 }),
+    );
 
     const { result } = renderHook(() => useShipyard(1_000_000));
     act(() => {
@@ -209,6 +216,9 @@ describe("useShipyard", () => {
     });
 
     expect(built).toBe(false);
-    expect(result.current.errorMessage).toBe("InsufficientCredits");
+    expect(result.current.failure).toEqual({
+      key: "error.insufficient-credits",
+      params: { required: "$570,000", available: "$0" },
+    });
   });
 });

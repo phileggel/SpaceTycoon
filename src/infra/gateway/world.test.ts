@@ -61,7 +61,11 @@ describe("world gateway", () => {
       error: { code: "UnknownError" },
     });
 
-    await expect(gateway.getWorldSnapshot()).rejects.toThrow("UnknownError");
+    // DEBT-005: the typed error travels with the throw.
+    await expect(gateway.getWorldSnapshot()).rejects.toMatchObject({
+      name: "CommandRefused",
+      refusal: { code: "UnknownError" },
+    });
   });
 
   // ── onWorldUpdated ────────────────────────────────────────────────────────
@@ -123,7 +127,7 @@ describe("world gateway", () => {
   it("assignShipToLine throws on ShipNotAtLineStop error result", async () => {
     vi.mocked(commands.assignShipToLine).mockResolvedValue({
       status: "error",
-      error: { code: "ShipNotAtLineStop", ship_body_id: "earth" },
+      error: { code: "ShipNotAtLineStop", ship_body_id: "earth", ship_body_name: "Earth" },
     });
 
     await expect(gateway.assignShipToLine("ship1", "line-alpha")).rejects.toThrow();

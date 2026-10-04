@@ -248,18 +248,6 @@ the pull request that resolves it.
 
 ---
 
-## 2026-06-07 — DEBT-005 — gateway flattens typed command errors to a string (F27)
-
-**Found by:** reviewer-frontend (branch `feat/ship-lines` @ `0ca24be`)
-
-**Where:** src/infra/gateway/world.ts (`unwrap`)
-
-**Severity:** 🟡
-
-**Observation:** The gateway `unwrap` throws `new Error(error.code)` for the typed `TickWorldError`/`LogisticsError` union, discarding the structured `code` before it reaches the viewmodel — so `useMainState`'s `errorMessage` holds a raw code string (e.g. `"ShipNotAtLineStop"`) rendered verbatim in the error alert. Low-frequency in V0 because line eligibility pre-screens these errors and disables the assign button before they can fire. A presenter mapping `LogisticsError.code → i18n` (the F27 pipeline) is the post-V0 fix as the logistics command set grows. Related: the `shipStatus` presenter resolves via `t()` directly instead of returning an i18n key like the reworked `blockerReason` — same presenter-purity gap.
-
----
-
 ## 2026-06-07 — DEBT-004 — Line couples to cartography Route; stops/required_tier panic on missing routes
 
 **Found by:** reviewer-arch, reviewer-backend (branch `feat/ship-lines` @ `0ca24be`)

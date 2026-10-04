@@ -20,6 +20,7 @@ import {
   commands,
 } from "@/bindings";
 import { type UnlistenFn, listen } from "@tauri-apps/api/event";
+import { CommandRefused } from "./refusal";
 
 export type {
   Body,
@@ -44,12 +45,12 @@ export type {
 /** Backend event carrying the latest published world (ENG-014). */
 const WORLD_UPDATED = "world-updated";
 
-/** Every command fails with the typed `TickWorldError`; its `code` is the message. */
+/** Every command fails with the typed `TickWorldError`; it is thrown as it is (F27). */
 async function unwrap<T>(
   result: { status: "ok"; data: T } | { status: "error"; error: TickWorldError },
 ): Promise<T> {
   if (result.status === "ok") return result.data;
-  throw new Error(result.error.code);
+  throw new CommandRefused(result.error);
 }
 
 export function getWorldSnapshot(): Promise<WorldSnapshot> {

@@ -18,7 +18,11 @@ pub enum LogisticsError {
 
     /// Ship's current body is not one of the line's stops (LIN-014).
     #[error("ship is not at a stop on the requested line: ship is at {ship_body_id}")]
-    ShipNotAtLineStop { ship_body_id: String },
+    ShipNotAtLineStop {
+        ship_body_id: String,
+        /// The body's display name, so the refusal can be shown as sent.
+        ship_body_name: String,
+    },
 
     /// Ship's class tier is below the line's required tier (LIN-012).
     #[error("ship class {ship_class} is below the required tier {required_tier}")]
@@ -65,10 +69,11 @@ mod tests {
 
         assert_eq!(
             to_value(LogisticsError::ShipNotAtLineStop {
-                ship_body_id: "earth".into()
+                ship_body_id: "earth".into(),
+                ship_body_name: "Earth".into()
             })
             .unwrap(),
-            json!({ "code": "ShipNotAtLineStop", "ship_body_id": "earth" })
+            json!({ "code": "ShipNotAtLineStop", "ship_body_id": "earth", "ship_body_name": "Earth" })
         );
 
         assert_eq!(

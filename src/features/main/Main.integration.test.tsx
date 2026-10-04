@@ -28,6 +28,7 @@ vi.mock("@/features/space_view", () => ({
   ),
 }));
 
+import { CommandRefused } from "@/infra/gateway/refusal";
 import type {
   Cadence,
   FleetShip,
@@ -598,6 +599,36 @@ describe("Main component", () => {
 
     fireEvent.click(screen.getByTestId("simulation-speed-pause"));
     await vi.waitFor(() => expect(canvas).toHaveAttribute("data-tick-period", "none"));
+  });
+
+  it("DEBT-005: a refused command shows its sentence, not its code", async () => {
+    const snapshot = makeSnapshot({
+      ships: [
+        makeShip(
+          { kind: "IdleAtBody", body_id: "earth" },
+          {
+            line_options: [
+              { line_id: "line-alpha", line_name: "Alpha Loop", eligible: true, blocker: null },
+            ],
+          },
+        ),
+      ],
+    });
+    vi.mocked(gateway.getWorldSnapshot).mockResolvedValue(snapshot);
+    vi.mocked(gateway.assignShipToLine).mockRejectedValue(
+      new CommandRefused({
+        code: "ShipNotAtLineStop",
+        ship_body_id: "moon",
+        ship_body_name: "Moon",
+      }),
+    );
+
+    render(<Main />);
+    fireEvent.click(await screen.findByTestId("main-assign-ship1-line-alpha"));
+
+    expect(await screen.findByRole("alert")).toHaveTextContent(
+      "The ship is at Moon, which is not a stop on this line.",
+    );
   });
 
   it("ENG-035: offers no speed control before the backend has answered", async () => {

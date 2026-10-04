@@ -18,12 +18,13 @@ skills rely on. This document is the rule set; git history records how it was bu
 Three owner touchpoints, plus answering open questions. Everything else is the agent's
 job or a machine gate.
 
-## 2. Ids and the two files
+## 2. Ids and the three files
 
 | Id         | Names                   |
 | ---------- | ----------------------- |
 | `TODO-NNN` | an entry in todo.md     |
 | `DEBT-NNN` | an entry in techdebt.md |
+| `FLOW-NNN` | an entry in flow.md     |
 | `gh#NN`    | a GitHub issue or PR    |
 | `TRI-NNN`  | a spec rule (below)     |
 
@@ -44,6 +45,15 @@ job or a machine gate.
   pull request that ships it together with its reference in `## Next`, and in
   `/whats-next` it writes the queue and the User value and Done when the owner
   validated. A new entry is the owner's: dictated in chat or written by hand.
+
+### `docs/flow.md` — the agent's
+
+- What the way of working itself owes: what was observed about the checks, the
+  reviewers, the waits and the owner's part, each with its figure, what is proposed (or
+  the verdict to keep things as they are), what it costs and what it protects.
+- Written after a release, from the batch's figures. It also holds the debt entries
+  that are about how work moves; each keeps its `DEBT-NNN` id.
+- The owner promotes one by queuing its reference in `## Next`, like any other.
 
 ### `docs/techdebt.md` — the agent's
 

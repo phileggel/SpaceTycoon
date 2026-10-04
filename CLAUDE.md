@@ -100,6 +100,7 @@ recorded there.
 | ----------------------------------- | ------------------------------------- |
 | What is V0, and what is left of it? | `docs/todo.md`                        |
 | What is owed or known to be odd?    | `docs/techdebt.md`                    |
+| What should change in how we work?  | `docs/flow.md`                        |
 | How does work move?                 | `docs/workflow.md`                    |
 | How is a commit written?            | `docs/commit-rules.md`                |
 | What does the code look like _now_? | `ARCHITECTURE.md`                     |

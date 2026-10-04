@@ -1,4 +1,5 @@
 import {
+  type Cadence,
   type EligibilityBlocker,
   type ShipView,
   type SimSpeed,
@@ -104,6 +105,8 @@ export interface MainState {
    * `null` until it has answered once: no speed is assumed.
    */
   simSpeed: SimSpeed | null;
+  /** The time between two ticks the backend last reported; `null` at pause or before it answered. */
+  tickPeriodMs: number | null;
   /** `isAlive` lets a mount effect cancel state writes after unmount (F20). */
   refresh: (isAlive?: () => boolean) => Promise<void>;
   setSpeed: (speed: SimSpeed) => Promise<void>;
@@ -124,7 +127,7 @@ export function useMainState(): MainState {
   const [world, setWorld] = useState<WorldSnapshot | null>(null);
   const [errorMessage, setErrorMessage] = useState<string | null>(null);
   const [isBusy, setIsBusy] = useState(false);
-  const [simSpeed, setSimSpeedState] = useState<SimSpeed | null>(null);
+  const [cadence, setCadence] = useState<Cadence | null>(null);
   // Speed answers can come back out of order; only the latest request's counts.
   const speedRequest = useRef(0);
 
@@ -149,8 +152,8 @@ export function useMainState(): MainState {
     // the answer (ENG-033).
     const request = ++speedRequest.current;
     endBuildCommand()
-      .then((speed) => {
-        if (alive && request === speedRequest.current) setSimSpeedState(speed);
+      .then((answer) => {
+        if (alive && request === speedRequest.current) setCadence(answer);
       })
       .catch((error: unknown) => {
         if (alive) {
@@ -197,11 +200,11 @@ export function useMainState(): MainState {
   );
   // Every speed shown is one the backend answered: nothing is assumed locally.
   const showSpeed = useCallback(
-    (ask: () => Promise<SimSpeed>) =>
+    (ask: () => Promise<Cadence>) =>
       guard(async (alive) => {
         const request = ++speedRequest.current;
-        const speed = await ask();
-        if (alive() && request === speedRequest.current) setSimSpeedState(speed);
+        const answer = await ask();
+        if (alive() && request === speedRequest.current) setCadence(answer);
       }),
     [guard],
   );
@@ -222,7 +225,8 @@ export function useMainState(): MainState {
     world,
     errorMessage,
     isBusy,
-    simSpeed,
+    simSpeed: cadence?.speed ?? null,
+    tickPeriodMs: cadence?.tick_period_ms ?? null,
     refresh,
     setSpeed,
     beginBuild,

@@ -271,7 +271,8 @@ Architecture rule **A1** (`scripts/arch-check.py`, run by the hooks and CI) is t
 it counts, per interface file, the collection calls that select or aggregate, the ordering
 comparisons, the arithmetic and the literal indexes, freezes today's counts in `arch-allowlist.json`
 and fails on a new one. A count is never raised by hand. A file that turns a position the backend
-sent into pixels is listed under `drawing`, where arithmetic is not counted. What a pattern cannot
+sent into what is drawn — pixels, or the glide between two reported places — is listed under
+`drawing`, where arithmetic is not counted. What a pattern cannot
 see — an equality test on a state, a value held in a hook — is the reviewer's to catch.
 
 ## Tests

@@ -214,19 +214,22 @@ describe("world gateway", () => {
 
   // ── setSimSpeed ──────────────────────────────────────────────────────────
 
-  it("setSimSpeed forwards the speed and resolves with the speed the backend answers", async () => {
-    vi.mocked(commands.setSimSpeed).mockResolvedValue({ status: "ok", data: "pause" });
+  it("setSimSpeed forwards the speed and resolves with the cadence the backend answers", async () => {
+    const paused = { speed: "pause", tick_period_ms: null } as const;
+    vi.mocked(commands.setSimSpeed).mockResolvedValue({ status: "ok", data: paused });
 
-    await expect(gateway.setSimSpeed("fast")).resolves.toBe("pause");
+    await expect(gateway.setSimSpeed("fast")).resolves.toEqual(paused);
     expect(commands.setSimSpeed).toHaveBeenCalledWith("fast");
   });
 
-  it("beginBuild and endBuild resolve with the speed the backend answers", async () => {
-    vi.mocked(commands.beginBuild).mockResolvedValue({ status: "ok", data: "pause" });
-    vi.mocked(commands.endBuild).mockResolvedValue({ status: "ok", data: "slow" });
+  it("beginBuild and endBuild resolve with the cadence the backend answers", async () => {
+    const paused = { speed: "pause", tick_period_ms: null } as const;
+    const slow = { speed: "slow", tick_period_ms: 1000 } as const;
+    vi.mocked(commands.beginBuild).mockResolvedValue({ status: "ok", data: paused });
+    vi.mocked(commands.endBuild).mockResolvedValue({ status: "ok", data: slow });
 
-    await expect(gateway.beginBuild()).resolves.toBe("pause");
-    await expect(gateway.endBuild()).resolves.toBe("slow");
+    await expect(gateway.beginBuild()).resolves.toEqual(paused);
+    await expect(gateway.endBuild()).resolves.toEqual(slow);
   });
 
   it("beginBuild throws on error result", async () => {

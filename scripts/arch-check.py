@@ -24,7 +24,8 @@ A1  The interface makes no game decision (docs/frontend-rules.md F29). In
     disappear: a file above its recorded count — or an unrecorded file with any
     site — fails, and so does a file below its count until the allowlist is
     lowered. Files listed under "drawing" turn a position the backend sent into
-    pixels; arithmetic and `Math.` are not counted there, the other shapes are.
+    what is drawn — pixels, or the glide between two reported places;
+    arithmetic and `Math.` are not counted there, the other shapes are.
 
 The check is a floor, not a proof: it cannot see an equality test on a state or
 a value held in a hook, and a string that contains `//` or `/*` hides the rest

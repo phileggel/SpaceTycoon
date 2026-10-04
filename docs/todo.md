@@ -42,12 +42,11 @@ shipped and been judged. Also waiting until then: worker offload for heavy mutat
 <!-- reference only in the pull request that ships its entry, and stops when the list -->
 <!-- is empty. It adds or reorders only what the owner validated in /whats-next. -->
 
-1. TODO-005
-2. DEBT-022
-3. DEBT-002
-4. DEBT-005
-5. TODO-001
-6. TODO-002
+1. DEBT-022
+2. DEBT-002
+3. DEBT-005
+4. TODO-001
+5. TODO-002
 
 ---
 
@@ -121,26 +120,6 @@ or an engine of the next tier that opens lines a ferry cannot run.
 above ferry tier, each with its cost and power; the builder offers them and previews the
 resulting ship; a line that requires the higher tier accepts a ship fitted with it; the rules extend the
 ship-builder spec (SHB) and are covered by tests.
-
-**Design:** none
-
-**Open questions:** none
-
----
-
-## TODO-005 — (frontend) — Ships glide at constant speed between ticks
-
-On the space view a ship eases toward its next position every frame, so it surges and
-slows with each 1–4 Hz tick. The engine spec (ENG-025) names interpolation across the
-known tick interval as the refinement.
-
-**User value:** ship movement looks continuous at every speed, instead of pulsing with
-the clock.
-
-**Done when:** a ship marker moves linearly across the measured interval between two
-ticks; a long pause or a first departure neither makes it jump nor crawl; the
-interpolation is a pure function with unit tests; `docs/spec/engine.md` describes the
-shipped behaviour.
 
 **Design:** none
 

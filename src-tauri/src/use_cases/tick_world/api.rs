@@ -32,9 +32,26 @@ impl TickWorldState {
     }
 
     /// Apply `change` to the speed control and answer the cadence the world
-    /// now runs at (ENG-032); `None` when the scheduler is gone.
-    fn change_cadence(&self, change: impl FnOnce(&mut SpeedControl)) -> Option<Cadence> {
-        change_speed(&self.speed_tx, change).map(|speed| self.tick_rates.cadence(speed))
+    /// now runs at (ENG-032); the typed internal error when the scheduler is
+    /// gone.
+    fn change_cadence(
+        &self,
+        change: impl FnOnce(&mut SpeedControl),
+    ) -> Result<Cadence, TickWorldError> {
+        change_speed(&self.speed_tx, change)
+            .map(|speed| self.tick_rates.cadence(speed))
+            .ok_or_else(scheduler_gone)
+    }
+
+    /// Ask the looper for the current world; the typed internal error when it
+    /// is gone.
+    async fn snapshot(&self) -> Result<WorldSnapshot, TickWorldError> {
+        let (reply, rx) = oneshot::channel();
+        self.cmd_tx
+            .send(WorldCommand::Snapshot { reply })
+            .await
+            .map_err(|_| actor_gone())?;
+        rx.await.map_err(|_| actor_gone())
     }
 }
 
@@ -50,12 +67,7 @@ fn actor_gone() -> TickWorldError {
 pub async fn get_world_snapshot(
     state: State<'_, TickWorldState>,
 ) -> Result<WorldSnapshot, TickWorldError> {
-    let tx = state.cmd_tx.clone();
-    let (reply, rx) = oneshot::channel();
-    tx.send(WorldCommand::Snapshot { reply })
-        .await
-        .map_err(|_| actor_gone())?;
-    rx.await.map_err(|_| actor_gone())
+    state.snapshot().await
 }
 
 #[tauri::command]
@@ -164,9 +176,7 @@ pub fn set_sim_speed(
     state: State<'_, TickWorldState>,
     speed: SimSpeed,
 ) -> Result<Cadence, TickWorldError> {
-    state
-        .change_cadence(|control| control.select(speed))
-        .ok_or_else(scheduler_gone)
+    state.change_cadence(|control| control.select(speed))
 }
 
 /// The player starts composing a ship: the world pauses (SHB-064). Returns the
@@ -174,9 +184,7 @@ pub fn set_sim_speed(
 #[tauri::command]
 #[specta::specta]
 pub fn begin_build(state: State<'_, TickWorldState>) -> Result<Cadence, TickWorldError> {
-    state
-        .change_cadence(SpeedControl::begin_build)
-        .ok_or_else(scheduler_gone)
+    state.change_cadence(SpeedControl::begin_build)
 }
 
 /// The player leaves the build, built or cancelled: the speed selected before
@@ -186,9 +194,7 @@ pub fn begin_build(state: State<'_, TickWorldState>) -> Result<Cadence, TickWorl
 #[tauri::command]
 #[specta::specta]
 pub fn end_build(state: State<'_, TickWorldState>) -> Result<Cadence, TickWorldError> {
-    state
-        .change_cadence(SpeedControl::end_build)
-        .ok_or_else(scheduler_gone)
+    state.change_cadence(SpeedControl::end_build)
 }
 
 #[cfg(test)]
@@ -196,20 +202,29 @@ mod tests {
     use super::*;
     use crate::use_cases::tick_world::speed::Cadence;
 
-    fn state() -> (TickWorldState, watch::Receiver<SpeedControl>) {
-        let (cmd_tx, _cmd_rx) = mpsc::channel(1);
+    type Channels = (mpsc::Receiver<WorldCommand>, watch::Receiver<SpeedControl>);
+
+    fn state() -> (TickWorldState, Channels) {
+        let (cmd_tx, cmd_rx) = mpsc::channel(1);
         let (speed_tx, speed_rx) = watch::channel(SpeedControl::default());
         let tick_rates: TickRates =
             serde_json::from_str(r#"{ "pause": 0, "slow": 1, "medium": 2, "fast": 4 }"#)
                 .expect("valid rates");
-        (TickWorldState::new(cmd_tx, speed_tx, tick_rates), speed_rx)
+        (
+            TickWorldState::new(cmd_tx, speed_tx, tick_rates),
+            (cmd_rx, speed_rx),
+        )
+    }
+
+    fn is_unknown_error(error: &TickWorldError) -> bool {
+        matches!(error, TickWorldError::Task(TickWorldTask::UnknownError))
     }
 
     // ENG-032: each change of cadence answers the effective speed with its
     // tick period, none while the world is paused.
     #[test]
     fn test_change_cadence_answers_the_effective_speed_and_its_tick_period() {
-        let (state, _speed_rx) = state();
+        let (state, _channels) = state();
         let medium = Cadence {
             speed: SimSpeed::Medium,
             tick_period_ms: Some(500),
@@ -220,22 +235,41 @@ mod tests {
             tick_period_ms: None,
             speeds: SimSpeed::ALL.to_vec(),
         };
-        assert_eq!(
-            state.change_cadence(|control| control.select(SimSpeed::Medium)),
-            Some(medium.clone())
-        );
-        assert_eq!(
-            state.change_cadence(SpeedControl::begin_build),
-            Some(paused)
-        );
-        assert_eq!(state.change_cadence(SpeedControl::end_build), Some(medium));
+        let selected = state.change_cadence(|control| control.select(SimSpeed::Medium));
+        assert_eq!(selected.ok(), Some(medium.clone()));
+        let building = state.change_cadence(SpeedControl::begin_build);
+        assert_eq!(building.ok(), Some(paused));
+        let resumed = state.change_cadence(SpeedControl::end_build);
+        assert_eq!(resumed.ok(), Some(medium));
     }
 
-    // ENG-032: with the scheduler gone there is no cadence to answer.
+    // A dead scheduler is the typed internal error, not a string.
     #[test]
-    fn test_change_cadence_reports_a_gone_scheduler() {
-        let (state, speed_rx) = state();
+    fn test_change_cadence_reports_a_gone_scheduler_as_unknown_error() {
+        let (state, (_cmd_rx, speed_rx)) = state();
         drop(speed_rx);
-        assert_eq!(state.change_cadence(SpeedControl::end_build), None);
+        let error = state
+            .change_cadence(SpeedControl::end_build)
+            .expect_err("the scheduler is gone");
+        assert!(is_unknown_error(&error), "got: {error:?}");
+    }
+
+    // A dead looper is the typed internal error, whether it is gone before the
+    // request or drops it unanswered.
+    #[tokio::test]
+    async fn test_snapshot_reports_a_gone_looper_as_unknown_error() {
+        let (state, (cmd_rx, _speed_rx)) = state();
+        drop(cmd_rx);
+        let error = state.snapshot().await.expect_err("the looper is gone");
+        assert!(is_unknown_error(&error), "got: {error:?}");
+
+        let (state, (mut cmd_rx, _speed_rx)) = super::tests::state();
+        let looper = tokio::spawn(async move {
+            // Receive the request and drop it without replying.
+            let _ = cmd_rx.recv().await;
+        });
+        let error = state.snapshot().await.expect_err("the request was dropped");
+        assert!(is_unknown_error(&error), "got: {error:?}");
+        looper.await.expect("looper task");
     }
 }

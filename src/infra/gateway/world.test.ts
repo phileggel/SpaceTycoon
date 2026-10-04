@@ -9,6 +9,8 @@ vi.mock("@/bindings", () => ({
     previewBuild: vi.fn(),
     scrapShip: vi.fn(),
     setSimSpeed: vi.fn(),
+    beginBuild: vi.fn(),
+    endBuild: vi.fn(),
   },
 }));
 
@@ -212,11 +214,28 @@ describe("world gateway", () => {
 
   // ── setSimSpeed ──────────────────────────────────────────────────────────
 
-  it("setSimSpeed resolves and forwards the speed on ok result", async () => {
-    vi.mocked(commands.setSimSpeed).mockResolvedValue({ status: "ok", data: null });
+  it("setSimSpeed forwards the speed and resolves with the speed the backend answers", async () => {
+    vi.mocked(commands.setSimSpeed).mockResolvedValue({ status: "ok", data: "pause" });
 
-    await expect(gateway.setSimSpeed("fast")).resolves.toBeUndefined();
+    await expect(gateway.setSimSpeed("fast")).resolves.toBe("pause");
     expect(commands.setSimSpeed).toHaveBeenCalledWith("fast");
+  });
+
+  it("beginBuild and endBuild resolve with the speed the backend answers", async () => {
+    vi.mocked(commands.beginBuild).mockResolvedValue({ status: "ok", data: "pause" });
+    vi.mocked(commands.endBuild).mockResolvedValue({ status: "ok", data: "slow" });
+
+    await expect(gateway.beginBuild()).resolves.toBe("pause");
+    await expect(gateway.endBuild()).resolves.toBe("slow");
+  });
+
+  it("beginBuild throws on error result", async () => {
+    vi.mocked(commands.beginBuild).mockResolvedValue({
+      status: "error",
+      error: { code: "UnknownError" },
+    });
+
+    await expect(gateway.beginBuild()).rejects.toThrow("UnknownError");
   });
 
   it("setSimSpeed throws on error result", async () => {

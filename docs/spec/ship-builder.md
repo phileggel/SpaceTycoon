@@ -13,7 +13,7 @@ the first feature to populate the `fleet` bounded context (ship
 composition + the engine-derived tier) and it extends the `economy`
 context with operating costs alongside the existing journey reward.
 
-This feature **amends three `logistics` rules** to absorb the richer
+This feature **amends rules of the `logistics` and `engine` specs** to absorb the richer
 time and performance model — see the Cross-spec amendments note under
 Business Rules. All tunable values live in boot-loaded world
 configuration so the economy can be balanced without code changes.
@@ -144,7 +144,7 @@ freight.
 
 ### UX behavior (060–069)
 
-**SHB-060 — A dedicated build view presents the ship with a live preview (frontend)**: A build action opens a dedicated build view showing the ship as two blocks — a payload block and an engine block — each empty until chosen. Choosing a block fills it in draft, and the resulting ship's derived speed, payload capacity, total build cost, and operating costs — as computed by the backend preview (SHB-017) — are shown before committing. The view offers a validate (build) action and a cancel action.
+**SHB-060 — A dedicated build view presents the ship with a live preview (frontend)**: A build action opens a dedicated build view showing the ship as two blocks — a payload block and an engine block — each empty until chosen. Choosing a block fills it in draft, and the resulting ship's derived speed, payload capacity, total build cost, and operating costs — as computed by the backend preview (SHB-017) — are shown before committing. The view offers a validate (build) action and a cancel action. Both ways out — cancelling, and a successful build — return to the main view.
 
 **SHB-061 — The build control is disabled with a reason when unaffordable (frontend)**: When the preview reports the candidate as blocked (SHB-017), the build action is disabled and the player is shown the reason. The verdict shown always reflects the player's current credits. The frontend shows the backend's verdict and does not judge affordability itself. A build the preview allowed can still be rejected when it is applied (SHB-012); the rejection reason is then shown to the player.
 
@@ -152,16 +152,24 @@ freight.
 
 **SHB-063 — Scrap is offered only for a scrappable ship (frontend)**: A ship the fleet reports as scrappable (SHB-041) offers a scrap control; any other ship does not. The frontend shows that verdict and does not judge it from the ship's activity.
 
-**SHB-064 — Opening the build view pauses the simulation (frontend)**: Entering the build view sets the simulation speed to pause, so the world does not advance while the player composes a ship.
+**SHB-064 — Composing a ship holds the world paused (backend)** _(Amends ENG-030)_: Once the player has begun composing a ship, no further tick is issued, whatever speed is selected; ticks already issued are still applied, after which the world does not advance until composing ends. A speed selected meanwhile is kept, not applied. (The speed control cannot be reached from the build view, so this covers a selection made by any other means.)
 
-**SHB-065 — Leaving the build view resumes the prior speed (frontend)**: Both exits — cancelling, and a successful build — return to the standard view and restore the simulation speed that was selected before the build view was opened.
+**SHB-065 — Ending the composing restores the selected speed (backend)**: When the player stops composing a ship, the world runs at the most recently selected speed — the one selected before composing, unless another was selected during it.
+
+**SHB-066 — Opening the build view begins composing; leaving it ends it (frontend)**: Opening the build view begins composing a ship (SHB-064). Cancelling, or a successful build, ends it (SHB-065). A build rejected when it is applied (SHB-012) keeps the player composing.
+
+**SHB-067 — Composing is a single state (backend)**: Beginning to compose while already composing, or ending it when nothing is being composed, changes nothing and is never rejected.
+
+**SHB-068 — The world is never held paused by a build the player cannot see (frontend)**: When the main view appears with no build view open, the frontend ends any composing still in effect, so the selected speed resumes (SHB-065); with none in effect this changes nothing (SHB-067). This is also where the speed control gets its first value (ENG-033).
 
 ---
 
-> **Cross-spec amendments.** This spec deliberately supersedes three
-> `logistics` rules; the LIN spec must be updated in lockstep during
-> implementation:
+> **Cross-spec amendments.** This spec deliberately amends rules of the
+> `engine` and `logistics` specs; those specs are updated in lockstep:
 >
+> - **ENG-030** (the selected speed sets the cadence) → **SHB-064** (while a
+>   ship is composed the world is held paused; the selection is kept and applies
+>   when composing ends, SHB-065).
 > - **LIN-020** (1-tick embarkation dwell) → **SHB-051** (configured turnaround).
 > - **LIN-021** (transit = leg `duration_ticks`) → **SHB-021** (transit = base travel ÷ speed).
 > - **LIN-030** (flat journey reward) → **SHB-023** (reward = size × base fare).
@@ -225,6 +233,7 @@ scrap control on idle ships.
 
 - **Empty**: no blocks selected — the preview prompts the player to choose an engine and a payload; Build is disabled.
 - **Preview**: both blocks chosen — derived speed, capacity, build cost, and operating costs are shown.
+- **Composing**: while the build view is open the world is paused; it resumes at the selected speed when the view closes.
 - **Working**: while a build or scrap is being applied, the action shows as in-progress and its control is disabled to prevent a double submit.
 - **Error**: an unaffordable build is blocked with the insufficient-credits reason; scrapping a non-idle ship is rejected with its reason.
 - **Success**: on build, the new ship appears idle at Earth and credits drop by the build cost; on scrap, the ship disappears and its costs cease.

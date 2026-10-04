@@ -40,7 +40,7 @@ function payloadOption(payload: PayloadSpec): BlockOption {
  * Full-view ship builder (SHB-060): the game is paused while open. Pick the
  * payload + engine blocks (click a rectangle → choose), watch the
  * backend-derived characteristics (SHB-017) fill in, then Build when affordable
- * (SHB-061) or Cancel. Both exits resume the prior speed (SHB-065) via `onClose`.
+ * (SHB-061) or Cancel. Both exits report the build was left (SHB-066) via `onClose`.
  */
 export function BuildView({ engineCatalog, payloadCatalog, credits, onClose }: BuildViewProps) {
   const {

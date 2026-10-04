@@ -39,7 +39,7 @@ pub fn run() {
             // consumes one ordered stream (ENG-014). Start paused.
             let (cmd_tx, mut world_rx) = use_cases::tick_world::spawn(world);
             let (speed_tx, speed_rx) =
-                tokio::sync::watch::channel(use_cases::tick_world::SimSpeed::Pause);
+                tokio::sync::watch::channel(use_cases::tick_world::SpeedControl::default());
             shared::infrastructure::scheduler::spawn(cmd_tx.clone(), speed_rx);
 
             let handle = app.handle().clone();

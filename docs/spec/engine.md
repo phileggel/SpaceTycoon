@@ -156,16 +156,28 @@ ENG-010/014). This realises the locked "render-decoupled" decision.
 
 ### Speed & scheduling (030–039)
 
-**ENG-030 — Speed sets cadence (frontend + backend)**: `pause` emits no ticks;
-`slow` / `medium` / `fast` set the sim tick rate in whole Hz. Initial values
-(tunable in `assets/data/balance.json`): `pause` 0 Hz, `slow` 1 Hz, `medium`
-2 Hz, `fast` 4 Hz (×1 / ×2 / ×4). Each divides 1000, so the tick period is a
-whole number of milliseconds (1000 / 500 / 250 ms) — no float in the scheduler.
+**ENG-030 — The selected speed sets the cadence (backend)**: `pause` emits no
+ticks; `slow` / `medium` / `fast` set the sim tick rate in whole Hz. Initial
+values (tunable in `assets/data/balance.json`): `pause` 0 Hz, `slow` 1 Hz,
+`medium` 2 Hz, `fast` 4 Hz (×1 / ×2 / ×4). Each divides 1000, so the tick period
+is a whole number of milliseconds (1000 / 500 / 250 ms) — no float in the
+scheduler. The speed the world actually runs at is the _effective_ speed: the
+selected one, unless another rule holds the world paused (SHB-064).
 
 **ENG-031 — Backpressure, not compression (backend)**: if the looper cannot keep
 pace with the ticker, ticks wait in the queue (the sim slows in real time) — it
 never compresses or skips game-time to catch up. (No effect at current
 per-tick cost; stated so the property is preserved as the world grows.)
+
+**ENG-032 — A change of cadence answers the effective speed (backend)**:
+selecting a speed, and beginning or ending the composing of a ship (SHB-064,
+SHB-065), are each answered with the speed the world now runs at. A change of
+cadence is not a world mutation and is not part of the intent log (ENG-024).
+
+**ENG-033 — The speed control shows the effective speed (frontend)**: the speed
+control shows the answer (ENG-032) to the player's latest action — pause,
+therefore, while a ship is composed — whatever order the answers arrive in, and
+no speed before the first answer. The frontend assumes no speed of its own.
 
 ### Reads & extension (040–059)
 

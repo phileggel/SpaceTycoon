@@ -12,6 +12,8 @@ vi.mock("@/infra/gateway/world", () => ({
   previewBuild: vi.fn(),
   scrapShip: vi.fn(),
   setSimSpeed: vi.fn(),
+  beginBuild: vi.fn(),
+  endBuild: vi.fn(),
 }));
 
 vi.mock("@/infra/logger", () => ({
@@ -92,7 +94,10 @@ describe("Main component", () => {
     // The hook subscribes to the world stream on mount and sets speed on click;
     // default both to benign resolutions so every test can mount cleanly.
     vi.mocked(gateway.onWorldUpdated).mockResolvedValue(vi.fn());
-    vi.mocked(gateway.setSimSpeed).mockResolvedValue(undefined);
+    // The backend answers with the speed the world now runs at.
+    vi.mocked(gateway.setSimSpeed).mockImplementation((speed) => Promise.resolve(speed));
+    vi.mocked(gateway.beginBuild).mockResolvedValue("pause");
+    vi.mocked(gateway.endBuild).mockResolvedValue("pause");
   });
 
   // ── Initial load ────────────────────────────────────────────────────────
@@ -471,7 +476,9 @@ describe("Main component", () => {
     for (const speed of ["pause", "slow", "medium", "fast"]) {
       expect(screen.getByTestId(`simulation-speed-${speed}`)).toBeInTheDocument();
     }
-    expect(screen.getByTestId("simulation-speed-pause")).toHaveAttribute("aria-checked", "true");
+    await vi.waitFor(() =>
+      expect(screen.getByTestId("simulation-speed-pause")).toHaveAttribute("aria-checked", "true"),
+    );
     expect(screen.getByTestId("simulation-speed-fast")).toHaveAttribute("aria-checked", "false");
   });
 
@@ -483,13 +490,24 @@ describe("Main component", () => {
     const fast = await screen.findByTestId("simulation-speed-fast");
     fireEvent.click(fast);
 
-    expect(fast).toHaveAttribute("aria-checked", "true");
+    await vi.waitFor(() => expect(fast).toHaveAttribute("aria-checked", "true"));
     expect(screen.getByTestId("simulation-speed-pause")).toHaveAttribute("aria-checked", "false");
   });
 
-  // ── Build view (SHB-064 / SHB-065): FAB pauses + opens; exit resumes ─────
+  it("DEBT-020: highlights the speed the backend reports, not a local default", async () => {
+    vi.mocked(gateway.getWorldSnapshot).mockResolvedValue(makeSnapshot());
+    vi.mocked(gateway.endBuild).mockResolvedValue("medium");
 
-  it("opens the build view and pauses the sim when the build FAB is clicked", async () => {
+    render(<Main />);
+
+    const medium = await screen.findByTestId("simulation-speed-medium");
+    await vi.waitFor(() => expect(medium).toHaveAttribute("aria-checked", "true"));
+    expect(screen.getByTestId("simulation-speed-pause")).toHaveAttribute("aria-checked", "false");
+  });
+
+  // ── Build view (SHB-066): the view says when it opens and closes ─────────
+
+  it("DEBT-020: opening the build view tells the backend a build begins, and pauses nothing itself", async () => {
     vi.mocked(gateway.getWorldSnapshot).mockResolvedValue(makeSnapshot());
 
     render(<Main />);
@@ -497,13 +515,18 @@ describe("Main component", () => {
     fireEvent.click(await screen.findByTestId("build-fab"));
 
     expect(await screen.findByTestId("build-cancel")).toBeInTheDocument();
-    expect(gateway.setSimSpeed).toHaveBeenCalledWith("pause");
+    expect(gateway.beginBuild).toHaveBeenCalledTimes(1);
+    expect(gateway.setSimSpeed).not.toHaveBeenCalled();
   });
 
-  it("cancels the build view and resumes the speed selected before opening", async () => {
+  it("DEBT-020: leaving the build view tells the backend the build ended and shows the speed it restores", async () => {
     vi.mocked(gateway.getWorldSnapshot).mockResolvedValue(makeSnapshot());
 
     render(<Main />);
+
+    // The backend restores a speed the view never asked for: only its answer
+    // can put the highlight there.
+    vi.mocked(gateway.endBuild).mockResolvedValue("slow");
 
     // Pick a running speed, then open + cancel the build view.
     fireEvent.click(await screen.findByTestId("simulation-speed-medium"));
@@ -514,6 +537,12 @@ describe("Main component", () => {
       expect(screen.queryByTestId("build-cancel")).not.toBeInTheDocument();
     });
     expect(screen.getByTestId("build-fab")).toBeInTheDocument();
-    expect(gateway.setSimSpeed).toHaveBeenLastCalledWith("medium");
+    // Once when the view started, once when the build view closed.
+    expect(gateway.endBuild).toHaveBeenCalledTimes(2);
+    // The interface asked for a speed once — the player's click — and restored none.
+    expect(gateway.setSimSpeed).toHaveBeenCalledTimes(1);
+    await vi.waitFor(() =>
+      expect(screen.getByTestId("simulation-speed-slow")).toHaveAttribute("aria-checked", "true"),
+    );
   });
 });

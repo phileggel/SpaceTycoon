@@ -1,10 +1,9 @@
 import { BuildView } from "@/features/shipyard";
 import { SpaceCanvas } from "@/features/space_view";
-import type { SimSpeed } from "@/infra/gateway/world";
 import { t } from "@/infra/i18n";
 import { logger } from "@/infra/logger";
 import { formatList } from "@/ui/format/list";
-import { useEffect, useRef, useState } from "react";
+import { useEffect, useState } from "react";
 import {
   SIM_SPEEDS,
   blockerParams,
@@ -25,23 +24,25 @@ export function Main() {
     simSpeed,
     refresh,
     setSpeed,
+    beginBuild,
+    endBuild,
     assignToLine,
     unassign,
     scrap,
   } = useMainState();
 
-  // Build view: opening pauses the sim (SHB-064); exiting (cancel or built)
-  // restores the speed the player had before opening (SHB-065).
+  // Build view: the backend pauses the world while it is open (SHB-064) and
+  // restores the speed when it closes, cancelled or built (SHB-065). The view
+  // only says when it opens and closes (SHB-066). Both calls catch their own
+  // failure and show it in the error alert, so the promises are not awaited.
   const [buildOpen, setBuildOpen] = useState(false);
-  const resumeSpeed = useRef<SimSpeed>("pause");
   const openBuild = () => {
-    resumeSpeed.current = simSpeed;
-    void setSpeed("pause");
+    void beginBuild();
     setBuildOpen(true);
   };
   const closeBuild = () => {
     setBuildOpen(false);
-    void setSpeed(resumeSpeed.current);
+    void endBuild();
   };
 
   useEffect(() => {

@@ -24,7 +24,7 @@ itinerary of routes) on the Earth↔Station loop: the player assigns the
 ship once and it auto-shuttles
 (`Loading → InTransit → arrive(+reward) → Loading …`) until unassigned.
 The player can also **build** ships (engine + payload) and **scrap** them.
-Seven Tauri commands wired. No persistence. The engine model is specified
+Nine Tauri commands wired. No persistence. The engine model is specified
 in `docs/spec/engine.md` (ENG).
 
 What works end-to-end:
@@ -165,7 +165,9 @@ the size-scaled arrival reward (SHB economy).
 | `build_ship`          | `engine_id: String`, `payload_id: String` | `()` / `Err(TickWorldError)`           | Assemble engine + payload, debit cost, spawn idle at Earth.   |
 | `preview_build`       | `engine_id: String`, `payload_id: String` | `BuildPreview` / `Err(TickWorldError)` | Quote a candidate's derived stats + costs (no ship created).  |
 | `scrap_ship`          | `ship_id: String`                         | `()` / `Err(TickWorldError)`           | Remove an idle ship (no refund).                              |
-| `set_sim_speed`       | `speed: SimSpeed`                         | `()` / `Err(String)`                   | Retune the backend tick scheduler (pause/slow/medium/fast).   |
+| `set_sim_speed`       | `speed: SimSpeed`                         | `SimSpeed` / `Err(String)`             | Select the speed; answers the speed the world now runs at.    |
+| `begin_build`         | —                                         | `SimSpeed` / `Err(TickWorldError)`     | A ship is being composed: the world pauses.                   |
+| `end_build`           | —                                         | `SimSpeed` / `Err(TickWorldError)`     | The build was left: the selected speed is back.               |
 
 > Events: **`world-updated`** carries the resulting `WorldSnapshot` after
 > every applied tick / mutation (emitted from `lib.rs`).
@@ -176,7 +178,7 @@ the size-scaled arrival reward (SHB economy).
 > (pre-typed-error debt, see `docs/techdebt.md`).
 
 State is held in
-`TickWorldState { cmd_tx: mpsc::Sender<WorldCommand>, speed_tx: watch::Sender<SimSpeed> }`,
+`TickWorldState { cmd_tx: mpsc::Sender<WorldCommand>, speed_tx: watch::Sender<SpeedControl> }`,
 registered via `tauri::Builder::manage`. A single actor task — the looper
 (`use_cases/tick_world/actor.rs`) — owns `World` and serves every command
 from the queue FIFO (no lock, no global mutable state, no poison path),

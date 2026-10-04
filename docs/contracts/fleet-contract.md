@@ -10,6 +10,8 @@
 | `build_ship`    | `BuildShipArgs { engine_id, payload_id }`    | `WorldSnapshot` | `EngineNotFound`, `PayloadNotFound`, `InsufficientCredits` |
 | `preview_build` | `PreviewBuildArgs { engine_id, payload_id }` | `BuildPreview`  | `EngineNotFound`, `PayloadNotFound`                        |
 | `scrap_ship`    | `ScrapShipArgs { ship_id }`                  | `WorldSnapshot` | `ShipNotFound`, `ShipNotIdle`                              |
+| `begin_build`   | —                                            | `SimSpeed`      | `UnknownError`                                             |
+| `end_build`     | —                                            | `SimSpeed`      | `UnknownError`                                             |
 
 > `build_ship` (SHB-010/011/012/013/015) assembles one engine + one payload,
 > debits the combined build cost, and spawns the ship idle at Earth.
@@ -30,9 +32,25 @@
 > (SHB-023/030–035) — but their interface shape does not, so they are not
 > re-specified here.
 
+> `begin_build` (SHB-064) and `end_build` (SHB-065) say that a ship is being
+> composed, or no longer is. Each returns the speed the world now runs at
+> (`SimSpeed`: `pause` / `slow` / `medium` / `fast`): pause while composing, the
+> selected speed afterwards (ENG-032). Both are idempotent (SHB-067);
+> `end_build` with no build open changes nothing, and a starting view calls it
+> so the world is never left paused for a build nobody sees (SHB-068) — which
+> is also how that view learns the speed.
+> `UnknownError` means the scheduler is gone. The rule they drive is about
+> whether the world advances, so they are implemented by the engine use case
+> (`tick_world`), not inside the fleet context.
+
 ## Shared Types
 
 ```rust
+// The speed the world runs at. Owned by the engine (ENG-030), which has no
+// contract yet; declared here because `begin_build` / `end_build` return it.
+// Wire: lowercase (`pause`, `slow`, `medium`, `fast`).
+enum SimSpeed { Pause, Slow, Medium, Fast }
+
 // Ship now carries its fitted engine + payload (resolved for display) and
 // each block's in-service age. Extends the pre-V0 Ship; `state` is unchanged
 // (defined in the logistics contract). It also says what the player may do
@@ -149,9 +167,9 @@ struct WorldSnapshot {
 
 ## Events
 
-| Event       | Payload                                                                               |
-| ----------- | ------------------------------------------------------------------------------------- |
-| _none (V1)_ | Commands return the updated `WorldSnapshot` synchronously; no domain-event bus in V1. |
+| Event       | Payload                                                                              |
+| ----------- | ------------------------------------------------------------------------------------ |
+| _none (V1)_ | No domain-event bus in V1. The resulting world reaches the view on the world stream. |
 
 ## Changelog
 
@@ -159,3 +177,4 @@ struct WorldSnapshot {
 - 2026-06-27 — Reconciled with implementation: catalog wire types are `EngineSpec` / `PayloadSpec` (not `EngineCatalogEntry` / `PayloadCatalogEntry`); `scrap_ship` busy error is `ShipNotIdle` (distinct code from `LogisticsError::ShipBusy`).
 - 2026-10-04 — `BuildPreview` gains `blocker` (`BuildBlocker`): the preview carries the affordability verdict (SHB-017), so the frontend no longer compares cost and credits.
 - 2026-10-04 — Each ship gains `line_id`, `can_scrap` and `can_unassign`: the snapshot says what the player may do with a ship (SHB-041, LIN-044), so the frontend no longer reads it off the ship's state. The shared type is named `ShipView`, as on the wire (it was written `Ship`).
+- 2026-10-04 — Added `begin_build` and `end_build` (SHB-064 to SHB-068): the backend pauses the world while a ship is composed and restores the selected speed, instead of the frontend remembering it.

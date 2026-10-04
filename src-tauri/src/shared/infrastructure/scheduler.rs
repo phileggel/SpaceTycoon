@@ -13,7 +13,7 @@ use serde::Deserialize;
 use tokio::sync::{mpsc, watch};
 use tokio::time::{interval, MissedTickBehavior};
 
-use crate::use_cases::tick_world::{SimSpeed, WorldCommand};
+use crate::use_cases::tick_world::{SimSpeed, SpeedControl, WorldCommand};
 
 /// Bundled balance config, baked at compile time. Only the `simulation` block
 /// is read here; serde ignores the rest (fleet owns the other sections).
@@ -65,18 +65,18 @@ impl TickRatesHz {
 /// Spawn the scheduler. It watches `speed_rx` for the current speed and enqueues
 /// `AdvanceTick` on `actor_tx` at the matching cadence. The task ends when the
 /// actor queue or the speed channel closes (app shutdown).
-pub fn spawn(actor_tx: mpsc::Sender<WorldCommand>, speed_rx: watch::Receiver<SimSpeed>) {
+pub fn spawn(actor_tx: mpsc::Sender<WorldCommand>, speed_rx: watch::Receiver<SpeedControl>) {
     let rates = load_tick_rates();
     tauri::async_runtime::spawn(run(actor_tx, speed_rx, rates));
 }
 
 async fn run(
     actor_tx: mpsc::Sender<WorldCommand>,
-    mut speed_rx: watch::Receiver<SimSpeed>,
+    mut speed_rx: watch::Receiver<SpeedControl>,
     rates: TickRatesHz,
 ) {
     loop {
-        let speed = *speed_rx.borrow_and_update();
+        let speed = speed_rx.borrow_and_update().effective();
         match rates.period(speed) {
             // Paused: park until the speed changes (or the channel closes).
             None => {

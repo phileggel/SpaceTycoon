@@ -8,6 +8,8 @@ vi.mock("@/infra/gateway/world", () => ({
   unassignShip: vi.fn(),
   scrapShip: vi.fn(),
   setSimSpeed: vi.fn(),
+  beginBuild: vi.fn(),
+  endBuild: vi.fn(),
 }));
 
 vi.mock("@/infra/logger", () => ({
@@ -94,6 +96,8 @@ beforeEach(() => {
     worldHandler = handler;
     return Promise.resolve(vi.fn());
   });
+  // On mount the hook tells the backend no build is open and takes its answer.
+  vi.mocked(gateway.endBuild).mockResolvedValue("pause");
 });
 
 // ── display helpers (no snapshot) ──────────────────────────────────────────
@@ -252,8 +256,64 @@ describe("useMainState actions", () => {
     expect(result.current.errorMessage).toBeNull();
   });
 
-  it("setSpeed forwards to the gateway and tracks the selected speed", async () => {
-    vi.mocked(gateway.setSimSpeed).mockResolvedValue(undefined);
+  it("DEBT-020: on start it reports no build is open and shows the speed the backend answers", async () => {
+    vi.mocked(gateway.endBuild).mockResolvedValue("medium");
+
+    const { result } = renderHook(() => useMainState());
+
+    await vi.waitFor(() => expect(result.current.simSpeed).toBe("medium"));
+    expect(gateway.endBuild).toHaveBeenCalledTimes(1);
+    expect(gateway.beginBuild).not.toHaveBeenCalled();
+  });
+
+  it("DEBT-020: shows no speed until the backend has answered", () => {
+    vi.mocked(gateway.endBuild).mockReturnValue(new Promise(() => {}));
+
+    const { result } = renderHook(() => useMainState());
+
+    expect(result.current.simSpeed).toBeNull();
+  });
+
+  it("DEBT-020: when the speed cannot be learned it shows none and surfaces the error", async () => {
+    vi.mocked(gateway.endBuild).mockRejectedValue(new Error("UnknownError"));
+
+    const { result } = renderHook(() => useMainState());
+
+    await vi.waitFor(() => expect(result.current.errorMessage).toBe("UnknownError"));
+    expect(result.current.simSpeed).toBeNull();
+  });
+
+  it("DEBT-020: an answer that arrives after a later request's is ignored", async () => {
+    let answerFirst: (speed: "slow") => void = () => {};
+    vi.mocked(gateway.setSimSpeed)
+      .mockReturnValueOnce(
+        new Promise((resolve) => {
+          answerFirst = resolve;
+        }),
+      )
+      .mockResolvedValueOnce("fast");
+
+    const { result } = renderHook(() => useMainState());
+    await vi.waitFor(() => expect(result.current.simSpeed).toBe("pause"));
+
+    let first: Promise<void> = Promise.resolve();
+    act(() => {
+      first = result.current.setSpeed("slow");
+    });
+    await act(async () => {
+      await result.current.setSpeed("fast");
+    });
+    await act(async () => {
+      answerFirst("slow");
+      await first;
+    });
+
+    expect(result.current.simSpeed).toBe("fast");
+  });
+
+  it("DEBT-020: setSpeed forwards the choice and shows the speed the backend answers", async () => {
+    // The backend answers pause: a ship is being composed, the choice applies later.
+    vi.mocked(gateway.setSimSpeed).mockResolvedValue("pause");
 
     const { result } = renderHook(() => useMainState());
     await act(async () => {
@@ -261,7 +321,39 @@ describe("useMainState actions", () => {
     });
 
     expect(gateway.setSimSpeed).toHaveBeenCalledWith("fast");
-    expect(result.current.simSpeed).toBe("fast");
+    expect(result.current.simSpeed).toBe("pause");
+  });
+
+  it("DEBT-020: a refused speed change leaves the shown speed as it was", async () => {
+    vi.mocked(gateway.endBuild).mockResolvedValue("slow");
+    vi.mocked(gateway.setSimSpeed).mockRejectedValue(new Error("scheduler unavailable"));
+
+    const { result } = renderHook(() => useMainState());
+    await vi.waitFor(() => expect(result.current.simSpeed).toBe("slow"));
+    await act(async () => {
+      await result.current.setSpeed("fast");
+    });
+
+    expect(result.current.simSpeed).toBe("slow");
+    expect(result.current.errorMessage).toBe("scheduler unavailable");
+  });
+
+  it("DEBT-020: beginBuild and endBuild show the speed the backend answers", async () => {
+    vi.mocked(gateway.beginBuild).mockResolvedValue("pause");
+    vi.mocked(gateway.endBuild).mockResolvedValue("medium");
+
+    const { result } = renderHook(() => useMainState());
+    await vi.waitFor(() => expect(result.current.simSpeed).toBe("medium"));
+
+    await act(async () => {
+      await result.current.beginBuild();
+    });
+    expect(result.current.simSpeed).toBe("pause");
+
+    await act(async () => {
+      await result.current.endBuild();
+    });
+    expect(result.current.simSpeed).toBe("medium");
   });
 
   it("captures error message when a mutation rejects", async () => {

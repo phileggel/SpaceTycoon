@@ -46,5 +46,7 @@ pub fn create_specta_builder() -> tauri_specta::Builder<tauri::Wry> {
             tick_world::api::preview_build,
             tick_world::api::scrap_ship,
             tick_world::api::set_sim_speed,
+            tick_world::api::begin_build,
+            tick_world::api::end_build,
         ])
 }

@@ -57,13 +57,39 @@ async scrapShip(shipId: string) : Promise<Result<null, TickWorldError>> {
 }
 },
 /**
- * Set the simulation speed (ENG-030). The scheduler watches this value and
- * retunes its cadence; `Pause` stops ticks. Fails only if the scheduler task
- * is gone, which is unrecoverable.
+ * Select the simulation speed (ENG-030) and return the speed the world now
+ * runs at. The scheduler watches it and retunes its cadence; `Pause` stops
+ * ticks. Fails only if the scheduler task is gone, which is unrecoverable.
  */
-async setSimSpeed(speed: SimSpeed) : Promise<Result<null, string>> {
+async setSimSpeed(speed: SimSpeed) : Promise<Result<SimSpeed, string>> {
     try {
     return { status: "ok", data: await TAURI_INVOKE("set_sim_speed", { speed }) };
+} catch (e) {
+    if(e instanceof Error) throw e;
+    else return { status: "error", error: e  as any };
+}
+},
+/**
+ * The player starts composing a ship: the world pauses (SHB-064). Returns the
+ * speed the world now runs at.
+ */
+async beginBuild() : Promise<Result<SimSpeed, TickWorldError>> {
+    try {
+    return { status: "ok", data: await TAURI_INVOKE("begin_build") };
+} catch (e) {
+    if(e instanceof Error) throw e;
+    else return { status: "error", error: e  as any };
+}
+},
+/**
+ * The player leaves the build, built or cancelled: the speed selected before
+ * is back (SHB-065). Returns the speed the world now runs at. Safe to call
+ * when no build is open: a view that has just started says so this way, so a
+ * reload during a build cannot leave the world paused for nobody.
+ */
+async endBuild() : Promise<Result<SimSpeed, TickWorldError>> {
+    try {
+    return { status: "ok", data: await TAURI_INVOKE("end_build") };
 } catch (e) {
     if(e instanceof Error) throw e;
     else return { status: "error", error: e  as any };

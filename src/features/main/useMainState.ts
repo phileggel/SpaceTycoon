@@ -4,6 +4,8 @@ import {
   type SimSpeed,
   type WorldSnapshot,
   assignShipToLine,
+  beginBuild as beginBuildCommand,
+  endBuild as endBuildCommand,
   getWorldSnapshot,
   onWorldUpdated,
   scrapShip,
@@ -12,7 +14,7 @@ import {
 } from "@/infra/gateway/world";
 import { t } from "@/infra/i18n";
 import { logger } from "@/infra/logger";
-import { useCallback, useEffect, useState } from "react";
+import { useCallback, useEffect, useRef, useState } from "react";
 
 /** Selectable sim speeds, in display order (pause first). */
 export const SIM_SPEEDS: readonly SimSpeed[] = ["pause", "slow", "medium", "fast"];
@@ -97,11 +99,17 @@ export interface MainState {
   world: WorldSnapshot | null;
   errorMessage: string | null;
   isBusy: boolean;
-  /** The player's selected speed (UI highlight); authoritative speed lives in the scheduler. */
-  simSpeed: SimSpeed;
+  /**
+   * The speed the backend last reported the world runs at (UI highlight).
+   * `null` until it has answered once: no speed is assumed.
+   */
+  simSpeed: SimSpeed | null;
   /** `isAlive` lets a mount effect cancel state writes after unmount (F20). */
   refresh: (isAlive?: () => boolean) => Promise<void>;
   setSpeed: (speed: SimSpeed) => Promise<void>;
+  /** The build view opens / closes; the backend pauses and restores the speed. */
+  beginBuild: () => Promise<void>;
+  endBuild: () => Promise<void>;
   assignToLine: (shipId: string, lineId: string) => Promise<void>;
   unassign: (shipId: string) => Promise<void>;
   scrap: (shipId: string) => Promise<void>;
@@ -116,7 +124,9 @@ export function useMainState(): MainState {
   const [world, setWorld] = useState<WorldSnapshot | null>(null);
   const [errorMessage, setErrorMessage] = useState<string | null>(null);
   const [isBusy, setIsBusy] = useState(false);
-  const [simSpeed, setSimSpeedState] = useState<SimSpeed>("pause");
+  const [simSpeed, setSimSpeedState] = useState<SimSpeed | null>(null);
+  // Speed answers can come back out of order; only the latest request's counts.
+  const speedRequest = useRef(0);
 
   // Every applied tick/mutation publishes the resulting world; render it. If
   // the subscription itself fails, surface it rather than freezing silently on
@@ -134,6 +144,20 @@ export function useMainState(): MainState {
       logger.error("world stream subscription failed", { error });
       return () => {};
     });
+    // A view that has just started has no build open: say so (SHB-068 — a
+    // reload during a build must not leave the world paused) and start from
+    // the answer (ENG-033).
+    const request = ++speedRequest.current;
+    endBuildCommand()
+      .then((speed) => {
+        if (alive && request === speedRequest.current) setSimSpeedState(speed);
+      })
+      .catch((error: unknown) => {
+        if (alive) {
+          setErrorMessage(error instanceof Error ? error.message : t("main.error.command-failed"));
+        }
+        logger.error("sim speed unavailable", { error });
+      });
     return () => {
       alive = false;
       void unlisten.then((off) => off());
@@ -171,13 +195,22 @@ export function useMainState(): MainState {
       }, isAlive),
     [guard],
   );
-  const setSpeed = useCallback(
-    (speed: SimSpeed) => {
-      setSimSpeedState(speed);
-      return guard(() => setSimSpeed(speed));
-    },
+  // Every speed shown is one the backend answered: nothing is assumed locally.
+  const showSpeed = useCallback(
+    (ask: () => Promise<SimSpeed>) =>
+      guard(async (alive) => {
+        const request = ++speedRequest.current;
+        const speed = await ask();
+        if (alive() && request === speedRequest.current) setSimSpeedState(speed);
+      }),
     [guard],
   );
+  const setSpeed = useCallback(
+    (speed: SimSpeed) => showSpeed(() => setSimSpeed(speed)),
+    [showSpeed],
+  );
+  const beginBuild = useCallback(() => showSpeed(beginBuildCommand), [showSpeed]);
+  const endBuild = useCallback(() => showSpeed(endBuildCommand), [showSpeed]);
   const assignToLine = useCallback(
     (shipId: string, lineId: string) => guard(() => assignShipToLine(shipId, lineId)),
     [guard],
@@ -192,6 +225,8 @@ export function useMainState(): MainState {
     simSpeed,
     refresh,
     setSpeed,
+    beginBuild,
+    endBuild,
     assignToLine,
     unassign,
     scrap,

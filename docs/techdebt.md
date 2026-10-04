@@ -8,6 +8,42 @@ the pull request that resolves it.
 
 ---
 
+## 2026-10-04 — DEBT-030 — the contracts say commands return the world; they return nothing
+
+**Found by:** contract-reviewer (branch `refactor/debt-020-build-pause`)
+
+**Where:** `docs/contracts/fleet-contract.md` (Commands table, note under Shared Types), `docs/contracts/logistics-contract.md` (Commands table), `src-tauri/src/use_cases/tick_world/api.rs`
+
+**Severity:** 🟡
+
+**Observation:** Both contracts list `WorldSnapshot` as the return value of `build_ship`, `scrap_ship`, `assign_ship_to_line` and `unassign_ship`, and the fleet contract says this matches "every other mutating command in the project". Since the world moved onto the `world-updated` stream, those commands return `()` and the snapshot arrives on the stream (`ARCHITECTURE.md` § Tauri command surface says so). The contracts were not updated with that change.
+
+---
+
+## 2026-10-04 — DEBT-029 — the scheduler imports the engine's types from a use case
+
+**Found by:** reviewer-arch (branch `refactor/debt-020-build-pause`)
+
+**Where:** `src-tauri/src/shared/infrastructure/scheduler.rs` (`use crate::use_cases::tick_world::{SimSpeed, SpeedControl, WorldCommand}`), `src-tauri/src/use_cases/tick_world/speed.rs`
+
+**Severity:** 🔵
+
+**Observation:** `shared/` is meant to know nothing above it (B1), yet the scheduler in `shared/infrastructure` imports its speed and command types from `use_cases/tick_world`. The import predates the build pause; that work added `SpeedControl`, a value that carries a game rule, to it. `speed.rs` also keeps the pure value types (`SimSpeed`, `SpeedControl`) in the same file as `change_speed`, which depends on tokio's `watch` channel, so the pure part cannot be lifted out as it stands.
+
+---
+
+## 2026-10-04 — DEBT-028 — the engine's commands have no contract
+
+**Found by:** manual (branch `refactor/debt-020-build-pause`)
+
+**Where:** `docs/contracts/` (no `engine-contract.md`), `src-tauri/src/use_cases/tick_world/api.rs` (`get_world_snapshot`, `set_sim_speed`), `docs/spec/engine.md`
+
+**Severity:** 🟡
+
+**Observation:** `set_sim_speed` and `get_world_snapshot` belong to the engine spec (ENG), which has no contract: their arguments, return values and errors are described only in `ARCHITECTURE.md` and in the code. `set_sim_speed` now returns the speed the world runs at, and that change had no contract to be recorded in. The interface's speed control now depends on that uncontracted return value. `begin_build` and `end_build` change engine state too; they are recorded in the fleet contract because their rules are ship-builder rules, and `SimSpeed` is declared there for the same reason — both would sit more naturally in an engine contract.
+
+---
+
 ## 2026-10-04 — DEBT-027 — nothing shows that a ship in transit has been asked to unassign
 
 **Found by:** spec-reviewer (branch `refactor/debt-019-ship-actions`)
@@ -77,18 +113,6 @@ the pull request that resolves it.
 **Severity:** 🟡
 
 **Observation:** Bodies carry no coordinates in the snapshot, so `bodyLayout` invents them from their order in the list: where Earth and the Moon sit is decided by the canvas, not by `cartography`. A ship's position along its leg is then derived in the view from `progress_ticks / duration_ticks`, and the same ratio is computed a second time for the progress bar in `Main.tsx` — once with a guard against a zero duration and once without. Easing the marker between two ticks is rendering; the position and the progress it eases toward are game state.
-
----
-
-## 2026-10-03 — DEBT-020 — pausing for the build view, and the speed itself, live in the interface
-
-**Found by:** manual (logic-in-Rust audit, branch `chore/logic-in-rust`)
-
-**Where:** `src/features/main/Main.tsx` (`openBuild`, `closeBuild`, `resumeSpeed`), `src/features/main/useMainState.ts` (`simSpeed`), `docs/spec/ship-builder.md` (SHB-064, SHB-065)
-
-**Severity:** 🟡
-
-**Observation:** "The game is paused while a ship is being composed, and the previous speed comes back afterwards" is a game rule, and the interface carries it out: it remembers the speed in a ref, sends `pause`, and sends the remembered speed on exit. The snapshot does not carry the current speed, so the interface keeps its own copy, assumes `pause` at start, and updates it before the backend has answered — after a failed command, or a reload, the highlighted speed and the scheduler's real speed can differ. The spec tags both rules "(frontend)".
 
 ---
 

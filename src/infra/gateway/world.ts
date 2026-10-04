@@ -86,9 +86,26 @@ export async function scrapShip(shipId: string): Promise<void> {
   await commands.scrapShip(shipId).then(unwrap);
 }
 
-/** Set the simulation speed; the scheduler retunes its cadence (ENG-030). */
-export async function setSimSpeed(speed: SimSpeed): Promise<void> {
-  await commands.setSimSpeed(speed).then(unwrap);
+/**
+ * Select the simulation speed; the scheduler retunes its cadence (ENG-030).
+ * Resolves with the speed the world now runs at, which is the backend's answer
+ * — pause, for instance, while a ship is being composed.
+ */
+export function setSimSpeed(speed: SimSpeed): Promise<SimSpeed> {
+  return commands.setSimSpeed(speed).then(unwrap);
+}
+
+/** Tell the backend a ship is being composed: it pauses the world (SHB-064). */
+export function beginBuild(): Promise<SimSpeed> {
+  return commands.beginBuild().then(unwrap);
+}
+
+/**
+ * Tell the backend no build view is open: it restores the speed (SHB-065).
+ * Also sent when the main view starts (SHB-068), which is how it learns the speed.
+ */
+export function endBuild(): Promise<SimSpeed> {
+  return commands.endBuild().then(unwrap);
 }
 
 export function previewBuild(engineId: string, payloadId: string): Promise<BuildPreview> {

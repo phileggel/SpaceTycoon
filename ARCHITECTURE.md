@@ -159,13 +159,14 @@ startup so `just dev` keeps types fresh.
 
 `get_world_snapshot` returns the full `WorldSnapshot` — the world (tick,
 credits, bodies, routes, **ships** with resolved engine/payload/age,
-**lines**, engine/payload catalogs) plus precomputed per-**line**
-eligibility for the active (first) ship — for the initial load. Mutating
+**lines**, engine/payload catalogs, the **market**), each idle ship with
+the lines it may take — for the initial load. Mutating
 commands instead acknowledge with `()`; the resulting world is published
 to the FE via the **`world-updated`** event (the single source of world
 updates after boot — ENG-014). The FE consumes eligibility directly; no
 FE-side rule mirroring. Each tick nets per-ship maintenance + fuel against
-the size-scaled arrival reward (SHB economy).
+the arrival reward — a passenger ship's fare, a freighter's price
+difference (SHB, MKT).
 
 | Command               | Arguments                                 | Returns                                 | Purpose                                                                        |
 | --------------------- | ----------------------------------------- | --------------------------------------- | ------------------------------------------------------------------------------ |
@@ -240,8 +241,6 @@ src/
 │   │   ├── BlockSlot.tsx               # one ship block (engine/payload): rectangle + click-to-pick
 │   │   ├── useShipyard.ts              # selection + preview-fetch + build action
 │   │   └── *.test.ts(x)               # hook + component suites
-│   ├── ledger/                         # empty stubs
-│   ├── routes/                         # empty stubs
 │   └── space_view/                     # ★ PixiJS map
 │       ├── index.ts                    # feature public surface (exports SpaceCanvas)
 │       ├── SpaceCanvas.tsx             # @pixi/react canvas: bodies + routes + gliding ship markers

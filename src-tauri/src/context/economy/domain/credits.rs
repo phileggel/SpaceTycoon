@@ -1,9 +1,8 @@
 use serde::{Deserialize, Serialize};
 
-/// Monetary value the player accumulates. V0 newtype over `i64` —
-/// negative values are not produced today (no spending surface) but
-/// the underlying type leaves room for future deductions before a
-/// `Wallet` aggregate or non-negative invariant is introduced.
+/// Monetary value the player accumulates: whole credits over an `i64`. The
+/// balance may go below zero — operating costs can leave the player in debt
+/// (SHB-036).
 #[derive(Debug, Clone, Copy, Deserialize, Serialize, PartialEq, Eq, specta::Type)]
 #[serde(transparent)]
 pub struct Credits(i64);

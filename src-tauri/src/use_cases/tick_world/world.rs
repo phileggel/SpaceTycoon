@@ -972,6 +972,18 @@ impl World {
                 bail!("{ship_id:?} holds units but is not a freighter in transit to a market");
             }
         }
+        // A hold takes no more than the payload's capacity (MKT-031).
+        for (ship_id, cargo) in &self.cargo {
+            let capacity = self
+                .ships
+                .iter()
+                .find(|ship| ship.id == *ship_id)
+                .and_then(|ship| self.config.payload(&ship.payload.payload_id))
+                .map_or(0, |payload| payload.capacity);
+            if cargo.units > capacity {
+                bail!("{ship_id:?} holds more units than its payload takes");
+            }
+        }
 
         for route in &self.routes {
             if route.duration_ticks == 0 {
@@ -2984,6 +2996,20 @@ mod market_tests {
         let refused = format!("{:#}", passenger.validate().expect_err("refused"));
         assert!(
             refused.contains("is not a freighter in transit to a market"),
+            "{refused}"
+        );
+
+        let mut overloaded = in_transit.clone();
+        overloaded.cargo.insert(
+            "ship1".into(),
+            crate::context::economy::Cargo {
+                units: 11,
+                unit_cost: Credits::new(1),
+            },
+        );
+        let refused = format!("{:#}", overloaded.validate().expect_err("refused"));
+        assert!(
+            refused.contains("holds more units than its payload takes"),
             "{refused}"
         );
 

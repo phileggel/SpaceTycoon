@@ -72,7 +72,7 @@ What a freighter carries on a leg.
 
 **MKT-012 — A stock stays within what a body can hold (backend)**: A stock never goes below zero nor above the most a body can hold; what a flow or a delivery would add beyond that is lost.
 
-**MKT-013 — A world with an invalid market or hold is rejected (backend)** _(Amends SAV-023)_: A world is rejected, when a game starts and when a saved game is loaded, if a market is at an unknown body, two markets are at one body, a stock exceeds the most a body can hold, or units are held by a ship that is not a freighter in transit toward a body that trades the resource. On a load the reason is the one SAV-022 gives.
+**MKT-013 — A world with an invalid market or hold is rejected (backend)** _(Amends SAV-023)_: A world is rejected, when a game starts and when a saved game is loaded, if a market is at an unknown body, two markets are at one body, a stock exceeds the most a body can hold, units are held by a ship that is not a freighter in transit toward a body that trades the resource, or a hold has more units than its payload's capacity. On a load the reason is the one SAV-022 gives.
 
 **MKT-014 — A game does not start on incoherent market figures (backend)**: A game does not start when the market figures of the build have a target stock or a maximum stock of zero, or a lowest price below zero or above the highest.
 

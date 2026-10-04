@@ -107,7 +107,7 @@ impl GamePersistence {
         // The balance comes from this build: if it fails to load here the
         // fault is the bundle's, but the player is told about the save.
         let loaded = World::from_save(saved).map_err(|error| {
-            tracing::error!(error = ?format!("{error:#}"), "saved game rejected");
+            tracing::error!(error = %format!("{error:#}"), "saved game rejected");
             SaveError::SaveUnreadable
         })?;
         Ok(world.restore(loaded).await?)

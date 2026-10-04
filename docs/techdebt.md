@@ -8,6 +8,54 @@ the pull request that resolves it.
 
 ---
 
+## 2026-10-04 — DEBT-040 — the save commands do their file work on the async runtime
+
+**Found by:** reviewer-backend (release sweep, v0.3.0)
+
+**Where:** `src-tauri/src/use_cases/shared/game_persistence.rs` (`save`, `load`, `slot`), `src-tauri/src/shared/infrastructure/persistence.rs`
+
+**Severity:** 🔵
+
+**Observation:** Saving, loading and reading the slot run `std::fs` calls — including a flush to disk — directly inside async commands, under a `std` mutex. Nothing deadlocks (the lock is never held across an await) and the file is a few kilobytes, but a slow disk stalls a runtime worker for as long as the write takes. How long that is was not measured.
+
+---
+
+## 2026-10-04 — DEBT-039 — the world's lookups rely on "validated at boot" expects
+
+**Found by:** reviewer-backend (release sweep, v0.3.0)
+
+**Where:** `src-tauri/src/use_cases/tick_world/world.rs` (nine `expect("… validated at boot")` in non-test code)
+
+**Severity:** 🔵
+
+**Observation:** Engine, payload, route and tier lookups in the tick and the snapshot `expect` that `validate` accepted the world, which it does on both the start and the load path. The invariant holds today; nothing in the types carries it, so a new way to change a ship or a route that skips `validate` would turn a bad id into a panic that ends the looper.
+
+---
+
+## 2026-10-04 — DEBT-038 — two errors share the wire code `ShipNotFound`
+
+**Found by:** reviewer-backend (release sweep, v0.3.0)
+
+**Where:** `src-tauri/src/context/fleet/application/error.rs`, `src-tauri/src/context/logistics/application/error.rs`, `src/bindings.ts`
+
+**Severity:** 🔵
+
+**Observation:** `FleetError::ShipNotFound` and `LogisticsError::ShipNotFound` serialize to the same code with the same shape, and both sit in the untagged `TickWorldError`. The interface reads only the code, so nothing misbehaves; `ShipNotIdle` was renamed away from `ShipBusy` for exactly this reason and this pair was left.
+
+---
+
+## 2026-10-04 — DEBT-037 — the build view keeps the previous preview and its error a moment too long
+
+**Found by:** reviewer-frontend (release sweep, v0.3.0)
+
+**Where:** `src/features/shipyard/useShipyard.ts`, `src/features/shipyard/BuildView.tsx`
+
+**Severity:** 🔵
+
+**Observation:** When the player changes the engine or the payload, the previous pair's figures stay on screen, and Build stays enabled, until the new preview answers; the backend still refuses a build it would not accept. A preview that failed leaves its alert up after a later preview succeeds — only a build attempt clears it.
+
+---
+
 ## 2026-10-04 — DEBT-036 — `world.rs` carries every cross-context rule in one file
 
 **Found by:** reviewer-arch (branch `feat/todo-002-water-ice-loop`)
@@ -28,7 +76,7 @@ the pull request that resolves it.
 
 **Severity:** 🔵
 
-**Observation:** The world's sums and counters add without a check. A game reaches none of their limits by play, but a saved game edited by hand can now set any of them to its maximum: the next addition then wraps in a release build and panics in a debug build, which ends the looper. A load checks ids and the ship-number counter (SAV-023); it does not bound credits, the tick or the ages.
+**Observation:** The world's sums and counters add without a check. A game reaches none of their limits by play, but a saved game edited by hand can now set any of them to its maximum: the next addition then wraps in a release build and panics in a debug build, which ends the looper. A load checks ids, the ship-number counter and each hold's size (SAV-023, MKT-013); it does not bound credits, the tick, the ages (`engine_maintenance` multiplies by the age) or a hold's unit price (`Cargo::earning_at` subtracts it).
 
 ---
 
@@ -76,7 +124,7 @@ the pull request that resolves it.
 
 **Severity:** 🟡
 
-**Observation:** Both contracts list `WorldSnapshot` as the return value of `build_ship`, `scrap_ship`, `assign_ship_to_line` and `unassign_ship`, and the fleet contract says this matches "every other mutating command in the project". Since the world moved onto the `world-updated` stream, those commands return `()` and the snapshot arrives on the stream (`ARCHITECTURE.md` § Tauri command surface says so). The contracts were not updated with that change.
+**Observation:** Both contracts list `WorldSnapshot` as the return value of `build_ship`, `scrap_ship`, `assign_ship_to_line` and `unassign_ship`, and the fleet contract says this matches "every other mutating command in the project". Since the world moved onto the `world-updated` stream, those commands return `()` and the snapshot arrives on the stream (`ARCHITECTURE.md` § Tauri command surface says so). The contracts were not updated with that change. They also write each command's arguments as a struct (`BuildShipArgs`, `AssignShipToLineArgs`, …) where the wire takes plain positional arguments, and still name an `advance_tick` command that no longer exists.
 
 ---
 

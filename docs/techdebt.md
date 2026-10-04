@@ -8,6 +8,18 @@ the pull request that resolves it.
 
 ---
 
+## 2026-10-04 — DEBT-033 — the error model prescribes a log target no code uses
+
+**Found by:** reviewer-backend (branch `refactor/debt-002-typed-read-errors`)
+
+**Where:** `docs/error-model.md` (logging of internal errors), `src-tauri/src/use_cases/tick_world/api.rs` (`actor_gone`, `scheduler_gone`)
+
+**Severity:** 🔵
+
+**Observation:** `docs/error-model.md` asks internal errors to be logged with `target: BACKEND`. No Rust file defines or uses a `BACKEND` target: the two helpers that log a dead actor or scheduler call `tracing::error!` with no target. Either the document describes a convention this project never adopted, or the code is missing it.
+
+---
+
 ## 2026-10-04 — DEBT-032 — the map follows a window resize only when the next world arrives
 
 **Found by:** reviewer-frontend (branch `feat/todo-005-ships-glide`)
@@ -269,18 +281,6 @@ the pull request that resolves it.
 **Severity:** 🟡
 
 **Observation:** SHB introduced `fleet::Tier` (`#[derive(Ord)] enum Tier { Ferry, … }`) and `world.rs` now ranks via it, removing that duplication. **Remaining**: `LogisticsError`/`EligibilityBlocker` still carry tier as `String`, and `line.rs::required_tier` still returns a `&str` from a local `TIERS` slice — bridged to `Tier` in the `tick_world` aggregator. The owner has decided that `Tier` belongs in `shared/domain/` (shared kernel), so logistics can reference it without a cross-context import (B13); it still sits in `fleet`.
-
----
-
-## 2026-06-07 — DEBT-002 — tick_world read commands still use Result<\_, String>
-
-**Found by:** reviewer-backend, reviewer-arch (branch `feat/ship-lines` @ `0ca24be`; still open on `feat/v0.1.0` (SHB))
-
-**Where:** src-tauri/src/use_cases/tick_world/api.rs (`get_world_snapshot`, `advance_tick`)
-
-**Severity:** 🟡
-
-**Observation:** `get_world_snapshot` and `advance_tick` predate the typed-error work and still return `Result<WorldSnapshot, String>`, collapsing failures into an opaque string the FE cannot narrow on a `code`. SHB made the underlying `World::snapshot` / `advance_tick` infallible, so the only remaining issue is the `String` actor-unavailable wrapper in these two commands — they could surface `TickWorldError::UnknownError` like the mutating commands for a uniform typed wire. PR2 of the actor work removes `advance_tick` (the tick moves into the backend) and is the natural point to type `get_world_snapshot`.
 
 ---
 

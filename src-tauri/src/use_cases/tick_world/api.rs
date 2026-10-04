@@ -7,11 +7,6 @@ use super::speed::{change_speed, Cadence, SimSpeed, SpeedControl, TickRates};
 use super::world::WorldSnapshot;
 use crate::context::fleet::BuildPreview;
 
-/// Message logged when the world actor's channel is closed — i.e. the owning
-/// task is gone. Unrecoverable, surfaced as an opaque internal error (a plain
-/// string for the read commands, the typed `UnknownError` for mutating ones).
-const ACTOR_UNAVAILABLE: &str = "world actor unavailable";
-
 /// App-managed handle to the engine. Holds only senders — the `World` lives
 /// inside the actor task and the speed control lives in the channel the
 /// scheduler watches — so there is no lock and no global mutable state
@@ -43,22 +38,24 @@ impl TickWorldState {
     }
 }
 
-/// The actor's channel is closed (task gone) — log and map to the typed
-/// internal error for the mutating command surface.
+/// The actor's channel is closed — the owning task is gone, which nothing
+/// recovers from. Log and map to the typed internal error.
 fn actor_gone() -> TickWorldError {
-    tracing::error!("{ACTOR_UNAVAILABLE}");
+    tracing::error!("world actor unavailable");
     TickWorldTask::UnknownError.into()
 }
 
 #[tauri::command]
 #[specta::specta]
-pub async fn get_world_snapshot(state: State<'_, TickWorldState>) -> Result<WorldSnapshot, String> {
+pub async fn get_world_snapshot(
+    state: State<'_, TickWorldState>,
+) -> Result<WorldSnapshot, TickWorldError> {
     let tx = state.cmd_tx.clone();
     let (reply, rx) = oneshot::channel();
     tx.send(WorldCommand::Snapshot { reply })
         .await
-        .map_err(|_| ACTOR_UNAVAILABLE.to_string())?;
-    rx.await.map_err(|_| ACTOR_UNAVAILABLE.to_string())
+        .map_err(|_| actor_gone())?;
+    rx.await.map_err(|_| actor_gone())
 }
 
 #[tauri::command]
@@ -163,10 +160,13 @@ fn scheduler_gone() -> TickWorldError {
 /// ticks. Fails only if the scheduler task is gone, which is unrecoverable.
 #[tauri::command]
 #[specta::specta]
-pub fn set_sim_speed(state: State<'_, TickWorldState>, speed: SimSpeed) -> Result<Cadence, String> {
+pub fn set_sim_speed(
+    state: State<'_, TickWorldState>,
+    speed: SimSpeed,
+) -> Result<Cadence, TickWorldError> {
     state
         .change_cadence(|control| control.select(speed))
-        .ok_or_else(|| "scheduler unavailable".to_string())
+        .ok_or_else(scheduler_gone)
 }
 
 /// The player starts composing a ship: the world pauses (SHB-064). Returns the

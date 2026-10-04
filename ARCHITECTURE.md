@@ -156,25 +156,23 @@ updates after boot — ENG-014). The FE consumes eligibility directly; no
 FE-side rule mirroring. Each tick nets per-ship maintenance + fuel against
 the size-scaled arrival reward (SHB economy).
 
-| Command               | Arguments                                 | Returns                                | Purpose                                                                        |
-| --------------------- | ----------------------------------------- | -------------------------------------- | ------------------------------------------------------------------------------ |
-| `get_world_snapshot`  | —                                         | `WorldSnapshot` / `Err(String)`        | Read current state + line eligibilities (initial load)                         |
-| `assign_ship_to_line` | `ship_id: String`, `line_id: String`      | `()` / `Err(TickWorldError)`           | Start shuttling a Line. Rejects on tier / busy / not-at-stop.                  |
-| `unassign_ship`       | `ship_id: String`                         | `()` / `Err(TickWorldError)`           | Stop shuttling (finish current leg, then park).                                |
-| `build_ship`          | `engine_id: String`, `payload_id: String` | `()` / `Err(TickWorldError)`           | Assemble engine + payload, debit cost, spawn idle at Earth.                    |
-| `preview_build`       | `engine_id: String`, `payload_id: String` | `BuildPreview` / `Err(TickWorldError)` | Quote a candidate's derived stats + costs (no ship created).                   |
-| `scrap_ship`          | `ship_id: String`                         | `()` / `Err(TickWorldError)`           | Remove an idle ship (no refund).                                               |
-| `set_sim_speed`       | `speed: SimSpeed`                         | `Cadence` / `Err(String)`              | Select the speed; answers the speed the world now runs at and its tick period. |
-| `begin_build`         | —                                         | `Cadence` / `Err(TickWorldError)`      | A ship is being composed: the world pauses.                                    |
-| `end_build`           | —                                         | `Cadence` / `Err(TickWorldError)`      | The build was left: the selected speed is back.                                |
+| Command               | Arguments                                 | Returns                                 | Purpose                                                                        |
+| --------------------- | ----------------------------------------- | --------------------------------------- | ------------------------------------------------------------------------------ |
+| `get_world_snapshot`  | —                                         | `WorldSnapshot` / `Err(TickWorldError)` | Read current state + line eligibilities (initial load)                         |
+| `assign_ship_to_line` | `ship_id: String`, `line_id: String`      | `()` / `Err(TickWorldError)`            | Start shuttling a Line. Rejects on tier / busy / not-at-stop.                  |
+| `unassign_ship`       | `ship_id: String`                         | `()` / `Err(TickWorldError)`            | Stop shuttling (finish current leg, then park).                                |
+| `build_ship`          | `engine_id: String`, `payload_id: String` | `()` / `Err(TickWorldError)`            | Assemble engine + payload, debit cost, spawn idle at Earth.                    |
+| `preview_build`       | `engine_id: String`, `payload_id: String` | `BuildPreview` / `Err(TickWorldError)`  | Quote a candidate's derived stats + costs (no ship created).                   |
+| `scrap_ship`          | `ship_id: String`                         | `()` / `Err(TickWorldError)`            | Remove an idle ship (no refund).                                               |
+| `set_sim_speed`       | `speed: SimSpeed`                         | `Cadence` / `Err(TickWorldError)`       | Select the speed; answers the speed the world now runs at and its tick period. |
+| `begin_build`         | —                                         | `Cadence` / `Err(TickWorldError)`       | A ship is being composed: the world pauses.                                    |
+| `end_build`           | —                                         | `Cadence` / `Err(TickWorldError)`       | The build was left: the selected speed is back.                                |
 
 > Events: **`world-updated`** carries the resulting `WorldSnapshot` after
 > every applied tick / mutation (emitted from `lib.rs`).
 >
-> The logistics + fleet commands return the typed `TickWorldError`
-> composite (`LogisticsError` + `FleetError` + a use-case catch-all);
-> `get_world_snapshot` / `set_sim_speed` return `Result<_, String>`
-> (pre-typed-error debt, see `docs/techdebt.md`).
+> Every command returns the typed `TickWorldError` composite
+> (`LogisticsError` + `FleetError` + a use-case catch-all).
 
 State is held in
 `TickWorldState { cmd_tx: mpsc::Sender<WorldCommand>, speed_tx: watch::Sender<SpeedControl>, tick_rates: TickRates }`,
@@ -266,7 +264,7 @@ src/
   `blockerReason`, `blockerParams`, the block labels) map what the backend
   sent to an i18n key and its parameters — no lookup, no rule.
 - **`infra/gateway/world.ts`** — thin façade over `@/bindings`. Imports
-  the `commands` object and types, unwraps `Result<T, string>` into a
+  the `commands` object and types, unwraps `Result<T, TickWorldError>` into a
   `Promise<T>` that throws on error, preserves a stable surface for the
   viewmodel. Source of truth for types is now BE annotations.
 - **`bindings.ts`** (root) — Specta-generated TypeScript output (committed).

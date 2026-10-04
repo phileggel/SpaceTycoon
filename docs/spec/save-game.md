@@ -31,10 +31,10 @@ are the two actions.
 
 What the slot's file holds.
 
-| Field     | Business meaning                                                                                          |
-| --------- | --------------------------------------------------------------------------------------------------------- |
-| `version` | The format the file was written in. This build writes and reads version 1.                                |
-| `world`   | The world as it was: tick, credits, bodies, routes, ships, lines, and the two items listed under SAV-011. |
+| Field     | Business meaning                                                                                      |
+| --------- | ----------------------------------------------------------------------------------------------------- |
+| `version` | The format the file was written in. This build writes and reads version 1.                            |
+| `world`   | The world as it was: tick, credits, bodies, routes, ships, lines, and what SAV-011 lists beside them. |
 
 The catalogs and the balance are not saved: they are the build's.
 
@@ -55,7 +55,7 @@ What the view is told about the slot.
 
 **SAV-010 — A save writes the running game to the slot (backend)**: Saving writes the running game, as it stands between two messages of the looper (ENG-012), to the single slot in the application's data folder, replacing the file the slot held.
 
-**SAV-011 — A saved game holds everything the game needs to go on (backend)**: Beside its ships, credits and clock, a saved game holds the ships unassigned mid-leg that still have to finish it before parking (LIN-041), and the number the next ship built will take. That number only grows, so a ship built after a load never takes the id of a ship built before the save, even one scrapped since.
+**SAV-011 — A saved game holds everything the game needs to go on (backend)**: Beside its ships, credits and clock, a saved game holds the ships unassigned mid-leg that still have to finish it before parking (LIN-041), the number the next ship built will take, each market with the stock its tick began with (MKT-010, MKT-023), each freighter's hold (MKT-032) and the latest delivery (MKT-041). The next-ship number only grows, so a ship built after a load never takes the id of a ship built before the save, even one scrapped since.
 
 **SAV-012 — The slot is replaced whole or not at all (backend)**: The slot is replaced in one step once the new saved game is completely written. A save that cannot be written is rejected, and the slot keeps the saved game it held.
 
@@ -73,7 +73,7 @@ What the view is told about the slot.
 
 **SAV-022 — A file that is not a saved game is rejected (backend)**: A load is rejected when the file has no readable version, or, though of this build's version (SAV-021), cannot be read as a saved game.
 
-**SAV-023 — A saved game that does not hold a valid world is rejected (backend)**: A load is rejected, with the one reason SAV-022 gives, when the saved world has two bodies, routes, lines or ships with the same id; a route whose duration is zero, whose tier is unknown or that names an unknown body; a line that breaks LIN-050, LIN-051 or LIN-053; a ship whose engine or payload is not in the catalog, that names an unknown body, route or line, or whose progress on a leg exceeds the leg; a ship still to park that is not in the world; or a next-ship number that is not above the number of every ship in the world, or that has no successor. Nothing else about the saved world is checked.
+**SAV-023 — A saved game that does not hold a valid world is rejected (backend)**: A load is rejected, with the one reason SAV-022 gives, when the saved world has two bodies, routes, lines or ships with the same id; a route whose duration is zero, whose tier is unknown or that names an unknown body; a line that breaks LIN-050, LIN-051 or LIN-053; a ship whose engine or payload is not in the catalog, that names an unknown body, route or line, or whose progress on a leg exceeds the leg; a ship still to park that is not in the world; a next-ship number that is not above the number of every ship in the world, or that has no successor; or a market or a hold that MKT-013 rejects. Nothing else about the saved world is checked.
 
 **SAV-024 — With nothing saved, a load is rejected (backend)**: A load is rejected when the slot is empty.
 

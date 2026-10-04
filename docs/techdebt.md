@@ -8,6 +8,18 @@ the pull request that resolves it.
 
 ---
 
+## 2026-10-04 — DEBT-036 — `world.rs` carries every cross-context rule in one file
+
+**Found by:** reviewer-arch (branch `feat/todo-002-water-ice-loop`)
+
+**Where:** `src-tauri/src/use_cases/tick_world/world.rs`
+
+**Severity:** 🔵
+
+**Observation:** The file holds the world, its tick, its checks, the save conversion, every wire view and their tests: about 2 800 lines, 475 of them added with the market. The seams are there — the market's loading and paying, the wire views (`FleetShip`, `LineCard`, `MarketView`), the save conversion, the test modules — but nothing splits along them. `Delivery` is both a wire type and saved world state, so a change to what the panel shows is also a change to the save format.
+
+---
+
 ## 2026-10-04 — DEBT-035 — credits and counters use unchecked arithmetic
 
 **Found by:** reviewer-backend, reviewer-security (branch `feat/todo-001-save-load`)
@@ -232,7 +244,7 @@ the pull request that resolves it.
 
 **Severity:** 🔵
 
-**Observation:** F2 wants each sub-feature in its own snake_case subfolder (e.g. `features/main/game_view/`) with its component + hooks + tests colocated. `features/main/` keeps everything flat at the root. Harmless at current size; revisit if the main view splits into multiple distinct surfaces.
+**Observation:** F2 wants each sub-feature in its own snake_case subfolder (e.g. `features/main/game_view/`) with its component + hooks + tests colocated. `features/main/` keeps everything flat at the root, and `Main.tsx` now holds the save controls and the market panel as private components beside the fleet and lines panels. Harmless at current size; revisit if the main view splits into multiple distinct surfaces.
 
 ---
 

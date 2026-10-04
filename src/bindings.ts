@@ -188,6 +188,11 @@ speeds: SimSpeed[] }
  */
 export type Credits = number
 /**
+ * A delivery as the market panel words it (MKT-041). Kept in the world so it
+ * survives a save.
+ */
+export type Delivery = { ship_name: string; body_name: string; units: number; bought_at: Credits; sold_at: Credits; earned: Credits }
+/**
  * Why a ship cannot be assigned to a line. `None`-as-eligible is
  * expressed by `LineEligibility.blocker == None` (no sentinel variant).
  * Serialized with a `kind` tag in kebab-case so the FE narrows on
@@ -271,10 +276,18 @@ activity: ShipActivity;
  */
 line_name: string | null; 
 /**
+ * How many units of the resource the ship holds, when it holds any (MKT-042).
+ */
+cargo_units: number | null; 
+/**
  * For an idle ship: every line, with whether the ship may be assigned to
  * it and why not (LIN-016/018). Empty for a ship that runs a line.
  */
 line_options: LineEligibility[] }
+/**
+ * What a body does with the resource each tick. Tagged by `kind`.
+ */
+export type Flow = { kind: "produces"; per_tick: number } | { kind: "uses"; per_tick: number } | { kind: "none" }
 /**
  * A fixed, ordered, cyclic sequence of routes that a ship traverses
  * repeatedly. Reference data in V0 — players assign ships to Lines
@@ -339,6 +352,22 @@ export type LogisticsError = { code: "ShipNotFound"; ship_id: string } | { code:
  * Attempt to unassign a ship that is not assigned to any line (LIN-043).
  */
 { code: "ShipNotAssigned"; ship_id: string }
+/**
+ * One body's line in the market panel (MKT-040). Wire-out only.
+ */
+export type MarketRow = { body_id: string; body_name: string; flow: Flow; stock: number; 
+/**
+ * The unit price at this stock (MKT-020).
+ */
+price: Credits; 
+/**
+ * Which way the price moved over the last tick (MKT-022).
+ */
+trend: Trend }
+/**
+ * The market as the main view shows it (MKT-040). Wire-out only.
+ */
+export type MarketView = { resource_name: string; rows: MarketRow[]; last_delivery: Delivery | null }
 /**
  * A catalog payload — fixed reference data (SHB-014). Doubles as the wire
  * catalog entry the builder lists (SHB-060).
@@ -479,11 +508,15 @@ export type TickWorldTask =
  */
 export type Tier = "ferry" | "lunar" | "planetar" | "system" | "intergalactic"
 /**
+ * The direction a price moved over the last tick. Wire: lowercase.
+ */
+export type Trend = "up" | "down" | "steady"
+/**
  * World shaped for the main view: each ship with the lines it may take, each
  * line with the ships running it, and the build catalog. Read-only projection
  * — serialized to the FE, never deserialized.
  */
-export type WorldSnapshot = { tick: number; credits: Credits; bodies: Body[]; routes: Route[]; ships: FleetShip[]; lines: LineCard[]; engine_catalog: EngineSpec[]; payload_catalog: PayloadSpec[] }
+export type WorldSnapshot = { tick: number; credits: Credits; bodies: Body[]; routes: Route[]; ships: FleetShip[]; lines: LineCard[]; engine_catalog: EngineSpec[]; payload_catalog: PayloadSpec[]; market: MarketView }
 
 /** tauri-specta globals **/
 

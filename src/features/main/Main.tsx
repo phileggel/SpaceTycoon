@@ -1,14 +1,19 @@
 import { BuildView } from "@/features/shipyard";
 import { SpaceCanvas } from "@/features/space_view";
+import type { MarketView } from "@/infra/gateway/world";
 import { t } from "@/infra/i18n";
 import { logger } from "@/infra/logger";
+import { formatCount } from "@/ui/format/count";
 import { formatList } from "@/ui/format/list";
 import { useEffect, useRef, useState } from "react";
 import {
   blockerParams,
   blockerReason,
   formatCredits,
+  lastDelivery,
   loadWarning,
+  marketFlow,
+  marketTrend,
   saveSlotStatus,
   shipEngineLabel,
   shipPayloadLabel,
@@ -144,6 +149,8 @@ export function Main() {
         <>
           <SpaceCanvas world={world} tickPeriodMs={tickPeriodMs} />
 
+          <MarketPanel market={world.market} />
+
           <section className="border border-white/10 bg-white/[0.03] p-5">
             <p className="text-xs uppercase text-slate-400">{t("main.fleet.label")}</p>
             <ul className="mt-3 grid gap-3">
@@ -191,6 +198,17 @@ export function Main() {
                                 <span className="text-accent">{ship.line_name} — </span>
                               )}
                               {shipStatus(ship)}
+                              {ship.cargo_units !== null && (
+                                <span
+                                  data-testid={`main-ship-cargo-${ship.id}`}
+                                  className="block text-slate-400"
+                                >
+                                  {t("main.ship.carrying", {
+                                    units: ship.cargo_units,
+                                    resource: world.market.resource_name,
+                                  })}
+                                </span>
+                              )}
                             </dd>
                           </div>
                         </dl>
@@ -339,6 +357,77 @@ export function Main() {
         </>
       ) : (
         <p className="text-slate-300">{t("main.world.loading")}</p>
+      )}
+    </section>
+  );
+}
+
+/**
+ * The market under the map (MKT-040): for each body that trades the resource,
+ * what it makes or uses, its stock and its unit price — all as the backend
+ * reports them — and the latest delivery.
+ */
+function MarketPanel({ market }: { market: MarketView }) {
+  const delivery = lastDelivery(market);
+  return (
+    <section data-testid="main-market" className="border border-white/10 bg-white/[0.03] p-5">
+      <p id="main-market-label" className="text-xs uppercase text-slate-400">
+        {t("main.market.label", { resource: market.resource_name })}
+      </p>
+      <table className="mt-3 w-full text-left text-sm" aria-labelledby="main-market-label">
+        <thead className="text-xs uppercase text-slate-500">
+          <tr>
+            <th scope="col" className="pb-2 font-normal">
+              {t("main.market.body")}
+            </th>
+            <th scope="col" className="pb-2 font-normal">
+              {t("main.market.flow")}
+            </th>
+            <th scope="col" className="pb-2 text-right font-normal">
+              {t("main.market.stock")}
+            </th>
+            <th scope="col" className="pb-2 text-right font-normal">
+              {t("main.market.price")}
+            </th>
+          </tr>
+        </thead>
+        <tbody>
+          {market.rows.map((row) => {
+            const flow = marketFlow(row);
+            const trend = marketTrend(row);
+            return (
+              <tr
+                key={row.body_id}
+                data-testid={`main-market-row-${row.body_id}`}
+                className="border-t border-white/10"
+              >
+                <th scope="row" className="py-2 font-semibold text-accent">
+                  {row.body_name}
+                </th>
+                <td className="py-2 text-slate-400">{t(flow.key, flow.params)}</td>
+                <td className="py-2 text-right text-slate-200">{formatCount(row.stock)}</td>
+                <td className="py-2 text-right text-slate-200">
+                  {formatCredits(row.price)}
+                  {trend && (
+                    <span
+                      data-testid={`main-market-trend-${row.body_id}`}
+                      className="ml-1 text-accent"
+                      role="img"
+                      aria-label={t(trend.labelKey)}
+                    >
+                      {trend.arrow}
+                    </span>
+                  )}
+                </td>
+              </tr>
+            );
+          })}
+        </tbody>
+      </table>
+      {delivery && (
+        <p data-testid="main-market-delivery" className="mt-3 text-xs text-slate-400">
+          {t(delivery.key, delivery.params)}
+        </p>
       )}
     </section>
   );

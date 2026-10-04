@@ -3,6 +3,8 @@ import {
   type Cadence,
   type EligibilityBlocker,
   type FleetShip,
+  type MarketRow,
+  type MarketView,
   type SaveSlot,
   type ShipView,
   type SimSpeed,
@@ -25,6 +27,7 @@ import { useCallback, useEffect, useRef, useState } from "react";
 
 // Shared money formatter (F26: presentational util lives in `ui/`).
 export { formatCredits } from "@/ui/format/credits";
+import { formatCredits } from "@/ui/format/credits";
 
 // ── Pure presenters ──────────────────────────────────────────────────────
 // Every rule and every name comes from the backend (F29): these only map what
@@ -69,6 +72,48 @@ export function loadWarning(slot: SaveSlot): Failure {
     case "unreadable":
       return { key: "main.save.confirm-unreadable" };
   }
+}
+
+/** What a body does with the resource each tick, in words (MKT-040). */
+export function marketFlow(row: MarketRow): Failure {
+  switch (row.flow.kind) {
+    case "produces":
+      return { key: "main.market.flow-produces", params: { perTick: row.flow.per_tick } };
+    case "uses":
+      return { key: "main.market.flow-uses", params: { perTick: row.flow.per_tick } };
+    case "none":
+      return { key: "main.market.flow-none" };
+  }
+}
+
+/** The arrow and its spoken name for a price that moved; nothing when it did not (MKT-040). */
+export function marketTrend(row: MarketRow): { arrow: string; labelKey: string } | null {
+  switch (row.trend) {
+    case "up":
+      return { arrow: "▲", labelKey: "main.market.trend-up" };
+    case "down":
+      return { arrow: "▼", labelKey: "main.market.trend-down" };
+    case "steady":
+      return null;
+  }
+}
+
+/** The latest delivery as a sentence, when there was one (MKT-040). */
+export function lastDelivery(market: MarketView): Failure | null {
+  const delivery = market.last_delivery;
+  if (!delivery) return null;
+  return {
+    key: "main.market.last-delivery",
+    params: {
+      shipName: delivery.ship_name,
+      units: delivery.units,
+      resource: market.resource_name,
+      bodyName: delivery.body_name,
+      boughtAt: formatCredits(delivery.bought_at),
+      soldAt: formatCredits(delivery.sold_at),
+      earned: formatCredits(delivery.earned),
+    },
+  };
 }
 
 /** Engine block label (SHB-062): brand + model + mark (proper nouns, no i18n). */

@@ -54,6 +54,7 @@ function ship(id: string, state: FleetShip["state"], position: [number, number])
     state,
     line_id: state.kind === "IdleAtBody" ? null : state.line_id,
     line_name: null,
+    cargo_units: null,
     activity: { kind: "idle", body_name: "Earth" },
     can_scrap: state.kind === "IdleAtBody",
     can_unassign: state.kind !== "IdleAtBody",
@@ -84,6 +85,11 @@ function worldWith(ships: FleetShip[]): WorldSnapshot {
     lines: [],
     engine_catalog: [],
     payload_catalog: [],
+    market: {
+      resource_name: "water ice",
+      rows: [],
+      last_delivery: null,
+    },
   };
 }
 

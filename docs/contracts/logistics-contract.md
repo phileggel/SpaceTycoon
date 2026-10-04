@@ -1,7 +1,7 @@
 # Contract — Logistics
 
 > Domain: logistics
-> Last updated by: ship-lines (LIN)
+> Last updated by: market (MKT)
 
 ## Commands
 
@@ -81,6 +81,7 @@ struct FleetShip {
     position: [f64; 2],                 // where the ship is, in world units (LIN-025)
     activity: ShipActivity,             // what it is doing, by name (LIN-027)
     line_name: Option<String>,          // the line it runs, by name (LIN-044)
+    cargo_units: Option<u32>,           // units in the hold; null when empty (MKT-042)
     line_options: Vec<LineEligibility>,
 }
 
@@ -101,6 +102,43 @@ struct LineCard {
     ship_names: Vec<String>,
 }
 
+// The market for the one resource. Owned by economy, which takes no command
+// and so has no contract yet; declared here because `WorldSnapshot.market`
+// carries them. `Credits` is whole credits, an `i64`, a JSON number.
+struct MarketView {
+    resource_name: String,
+    rows: Vec<MarketRow>,              // in the order of the world's data (MKT-040)
+    last_delivery: Option<Delivery>,   // null until a freighter has unloaded (MKT-041)
+}
+
+struct MarketRow {
+    body_id: BodyId,   // identifies the row
+    body_name: String,
+    flow: Flow,
+    stock: u32,
+    price: Credits,    // unit price at this stock (MKT-020, MKT-021)
+    trend: Trend,      // the price's movement over the current tick (MKT-023)
+}
+
+// Tagged by `kind` in kebab-case (`produces`, `uses`, `none`).
+enum Flow {
+    Produces { per_tick: u32 },
+    Uses { per_tick: u32 },
+    None,
+}
+
+// Wire: lowercase (`up`, `down`, `steady`).
+enum Trend { Up, Down, Steady }
+
+struct Delivery {
+    ship_name: String,
+    body_name: String,
+    units: u32,
+    bought_at: Credits,   // unit price loaded at
+    sold_at: Credits,     // unit price sold at
+    earned: Credits,
+}
+
 // World projection returned by every command, shaped for the main view: each
 // ship with the lines it may take, each line with its ships, and the two build
 // catalogs (fleet contract).
@@ -113,6 +151,7 @@ struct WorldSnapshot {
     lines: Vec<LineCard>,
     engine_catalog: Vec<EngineSpec>,       // SHB-060 (fleet contract)
     payload_catalog: Vec<PayloadSpec>,     // SHB-060 (fleet contract)
+    market: MarketView,                    // MKT-040, MKT-041
 }
 ```
 
@@ -135,3 +174,4 @@ struct WorldSnapshot {
 - 2026-10-04 — Each ship reports its `position` in world units (LIN-025), and `Body` gains `position` and is declared here, so the map draws what the backend reports (LIN-062).
 - 2026-10-04 — The snapshot carries the names the view shows: `FleetShip.activity` (`ShipActivity`) and `line_name` (LIN-027, LIN-044), `LineEligibility.line_name` and the blocker's `ship_body_name` (LIN-028), `LineCard.leg_count` (LIN-054). The view looks up no name in the snapshot and counts nothing.
 - 2026-10-04 — The `ShipNotAtLineStop` error of `assign_ship_to_line` carries `ship_body_name` beside `ship_body_id`, so the refusal is worded without a lookup.
+- 2026-10-04 — Added by `market` (MKT): `WorldSnapshot` gains `market` (`MarketView`, `MarketRow`, `Flow`, `Trend`, `Delivery`) and `FleetShip` gains `cargo_units` (MKT-040 to MKT-042). The market takes no command: it advances with the tick and a delivery is reported as snapshot state.

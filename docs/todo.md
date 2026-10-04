@@ -23,13 +23,14 @@ next tier.
 | One ship                            | Fleet, ship classes               |
 | One resource                        | Multiple resources                |
 | One route, manual assign            | Automation, contracts             |
-| Closed economic loop (price ↔ flow) | Markets, supply/demand simulation |
+| Closed economic loop (price ↔ flow) | Several resources, richer markets |
 | Raw UI (functional, ugly OK)        | Polish, art passes, animations    |
 | Save / load                         | Multi-slot UX, cloud sync         |
 | Pause / play                        | Variable speed                    |
 
 Already past the table: ships are built and scrapped, run cyclic lines, and the clock has
-four speeds. The entries below are what V0 still lacks.
+four speeds; the game saves and loads; water ice trades on a closed loop. V0's own
+entries are done: what remains below waits until V0 has shipped and been judged.
 
 The Out column is not a list of entries: the owner turns one into an entry once V0 has
 shipped and been judged. Also waiting until then: worker offload for heavy mutations
@@ -42,8 +43,6 @@ shipped and been judged. Also waiting until then: worker offload for heavy mutat
 <!-- reference only in the pull request that ships its entry, and stops when the list -->
 <!-- is empty. It adds or reorders only what the owner validated in /whats-next. -->
 
-1. TODO-002
-
 ---
 
 <!-- Entries: `## TODO-NNN — (domain) — title`. Ids are permanent, never renumbered, never -->
@@ -51,30 +50,6 @@ shipped and been judged. Also waiting until then: worker offload for heavy mutat
 <!-- **Design:** (`none`, `proposed (screenshots/design/…)` or `validated`) and -->
 <!-- **Open questions:** (`none` or a `- [ ]` list). An entry is ready when queued, both -->
 <!-- texts are written, Design is `none` or `validated`, and no question is open. -->
-
-## TODO-002 — (fullstack) — One resource trades on a closed loop between two bodies
-
-The `economy` context holds `Credits` and nothing else; a ship earns a size-scaled fare
-whatever it carries. V0's point is a closed loop where price answers flow: one resource,
-a stockpile and a price at each end, a naive equilibrium. The resource is **water ice**.
-A freight payload earns from the price difference between where it loaded and where it
-delivered; a passenger payload keeps today's fare.
-
-**User value:** carrying water ice moves its price at both ends, so the player sees the
-market answer their freighter and has a reason to choose a route.
-
-**Done when:** each body holds a stockpile and a price for water ice; a freight delivery
-moves stock from one body to the other and both prices respond; a freight ship earns the
-price difference of what it delivered, and a passenger ship still earns its size-scaled
-fare; the rules are in a spec with its trigram
-registered and every rule is covered by Rust tests; the ledger shows stock and price per
-body.
-
-**Design:** none
-
-**Open questions:** none
-
----
 
 ## TODO-004 — (fullstack) — Engine marks beyond Mk I and a higher tier to unlock
 

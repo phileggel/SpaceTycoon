@@ -1,16 +1,16 @@
 # Stockpile
 
-_TBD — fill when the `economy` spec lands._
+How much of the resource a body holds. Rules: [`docs/spec/market.md`](../../spec/market.md)
+(MKT-010, MKT-011).
 
 [← Runtime state](README.md) · [← Codex](../README.md)
 
-## Skeleton
+## Where it lives
 
-- **Owner BC**: `economy`
-- **Keyed by**: ([`BodyId`](../identifiers/body-id.md), [`ResourceId`](../identifiers/resource-id.md))
-- **Quantity**: `Tonnage`
+- **Owner BC**: `economy` — `Market` in `src-tauri/src/context/economy/domain/market.rs`
+- **Keyed by**: [`BodyId`](../identifiers/body-id.md); V0 has one resource, so the resource is not part of the key
+- **Quantity**: whole units (`u32`)
+- **Data**: the `markets` list of `assets/data/v0_world.json` (starting stock and flow per tick)
 
-## Open questions
-
-- One aggregate per (body, resource), or one aggregate per body containing all resources?
-- Capacity limits per body, or unbounded for V0?
+One market per body holds the stock and the flow together. The stock is kept
+between zero and `max_stock` (`assets/data/balance.json`).

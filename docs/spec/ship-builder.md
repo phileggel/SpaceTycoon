@@ -59,15 +59,15 @@ freight.
 | -------------- | ---------------------------------------------------------------------- |
 | `payload_type` | Whether the bay carries passengers or freight.                         |
 | `size`         | Capacity/mass tier (1–3); larger carries more but is heavier (slower). |
-| `capacity`     | How much the bay can carry (display only in V1).                       |
+| `capacity`     | How much the bay can carry: a freighter's hold, in units (MKT-031).    |
 | `mass`         | The bay's contribution to ship mass (equals `size`); slows the ship.   |
 | `build_cost`   | Credits charged to fit this payload when a ship is built.              |
 | `age`          | Time in service since the ship was built; drives rising maintenance.   |
 
 > Engine and payload form a fixed reference catalog in V1 — the player
-> selects among them but does not author new blocks. Passenger and
-> freight payloads are economically identical for now; the distinction
-> is reserved for a later pricing model.
+> selects among them but does not author new blocks. A passenger payload
+> earns a fare (SHB-023); a freight payload earns the price difference of
+> what it delivers (MKT-034).
 >
 > A ship's fitted engine and payload are identified by their catalog
 > entry; their static attributes (power, tier, size, capacity, mass,
@@ -106,9 +106,9 @@ freight.
 
 **SHB-022 — Payload size sets the ship's mass (backend)**: A payload's `mass` equals its `size`, and that mass is the divisor in the speed calculation (SHB-020); a larger payload therefore moves the ship more slowly.
 
-**SHB-023 — Transit revenue scales with payload size (backend)**: The reward credited on each stop arrival equals payload `size` × the base fare; passenger and freight payloads of the same size earn identically. _(Amends LIN-030, which credited a flat journey reward.)_
+**SHB-023 — Transit revenue scales with payload size (backend)**: The reward credited to a passenger ship on each stop arrival equals payload `size` × the base fare. A freight payload earns no fare: it earns the price difference of what it delivers (MKT-034). _(Amends LIN-030, which credited a flat journey reward.)_
 
-**SHB-024 — Payload size sets carrying capacity (backend)**: A payload's `capacity` scales with its `size` from a configured per-size capacity. In V1 `capacity` is presented to the player (SHB-062) but does not otherwise drive revenue, which scales with `size` directly (SHB-023).
+**SHB-024 — Payload size sets carrying capacity (backend)**: A payload's `capacity` scales with its `size` from a configured per-size capacity. `capacity` is presented to the player (SHB-062). For a passenger payload it does not drive revenue, which scales with `size` (SHB-023); for a freight payload it is the hold: how many units the ship loads (MKT-031).
 
 **SHB-025 — Ship composition is fixed after build (backend)**: A ship's engine and payload cannot be swapped, upgraded, or refitted after build in V1; changing a loadout means scrapping the ship (SHB-040) and building a new one.
 
@@ -202,7 +202,7 @@ freight.
           − payload maintenance (rises slower)       (SHB-032)
           + age++ on both blocks                      (SHB-035)
           on each departure:  − fuel = power×factor   (SHB-033)
-          on each arrival:    + size × base fare       (SHB-023)
+          on each arrival:    + size × base fare       (SHB-023, passengers; freight: MKT-034)
                     │
         eventually maintenance outweighs revenue (the "pain" point)
                     │
@@ -255,7 +255,7 @@ scrap control on idle ships.
 - [x] Removing aged ships — a scrap action removes an idle ship with no refund (SHB-040/041).
 - [x] Starting fleet — the player begins with one pre-built baseline ship (Chemical Mk I + Passenger size 1) since starting credits are zero (SHB-016).
 - [x] Fuel timing — fuel is charged once per leg at departure, not per transit tick (SHB-033).
-- [x] Payload capacity role — `capacity` is display-only in V1; revenue scales with `size` and passenger/freight earn identically (SHB-022/023).
+- [x] Payload capacity role — a passenger payload's revenue scales with `size` (SHB-023); a freight payload's `capacity` is its hold and it earns the price difference (MKT-031, MKT-034).
 - [x] Scrapping a busy ship — disallowed; the ship must be unassigned and come to rest first (SHB-041), mirroring LIN-011.
 - [x] Fitted-block modeling — a ship's engine/payload reference their catalog entry for static attributes and carry their own `age`; the catalog is the single source of truth (Entity Definition note, SHB-025).
 - [x] Refit/upgrade — composition is immutable in V1; a loadout change means scrap + rebuild (SHB-025).

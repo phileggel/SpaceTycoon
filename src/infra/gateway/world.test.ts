@@ -42,6 +42,11 @@ function makeSnapshot(overrides: Partial<WorldSnapshot> = {}): WorldSnapshot {
     ],
     engine_catalog: [],
     payload_catalog: [],
+    market: {
+      resource_name: "water ice",
+      rows: [],
+      last_delivery: null,
+    },
     ...overrides,
   };
 }

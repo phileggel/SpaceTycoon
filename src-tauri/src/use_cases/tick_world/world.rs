@@ -1,14 +1,14 @@
-use std::collections::BTreeSet;
+use std::collections::{BTreeMap, BTreeSet};
 
 use anyhow::{bail, Context, Result};
 use serde::{Deserialize, Serialize};
 
 use crate::context::cartography::{Body, Route};
-use crate::context::economy::Credits;
+use crate::context::economy::{Cargo, Credits, Market, PriceRule, Trend};
 use crate::context::fleet::{
     engine_fuel, engine_maintenance, load_balance, payload_maintenance, payload_revenue, speed,
     transit_ticks, BalanceConfig, BuildBlocker, BuildPreview, EngineSpec, FleetError, PayloadSpec,
-    Ship, ShipEngine, ShipPayload, ShipState, ShipView, Tier,
+    PayloadType, Ship, ShipEngine, ShipPayload, ShipState, ShipView, Tier,
 };
 use crate::context::logistics::{EligibilityBlocker, Line, LineEligibility, LogisticsError};
 
@@ -35,6 +35,15 @@ pub struct World {
     /// seed: a new game has none.
     #[serde(default)]
     unassign_pending: BTreeSet<String>,
+    /// The resource at each body that trades it (MKT-010).
+    #[serde(default)]
+    pub markets: Vec<Market>,
+    /// What each freighter in transit holds, by ship id (MKT-030).
+    #[serde(default)]
+    cargo: BTreeMap<String, Cargo>,
+    /// The latest delivery, for the market panel (MKT-041).
+    #[serde(default)]
+    last_delivery: Option<Delivery>,
     /// Tunable balance (SHB-050), loaded from `assets/data/balance.json` and
     /// injected after seed parse. Never serialized — it is reference data, not
     /// world state.
@@ -57,6 +66,48 @@ pub struct SavedGame {
     pub world: World,
 }
 
+/// A delivery as the market panel words it (MKT-041). Kept in the world so it
+/// survives a save.
+#[derive(Debug, Clone, Deserialize, Serialize, PartialEq, Eq, specta::Type)]
+pub struct Delivery {
+    pub ship_name: String,
+    pub body_name: String,
+    pub units: u32,
+    pub bought_at: Credits,
+    pub sold_at: Credits,
+    pub earned: Credits,
+}
+
+/// What a body does with the resource each tick. Tagged by `kind`.
+#[derive(Debug, Clone, Copy, Serialize, PartialEq, Eq, specta::Type)]
+#[serde(tag = "kind", rename_all = "kebab-case")]
+pub enum Flow {
+    Produces { per_tick: u32 },
+    Uses { per_tick: u32 },
+    None,
+}
+
+/// One body's line in the market panel (MKT-040). Wire-out only.
+#[derive(Debug, Clone, Serialize, PartialEq, Eq, specta::Type)]
+pub struct MarketRow {
+    pub body_id: String,
+    pub body_name: String,
+    pub flow: Flow,
+    pub stock: u32,
+    /// The unit price at this stock (MKT-020).
+    pub price: Credits,
+    /// Which way the price moved over the last tick (MKT-023).
+    pub trend: Trend,
+}
+
+/// The market as the main view shows it (MKT-040). Wire-out only.
+#[derive(Debug, Clone, Serialize, PartialEq, Eq, specta::Type)]
+pub struct MarketView {
+    pub resource_name: String,
+    pub rows: Vec<MarketRow>,
+    pub last_delivery: Option<Delivery>,
+}
+
 /// A ship as the fleet panel shows it: the resolved ship plus the lines it may
 /// be assigned to. Lives here, not in `fleet`, because it joins two contexts.
 #[derive(Debug, Clone, Serialize, PartialEq, specta::Type)]
@@ -69,6 +120,8 @@ pub struct FleetShip {
     pub activity: ShipActivity,
     /// The name of the line the ship runs, if any (LIN-044).
     pub line_name: Option<String>,
+    /// How many units of the resource the ship holds, when it holds any (MKT-042).
+    pub cargo_units: Option<u32>,
     /// For an idle ship: every line, with whether the ship may be assigned to
     /// it and why not (LIN-016/018). Empty for a ship that runs a line.
     pub line_options: Vec<LineEligibility>,
@@ -119,6 +172,7 @@ pub struct WorldSnapshot {
     pub lines: Vec<LineCard>,
     pub engine_catalog: Vec<EngineSpec>,
     pub payload_catalog: Vec<PayloadSpec>,
+    pub market: MarketView,
 }
 
 /// Combined build cost of a candidate (SHB-011): engine plus payload.
@@ -380,6 +434,7 @@ impl World {
         }
 
         self.unassign_pending.remove(ship_id);
+        self.cargo.remove(ship_id);
         self.ships.remove(index);
         Ok(())
     }
@@ -395,6 +450,12 @@ impl World {
 
     pub fn advance_tick(&mut self) {
         self.tick += 1;
+
+        // Each body makes or uses its share of the resource (MKT-011).
+        let max_stock = self.config.market.max_stock;
+        for market in &mut self.markets {
+            market.advance(max_stock);
+        }
 
         // Pass 0 — operating costs + ageing for every ship, every tick, idle
         // or moving (SHB-030/032/034/035). Maintenance may push credits below
@@ -441,10 +502,7 @@ impl World {
                 continue;
             };
 
-            let size = self.ship_power_size(index).1;
-            self.credits = self
-                .credits
-                .add(Credits::new(payload_revenue(size, &self.config.economy)));
+            self.settle_arrival(index, &arrival_body);
 
             let ship_id = self.ships[index].id.clone();
             if self.unassign_pending.remove(&ship_id) {
@@ -513,6 +571,7 @@ impl World {
             self.credits = self
                 .credits
                 .spend(Credits::new(engine_fuel(power, &self.config.economy)));
+            self.load_cargo(index, &body_id, &to_body_id);
             self.ships[index].state = ShipState::InTransit {
                 line_id,
                 route_id,
@@ -543,6 +602,7 @@ impl World {
                     position: self.ship_position(ship),
                     activity: self.ship_activity(ship),
                     line_name: ship.line_id().map(|line_id| self.line_name(line_id)),
+                    cargo_units: self.cargo.get(&ship.id).map(|cargo| cargo.units),
                     line_options: self.line_options_for(ship),
                 })
                 .collect(),
@@ -557,7 +617,142 @@ impl World {
                 .collect(),
             engine_catalog: self.config.engines.clone(),
             payload_catalog: self.config.payloads.clone(),
+            market: self.market_view(),
         }
+    }
+
+    /// How the resource is priced, from the balance (MKT-020, MKT-021).
+    fn price_rule(&self) -> PriceRule {
+        let market = &self.config.market;
+        PriceRule {
+            base_price: market.base_price,
+            target_stock: market.target_stock,
+            floor: market.min_price,
+            ceiling: market.max_price,
+        }
+    }
+
+    /// The unit price at `body_id` now, when that body trades the resource.
+    fn price_at(&self, body_id: &str) -> Option<Credits> {
+        let rule = self.price_rule();
+        self.markets
+            .iter()
+            .find(|market| market.body_id == body_id)
+            .map(|market| rule.price(market.stock))
+    }
+
+    /// The market as the main view shows it (MKT-040).
+    fn market_view(&self) -> MarketView {
+        let rule = self.price_rule();
+        MarketView {
+            resource_name: self.config.market.resource_name.clone(),
+            rows: self
+                .markets
+                .iter()
+                .map(|market| MarketRow {
+                    body_id: market.body_id.clone(),
+                    body_name: self.body_name(&market.body_id),
+                    flow: match market.flow_per_tick {
+                        0 => Flow::None,
+                        made if made > 0 => Flow::Produces {
+                            per_tick: made.unsigned_abs(),
+                        },
+                        used => Flow::Uses {
+                            per_tick: used.unsigned_abs(),
+                        },
+                    },
+                    stock: market.stock,
+                    price: rule.price(market.stock),
+                    trend: market.trend(&rule),
+                })
+                .collect(),
+            last_delivery: self.last_delivery.clone(),
+        }
+    }
+
+    /// Whether the ship at `index` carries freight (MKT-030).
+    fn carries_freight(&self, index: usize) -> bool {
+        self.config
+            .payload(&self.ships[index].payload.payload_id)
+            .is_some_and(|payload| payload.payload_type == PayloadType::Freight)
+    }
+
+    /// A freighter leaves `from_body_id` for `to_body_id` (MKT-030): it loads
+    /// what its hold takes, as far as the stock goes, when the resource is
+    /// dearer where it is going; otherwise it leaves empty.
+    fn load_cargo(&mut self, index: usize, from_body_id: &str, to_body_id: &str) {
+        if !self.carries_freight(index) {
+            return;
+        }
+        let (Some(bought_at), Some(sells_at)) =
+            (self.price_at(from_body_id), self.price_at(to_body_id))
+        else {
+            return;
+        };
+        if sells_at.value() <= bought_at.value() {
+            return;
+        }
+        let capacity = self
+            .config
+            .payload(&self.ships[index].payload.payload_id)
+            .map_or(0, |payload| payload.capacity);
+        let Some(origin) = self
+            .markets
+            .iter_mut()
+            .find(|market| market.body_id == from_body_id)
+        else {
+            return;
+        };
+        let units = origin.take(capacity);
+        if units > 0 {
+            self.cargo.insert(
+                self.ships[index].id.clone(),
+                Cargo {
+                    units,
+                    unit_cost: bought_at,
+                },
+            );
+        }
+    }
+
+    /// The ship at `index` arrives at `body_id` and is paid (SHB-023, MKT-034):
+    /// a passenger ship its fare; a freighter the price difference on what it
+    /// unloads, and nothing when its hold is empty.
+    fn settle_arrival(&mut self, index: usize, body_id: &str) {
+        if !self.carries_freight(index) {
+            let size = self.ship_power_size(index).1;
+            self.credits = self
+                .credits
+                .add(Credits::new(payload_revenue(size, &self.config.economy)));
+            return;
+        }
+        // A hold never outlives its leg (MKT-033). A freighter only loads for a
+        // body that trades (MKT-030), and a load refuses a hold bound anywhere
+        // else (MKT-013), so the price is always there.
+        let Some(cargo) = self.cargo.remove(&self.ships[index].id) else {
+            return;
+        };
+        let Some(sold_at) = self.price_at(body_id) else {
+            return;
+        };
+        let max_stock = self.config.market.max_stock;
+        if let Some(destination) = self
+            .markets
+            .iter_mut()
+            .find(|market| market.body_id == body_id)
+        {
+            destination.put(cargo.units, max_stock);
+        }
+        let earned = cargo.earning_at(sold_at);
+        self.credits = self.credits.add(earned);
+        self.last_delivery = Some(Delivery {
+            ship_name: self.ships[index].name.clone(),
+            body_name: self.body_name(body_id),
+            units: cargo.units,
+            bought_at: cargo.unit_cost,
+            sold_at,
+            earned,
+        });
     }
 
     /// Every line with its verdict for an idle ship (LIN-016). A ship that is
@@ -736,6 +931,45 @@ impl World {
         for (kind, id) in ids {
             if !seen.insert((kind, id.as_str())) {
                 bail!("duplicate {kind} id {id:?}");
+            }
+        }
+        // Figures the price rule can work with (MKT-014).
+        let figures = &self.config.market;
+        if figures.target_stock == 0
+            || figures.max_stock == 0
+            || figures.min_price < 0
+            || figures.min_price > figures.max_price
+        {
+            bail!("the market figures are incoherent");
+        }
+        // One market per body, at a body that exists, holding no more than a
+        // body can (MKT-013).
+        for market in &self.markets {
+            if !self.bodies.iter().any(|body| body.id == market.body_id) {
+                bail!("market references unknown body {:?}", market.body_id);
+            }
+            if !seen.insert(("market", market.body_id.as_str())) {
+                bail!("duplicate market for body {:?}", market.body_id);
+            }
+            if market.stock > figures.max_stock {
+                bail!("market at {:?} holds more than a body can", market.body_id);
+            }
+        }
+        // Only a freighter in transit toward a body that trades holds units
+        // (MKT-013).
+        for ship_id in self.cargo.keys() {
+            let bound_for_a_market = self
+                .ships
+                .iter()
+                .position(|ship| ship.id == *ship_id)
+                .is_some_and(|index| match &self.ships[index].state {
+                    ShipState::InTransit { to_body_id, .. } => {
+                        self.carries_freight(index) && self.price_at(to_body_id).is_some()
+                    }
+                    _ => false,
+                });
+            if !bound_for_a_market {
+                bail!("{ship_id:?} holds units but is not a freighter in transit to a market");
             }
         }
 
@@ -2332,5 +2566,510 @@ mod save_tests {
             world.next_ordinal = 2;
         });
         assert!(gap.contains("ship4 already built"), "{gap}");
+    }
+}
+
+#[cfg(test)]
+mod market_tests {
+    use super::{Credits, Flow, ShipState, World};
+    use crate::context::economy::Trend;
+
+    const SEED: &str = include_str!("../../../../assets/data/v0_world.json");
+
+    /// The starting world with its ship refitted as a 10-unit freighter and
+    /// put on the shuttle line.
+    fn freighter_world() -> World {
+        let mut world = World::from_seed_json(SEED).expect("seed world should be valid");
+        world.ships[0].payload.payload_id = "freight-1".into();
+        let line_id = world.lines[0].id.clone();
+        world
+            .assign_ship_to_line("ship1", &line_id)
+            .expect("assign");
+        world
+    }
+
+    fn stock(world: &World, body_id: &str) -> u32 {
+        world
+            .markets
+            .iter()
+            .find(|market| market.body_id == body_id)
+            .expect("the body trades")
+            .stock
+    }
+
+    /// Advance until the ship arrives somewhere, and say where.
+    fn run_to_next_arrival(world: &mut World) -> String {
+        let mut was_in_transit = false;
+        for _ in 0..60 {
+            world.advance_tick();
+            match &world.ships[0].state {
+                ShipState::InTransit { .. } => was_in_transit = true,
+                ShipState::Loading { body_id, .. } | ShipState::IdleAtBody { body_id }
+                    if was_in_transit =>
+                {
+                    return body_id.clone()
+                }
+                _ => {}
+            }
+        }
+        panic!("the ship never arrived");
+    }
+
+    // MKT-010: the starting world has a market at each of its two bodies.
+    #[test]
+    fn test_the_starting_world_trades_at_both_bodies() {
+        let world = World::from_seed_json(SEED).expect("seed world should be valid");
+        let market = world.snapshot().market;
+        assert_eq!(market.resource_name, "water ice");
+        let rows: Vec<_> = market
+            .rows
+            .iter()
+            .map(|row| {
+                (
+                    row.body_name.as_str(),
+                    row.flow,
+                    row.stock,
+                    row.price.value(),
+                )
+            })
+            .collect();
+        assert_eq!(
+            rows,
+            vec![
+                ("Earth", Flow::Produces { per_tick: 4 }, 1200, 25),
+                ("Earth Space Station", Flow::Uses { per_tick: 3 }, 60, 400),
+            ]
+        );
+        assert_eq!(market.last_delivery, None);
+    }
+
+    // MKT-011 / MKT-023: each tick the source fills, the sink empties, and the
+    // price is reported moving against the stock.
+    #[test]
+    fn test_each_tick_bodies_make_and_use_the_resource() {
+        let mut world = World::from_seed_json(SEED).expect("seed world should be valid");
+        world.markets[1].stock = 200;
+        world.advance_tick();
+        assert_eq!(stock(&world, "earth"), 1204);
+        assert_eq!(stock(&world, "earth-station"), 197);
+        let rows = world.snapshot().market.rows;
+        assert_eq!(
+            rows[0].trend,
+            Trend::Down,
+            "more ice at Earth: 25 became 24"
+        );
+        assert_eq!(
+            rows[1].trend,
+            Trend::Up,
+            "less at the station: 150 became 152"
+        );
+
+        world.markets[0].flow_per_tick = 0;
+        world.advance_tick();
+        assert_eq!(world.snapshot().market.rows[0].trend, Trend::Steady);
+    }
+
+    // MKT-030 / MKT-033 / MKT-034: a freighter loads at the cheap end, unloads
+    // at the dear end, and earns the price difference on every unit.
+    #[test]
+    fn test_a_freighter_moves_stock_and_earns_the_price_difference() {
+        let mut world = freighter_world();
+        let before = world.credits;
+
+        // Departure: 10 units leave Earth at Earth's price.
+        while !matches!(world.ships[0].state, ShipState::InTransit { .. }) {
+            world.advance_tick();
+        }
+        let view = world.snapshot();
+        assert_eq!(view.ships[0].cargo_units, Some(10));
+        let ticks_so_far = world.tick as u32;
+        // MKT-037: the body made its flow before the freighter loaded, and the
+        // price kept is that of the stock just before the units left (MKT-032).
+        assert_eq!(
+            world.cargo["ship1"].unit_cost.value(),
+            i64::from(30_000 / (1200 + 4 * ticks_so_far))
+        );
+        assert_eq!(stock(&world, "earth"), 1200 + 4 * ticks_so_far - 10);
+
+        let sink_before = stock(&world, "earth-station");
+        let credits_at_departure = world.credits;
+        let tick_at_departure = world.tick;
+        let arrived_at = run_to_next_arrival(&mut world);
+        assert_eq!(arrived_at, "earth-station");
+        let ticks_in_transit = (world.tick - tick_at_departure) as u32;
+
+        let delivery = world
+            .snapshot()
+            .market
+            .last_delivery
+            .expect("a delivery was made");
+        assert_eq!(delivery.ship_name, "Ship 1");
+        assert_eq!(delivery.body_name, "Earth Space Station");
+        assert_eq!(delivery.units, 10);
+        assert_eq!(
+            delivery.sold_at.value(),
+            400,
+            "the station is at its ceiling"
+        );
+        assert_eq!(
+            delivery.earned.value(),
+            (delivery.sold_at.value() - delivery.bought_at.value()) * 10
+        );
+        assert!(delivery.bought_at.value() < 30, "Earth is cheap");
+        assert_eq!(
+            world.snapshot().ships[0].cargo_units,
+            None,
+            "the hold is empty"
+        );
+        // The station used 3 a tick meanwhile, then received the 10 units.
+        assert_eq!(
+            stock(&world, "earth-station"),
+            sink_before - 3 * ticks_in_transit + 10
+        );
+        // In transit the ship pays its maintenance each tick (25 for these
+        // blocks) and is credited the delivery: nothing else moves the credits.
+        assert_eq!(
+            world.credits.value() - credits_at_departure.value(),
+            delivery.earned.value() - 25 * i64::from(ticks_in_transit)
+        );
+        assert!(
+            before.value() > credits_at_departure.value(),
+            "fuel was paid at departure"
+        );
+    }
+
+    // MKT-034: a freighter earns no fare; a passenger ship still earns its fare.
+    #[test]
+    fn test_freight_earns_the_margin_and_passengers_keep_the_fare() {
+        let mut passenger = World::from_seed_json(SEED).expect("seed world should be valid");
+        let line_id = passenger.lines[0].id.clone();
+        passenger
+            .assign_ship_to_line("ship1", &line_id)
+            .expect("assign");
+        let mut freighter = freighter_world();
+
+        run_to_next_arrival(&mut passenger);
+        run_to_next_arrival(&mut freighter);
+
+        // Same ship, same costs: the two differ only by what the arrival paid.
+        let fare = 1000;
+        let margin = freighter
+            .snapshot()
+            .market
+            .last_delivery
+            .expect("delivered")
+            .earned
+            .value();
+        assert_eq!(
+            freighter.credits.value() - passenger.credits.value(),
+            margin - fare
+        );
+        assert_eq!(passenger.snapshot().market.last_delivery, None);
+    }
+
+    // MKT-030: on a leg where the resource is not dearer at the destination,
+    // the freighter leaves empty and its arrival pays nothing.
+    #[test]
+    fn test_a_freighter_travels_empty_when_the_leg_does_not_pay() {
+        let mut world = freighter_world();
+        run_to_next_arrival(&mut world);
+        let after_first = world.credits;
+        let first = world.snapshot().market.last_delivery;
+
+        // Back toward Earth: the station is dearer than Earth, so nothing is loaded.
+        while !matches!(world.ships[0].state, ShipState::InTransit { .. }) {
+            world.advance_tick();
+        }
+        assert_eq!(world.snapshot().ships[0].cargo_units, None);
+        let arrived_at = run_to_next_arrival(&mut world);
+        assert_eq!(arrived_at, "earth");
+
+        assert_eq!(
+            world.snapshot().market.last_delivery,
+            first,
+            "no new delivery"
+        );
+        assert!(
+            world.credits.value() < after_first.value(),
+            "only costs since"
+        );
+    }
+
+    // MKT-020: enough deliveries bring the dear price down — the market answers.
+    #[test]
+    fn test_deliveries_bring_the_price_down_at_the_destination() {
+        let mut world = freighter_world();
+        // A 60-unit hold on an engine strong enough to keep the trip short:
+        // it brings more than the station uses meanwhile.
+        world.ships[0].payload.payload_id = "freight-3".into();
+        world.ships[0].engine.engine_id = "plasma-mk1".into();
+        let dear = world.snapshot().market.rows[1].price.value();
+        for _ in 0..6 {
+            run_to_next_arrival(&mut world);
+        }
+        let now = world.snapshot().market.rows[1].price.value();
+        assert!(now < dear, "from {dear} to {now}");
+    }
+
+    // MKT-037 / MKT-032: two freighters leaving in one tick load in fleet
+    // order, and the second pays the price the first one's loading left.
+    #[test]
+    fn test_freighters_leaving_together_load_in_fleet_order() {
+        let mut world = two_freighters();
+        world.markets[0].stock = 310;
+        world.markets[0].flow_per_tick = 0;
+
+        while !matches!(world.ships[0].state, ShipState::InTransit { .. }) {
+            world.advance_tick();
+        }
+
+        // 310 units price at 96; after 10 leave, 300 price at 100.
+        assert_eq!(world.cargo["ship1"].unit_cost.value(), 96);
+        assert_eq!(world.cargo["ship2"].unit_cost.value(), 100);
+        assert_eq!(stock(&world, "earth"), 290);
+    }
+
+    /// A freighter world with a second identical freighter, both on the line.
+    fn two_freighters() -> World {
+        let mut world = freighter_world();
+        let mut second = world.ships[0].clone();
+        second.id = "ship2".into();
+        second.name = "Ship 2".into();
+        world.ships.push(second);
+        world
+    }
+
+    // MKT-037 / MKT-034 / MKT-041: two freighters arriving in one tick unload
+    // in fleet order; each sells at the price before its own units are added,
+    // and the latest delivery is the last one.
+    #[test]
+    fn test_freighters_arriving_together_unload_in_fleet_order() {
+        let mut world = two_freighters();
+        world.markets[0].stock = 310;
+        world.markets[0].flow_per_tick = 0;
+        world.markets[1].stock = 200;
+        world.markets[1].flow_per_tick = 0;
+
+        run_to_next_arrival(&mut world);
+
+        // 200 units price at 150: Ship 1 sold there. Its 10 units make 210,
+        // priced at 142: Ship 2 sold there — not at 136, the price after its own.
+        let latest = world.snapshot().market.last_delivery.expect("delivered");
+        assert_eq!(latest.ship_name, "Ship 2");
+        assert_eq!(latest.sold_at.value(), 142);
+        assert_eq!(latest.bought_at.value(), 100);
+        assert_eq!(latest.earned.value(), 420);
+        assert_eq!(stock(&world, "earth-station"), 220);
+    }
+
+    // MKT-035 / MKT-012: when the price fell below the loaded price during the
+    // leg, the delivery is credited nothing — and what a full body cannot take is lost.
+    #[test]
+    fn test_a_delivery_into_a_glut_earns_nothing_and_overflows() {
+        let mut world = freighter_world();
+        while !matches!(world.ships[0].state, ShipState::InTransit { .. }) {
+            world.advance_tick();
+        }
+        world.markets[1].stock = 1995;
+        world.markets[1].flow_per_tick = 0;
+        let credits_before = world.credits;
+        let tick_before = world.tick;
+
+        run_to_next_arrival(&mut world);
+
+        let delivery = world.snapshot().market.last_delivery.expect("delivered");
+        assert_eq!(delivery.units, 10, "every unit carried is reported");
+        assert_eq!(delivery.sold_at.value(), 20);
+        assert_eq!(delivery.earned.value(), 0);
+        assert_eq!(stock(&world, "earth-station"), 2000, "the excess is lost");
+        let ticks = (world.tick - tick_before) as i64;
+        assert_eq!(world.credits.value(), credits_before.value() - 25 * ticks);
+    }
+
+    // MKT-036: a freighter unassigned mid-leg still unloads and is credited, then parks.
+    #[test]
+    fn test_a_freighter_unassigned_mid_leg_still_delivers() {
+        let mut world = freighter_world();
+        while !matches!(world.ships[0].state, ShipState::InTransit { .. }) {
+            world.advance_tick();
+        }
+        world.unassign_ship("ship1").expect("unassign in transit");
+
+        run_to_next_arrival(&mut world);
+
+        assert!(matches!(world.ships[0].state, ShipState::IdleAtBody { .. }));
+        let delivery = world.snapshot().market.last_delivery.expect("delivered");
+        assert_eq!(delivery.units, 10);
+        assert!(delivery.earned.value() > 0);
+        assert_eq!(world.snapshot().ships[0].cargo_units, None);
+    }
+
+    // MKT-030: equal prices do not pay, and neither does a stop that trades nothing.
+    #[test]
+    fn test_a_freighter_leaves_empty_when_prices_are_equal_or_a_stop_trades_nothing() {
+        let mut level = freighter_world();
+        for market in &mut level.markets {
+            market.stock = 300;
+            market.flow_per_tick = 0;
+        }
+        while !matches!(level.ships[0].state, ShipState::InTransit { .. }) {
+            level.advance_tick();
+        }
+        assert_eq!(level.snapshot().ships[0].cargo_units, None);
+        assert_eq!(stock(&level, "earth"), 300);
+
+        let mut one_sided = freighter_world();
+        one_sided.markets.pop();
+        while !matches!(one_sided.ships[0].state, ShipState::InTransit { .. }) {
+            one_sided.advance_tick();
+        }
+        assert_eq!(one_sided.snapshot().ships[0].cargo_units, None);
+    }
+
+    // MKT-023 / SAV-011: a price on the move is reported the same after a load.
+    #[test]
+    fn test_a_moving_price_is_reported_the_same_after_a_load() {
+        let mut world = World::from_seed_json(SEED).expect("seed world should be valid");
+        world.markets[1].stock = 200;
+        world.advance_tick();
+        assert_eq!(world.snapshot().market.rows[1].trend, Trend::Up);
+
+        let json = serde_json::to_string(&world.to_save()).expect("serializes");
+        let loaded = World::from_save(serde_json::from_str(&json).expect("parses")).expect("loads");
+        assert_eq!(loaded.snapshot().market.rows[1].trend, Trend::Up);
+    }
+
+    // MKT-014: a game does not start on figures the price rule cannot work with.
+    #[test]
+    fn test_incoherent_market_figures_are_refused() {
+        let coherent = World::from_seed_json(SEED).expect("seed world should be valid");
+        assert!(coherent.validate().is_ok());
+        let breakers: Vec<fn(&mut World)> = vec![
+            |world| world.config.market.target_stock = 0,
+            |world| world.config.market.max_stock = 0,
+            |world| world.config.market.min_price = -1,
+            |world| world.config.market.min_price = world.config.market.max_price + 1,
+        ];
+        for breaker in breakers {
+            let mut world = coherent.clone();
+            // Keep the stocks legal so only the figures are at fault.
+            for market in &mut world.markets {
+                market.stock = 0;
+            }
+            breaker(&mut world);
+            let refused = format!("{:#}", world.validate().expect_err("refused"));
+            assert!(
+                refused.contains("market figures are incoherent"),
+                "{refused}"
+            );
+        }
+    }
+
+    // MKT-013: units held by a passenger ship, or bound for a body that does
+    // not trade, are refused — at the start of a game as on a load.
+    #[test]
+    fn test_a_hold_needs_a_freighter_bound_for_a_market() {
+        let hold = crate::context::economy::Cargo {
+            units: 1,
+            unit_cost: Credits::new(1),
+        };
+        let mut in_transit = freighter_world();
+        while !matches!(in_transit.ships[0].state, ShipState::InTransit { .. }) {
+            in_transit.advance_tick();
+        }
+        assert!(in_transit.validate().is_ok(), "a real hold is fine");
+
+        let mut passenger = in_transit.clone();
+        passenger.ships[0].payload.payload_id = "passenger-1".into();
+        let refused = format!("{:#}", passenger.validate().expect_err("refused"));
+        assert!(
+            refused.contains("is not a freighter in transit to a market"),
+            "{refused}"
+        );
+
+        let mut nowhere = in_transit.clone();
+        nowhere.markets.pop();
+        nowhere.cargo.insert("ship1".into(), hold);
+        let refused = format!("{:#}", nowhere.validate().expect_err("refused"));
+        assert!(
+            refused.contains("is not a freighter in transit to a market"),
+            "{refused}"
+        );
+    }
+
+    // SAV-011: cargo in a hold and the latest delivery survive a save.
+    #[test]
+    fn test_cargo_and_the_latest_delivery_survive_a_save() {
+        let mut world = freighter_world();
+        // One full delivery, then on to the next leg that pays, saved mid-leg
+        // with units in the hold.
+        run_to_next_arrival(&mut world);
+        run_to_next_arrival(&mut world);
+        while world.snapshot().ships[0].cargo_units.is_none() {
+            world.advance_tick();
+        }
+        let json = serde_json::to_string(&world.to_save()).expect("serializes");
+        let mut loaded =
+            World::from_save(serde_json::from_str(&json).expect("parses")).expect("loads");
+        assert_eq!(loaded.snapshot().ships[0].cargo_units, Some(10));
+        assert_eq!(loaded.snapshot().market, world.snapshot().market);
+        // SAV-015: the loaded game delivers exactly as the saved one would have.
+        run_to_next_arrival(&mut world);
+        run_to_next_arrival(&mut loaded);
+        assert_eq!(loaded.snapshot(), world.snapshot());
+
+        let mut tampered = world.to_save();
+        tampered.world.cargo.insert(
+            "ship9".into(),
+            crate::context::economy::Cargo {
+                units: 1,
+                unit_cost: Credits::new(1),
+            },
+        );
+        let refused = format!("{:#}", World::from_save(tampered).expect_err("refused"));
+        assert!(
+            refused.contains("is not a freighter in transit to a market"),
+            "{refused}"
+        );
+
+        // A hold on a ship that is not in transit is refused too.
+        let mut parked = World::from_seed_json(SEED).expect("valid").to_save();
+        parked.world.ships[0].payload.payload_id = "freight-1".into();
+        parked.world.cargo.insert(
+            "ship1".into(),
+            crate::context::economy::Cargo {
+                units: 1,
+                unit_cost: Credits::new(1),
+            },
+        );
+        let refused = format!("{:#}", World::from_save(parked).expect_err("refused"));
+        assert!(
+            refused.contains("is not a freighter in transit to a market"),
+            "{refused}"
+        );
+    }
+
+    // MKT-013: a market at a body that does not exist, or a second one at the
+    // same body, is refused when the world is checked.
+    #[test]
+    fn test_a_market_needs_one_known_body() {
+        let mut saved = World::from_seed_json(SEED).expect("valid").to_save();
+        saved.world.markets[0].body_id = "mars".into();
+        let refused = format!("{:#}", World::from_save(saved).expect_err("refused"));
+        assert!(
+            refused.contains("market references unknown body"),
+            "{refused}"
+        );
+
+        let mut saved = World::from_seed_json(SEED).expect("valid").to_save();
+        let twin = saved.world.markets[0].clone();
+        saved.world.markets.push(twin);
+        let refused = format!("{:#}", World::from_save(saved).expect_err("refused"));
+        assert!(refused.contains("duplicate market"), "{refused}");
+
+        let mut saved = World::from_seed_json(SEED).expect("valid").to_save();
+        saved.world.markets[0].stock = 2001;
+        let refused = format!("{:#}", World::from_save(saved).expect_err("refused"));
+        assert!(refused.contains("holds more than a body can"), "{refused}");
     }
 }

@@ -57,8 +57,11 @@ fleet list shows each ship's blocks + age with a confirm-gated scrap.
 The game is saved by hand to a single slot and loaded back, paused
 (`docs/spec/save-game.md`).
 
-What's missing for V0: economy (stockpiles + prices + closed loop),
-multi-engine progression (Mk II+). The deferred engine pieces (intent
+One resource, water ice, trades between the two bodies: each holds a stock
+and a price inverse to it, and a freighter earns the price difference of
+what it delivers (`docs/spec/market.md`).
+
+V0's scope is built. After V0: multi-engine progression (Mk II+). The deferred engine pieces (intent
 log, worker offload) are tracked in `docs/spec/engine.md`.
 
 ---
@@ -90,8 +93,9 @@ src-tauri/src/
 │   ├── economy/
 │   │   ├── domain/
 │   │   │   ├── credits.rs              # Credits VO (add + spend; may go negative)
+│   │   │   ├── market.rs               # Market (stock + flow), PriceRule, Cargo, Trend
 │   │   │   └── mod.rs
-│   │   └── mod.rs                      # re-exports Credits
+│   │   └── mod.rs                      # re-exports Credits, Market, PriceRule, Cargo, Trend
 │   ├── fleet/                          # ★ Ship aggregate + build/scrap + balance
 │   │   ├── domain/                     # tier, engine, payload, ship, config (pure)
 │   │   ├── application/error.rs        # FleetError (build/scrap typed errors)
@@ -357,11 +361,11 @@ These are **knowingly off-gold** and tracked here so future sessions
 don't try to "fix" them piecemeal. They land properly when the
 matching spec runs.
 
-| Deviation                                                                                                          | Gold target                                                                    | Trigger to fix                                          |
-| ------------------------------------------------------------------------------------------------------------------ | ------------------------------------------------------------------------------ | ------------------------------------------------------- |
-| The gateway throws the typed refusal (`CommandRefused`); the refusal presenter lives in `infra/gateway/refusal.ts` | F27: the gateway returns `Result`, the presenter sits in `shared/presenter.ts` | A second gateway, or a refusal a view must branch on    |
-| `LogisticsError::TierTooLow` carries `tier` as `String`, not `fleet::Tier`                                         | `Tier` lives in `shared/domain/` (shared kernel)                               | DEBT-003                                                |
-| `TimeConfig` + `starting_credits` live in fleet's `BalanceConfig`                                                  | Scheduler/economy config in `shared/domain/`                                   | When a dedicated tick/economy config type is formalized |
+| Deviation                                                                                                          | Gold target                                                                    | Trigger to fix                                            |
+| ------------------------------------------------------------------------------------------------------------------ | ------------------------------------------------------------------------------ | --------------------------------------------------------- |
+| The gateway throws the typed refusal (`CommandRefused`); the refusal presenter lives in `infra/gateway/refusal.ts` | F27: the gateway returns `Result`, the presenter sits in `shared/presenter.ts` | A second gateway, or a refusal a view must branch on      |
+| `LogisticsError::TierTooLow` carries `tier` as `String`, not `fleet::Tier`                                         | `Tier` lives in `shared/domain/` (shared kernel)                               | DEBT-003                                                  |
+| `TimeConfig`, `EconomyConfig` and `MarketConfig` (the economy's own price figures) live in fleet's `BalanceConfig` | Scheduler/economy config in `shared/domain/`                                   | The second resource, which reshapes `MarketConfig` anyway |
 
 The fleet bounded context, `Ship`/`ShipState` migration, and the `Tier`
 enum landed with the Ship Builder spec (SHB) — the prototype scaffolding

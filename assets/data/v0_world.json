@@ -55,5 +55,17 @@
       "name": "Earth <-> Station Shuttle",
       "route_ids": ["earth-to-station", "station-to-earth"]
     }
+  ],
+  "markets": [
+    {
+      "body_id": "earth",
+      "stock": 1200,
+      "flow_per_tick": 4
+    },
+    {
+      "body_id": "earth-station",
+      "stock": 60,
+      "flow_per_tick": -3
+    }
   ]
 }

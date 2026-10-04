@@ -3,4 +3,4 @@
 
 pub mod domain;
 
-pub use domain::Credits;
+pub use domain::{Cargo, Credits, Market, PriceRule, Trend};

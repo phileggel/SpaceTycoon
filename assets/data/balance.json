@@ -22,6 +22,14 @@
       "payload": 14600
     }
   },
+  "market": {
+    "resource_name": "water ice",
+    "base_price": 100,
+    "target_stock": 300,
+    "min_price": 20,
+    "max_price": 400,
+    "max_stock": 2000
+  },
   "engines": [
     {
       "id": "chemical-mk1",

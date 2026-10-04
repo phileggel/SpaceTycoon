@@ -1,17 +1,17 @@
 # Price
 
-_TBD — fill when the `economy` spec lands._
+The unit price of the resource at a body. Rules: [`docs/spec/market.md`](../../spec/market.md)
+(MKT-020 to MKT-022).
 
 [← Runtime state](README.md) · [← Codex](../README.md)
 
-## Skeleton
+## Where it lives
 
-- **Owner BC**: `economy`
-- **Keyed by**: ([`BodyId`](../identifiers/body-id.md), [`ResourceId`](../identifiers/resource-id.md))
-- **Currency**: `Credits` per `Tonnage`
+- **Owner BC**: `economy` — `PriceRule` in `src-tauri/src/context/economy/domain/market.rs`
+- **Keyed by**: [`BodyId`](../identifiers/body-id.md); V0 has one resource
+- **Currency**: `Credits` per unit
 
-## Open questions
-
-- Equilibrium model — naive (function of stockpile) or with smoothing?
-- Update cadence — every tick, or on stockpile-change events?
-- Floor / ceiling values?
+The price is not stored: it is a function of the body's stock — the base price
+times the target stock, divided by the stock, between a floor and a ceiling —
+so it changes whenever the stock does. The four figures are in
+`assets/data/balance.json`.

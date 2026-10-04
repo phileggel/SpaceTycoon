@@ -10,8 +10,25 @@ use super::payload::PayloadSpec;
 pub struct BalanceConfig {
     pub time: TimeConfig,
     pub economy: EconomyConfig,
+    /// How the resource is priced and stocked (MKT-020, MKT-011).
+    pub market: MarketConfig,
     pub engines: Vec<EngineSpec>,
     pub payloads: Vec<PayloadSpec>,
+}
+
+/// The numbers of the resource market (MKT). Plain figures; the price rule
+/// itself is the economy context's.
+#[derive(Debug, Clone, Default, Deserialize, Serialize, PartialEq, Eq, specta::Type)]
+pub struct MarketConfig {
+    /// The resource's display name.
+    pub resource_name: String,
+    /// The unit price at the target stock.
+    pub base_price: i64,
+    pub target_stock: u32,
+    pub min_price: i64,
+    pub max_price: i64,
+    /// The most a body can hold.
+    pub max_stock: u32,
 }
 
 #[derive(Debug, Clone, Default, Deserialize, Serialize, PartialEq, Eq, specta::Type)]

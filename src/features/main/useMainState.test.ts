@@ -24,6 +24,7 @@ import type {
   Cadence,
   EligibilityBlocker,
   FleetShip,
+  MarketRow,
   SimSpeed,
   WorldSnapshot,
 } from "@/infra/gateway/world";
@@ -32,7 +33,10 @@ import {
   blockerParams,
   blockerReason,
   formatCredits,
+  lastDelivery,
   loadWarning,
+  marketFlow,
+  marketTrend,
   saveSlotStatus,
   shipEngineLabel,
   shipPayloadLabel,
@@ -91,6 +95,7 @@ function makeShip(state: FleetShip["state"], flags: Partial<FleetShip> = {}): Fl
   return {
     line_id: lineId,
     line_name: lineId === null ? null : named(lineId),
+    cargo_units: null,
     activity: activityOf(state),
     can_scrap: lineId === null,
     can_unassign: lineId !== null,
@@ -135,6 +140,11 @@ function makeSnapshot(overrides: Partial<WorldSnapshot> = {}): WorldSnapshot {
     ships: [makeShip({ kind: "IdleAtBody", body_id: "earth" })],
     engine_catalog: [],
     payload_catalog: [],
+    market: {
+      resource_name: "water ice",
+      rows: [],
+      last_delivery: null,
+    },
     lines: [
       { id: "line-alpha", name: "Alpha Loop", route_ids: ["r1"], leg_count: 1, ship_names: [] },
       { id: "line-beta", name: "Beta Circuit", route_ids: ["r1"], leg_count: 1, ship_names: [] },
@@ -161,6 +171,61 @@ beforeEach(() => {
 });
 
 // ── shipStatus ──────────────────────────────────────────────────────────────
+
+describe("market wording", () => {
+  const row = (flow: MarketRow["flow"], trend: MarketRow["trend"]): MarketRow => ({
+    body_id: "earth",
+    body_name: "Earth",
+    flow,
+    stock: 100,
+    price: 40,
+    trend,
+  });
+
+  it("MKT-060: says what a body makes or uses each tick", () => {
+    expect(marketFlow(row({ kind: "produces", per_tick: 4 }, "steady"))).toEqual({
+      key: "main.market.flow-produces",
+      params: { perTick: 4 },
+    });
+    expect(marketFlow(row({ kind: "uses", per_tick: 3 }, "steady"))).toEqual({
+      key: "main.market.flow-uses",
+      params: { perTick: 3 },
+    });
+    expect(marketFlow(row({ kind: "none" }, "steady"))).toEqual({ key: "main.market.flow-none" });
+  });
+
+  it("MKT-061: marks a price that moved, and nothing for a steady one", () => {
+    expect(marketTrend(row({ kind: "none" }, "up"))?.labelKey).toBe("main.market.trend-up");
+    expect(marketTrend(row({ kind: "none" }, "down"))?.labelKey).toBe("main.market.trend-down");
+    expect(marketTrend(row({ kind: "none" }, "steady"))).toBeNull();
+  });
+
+  it("MKT-062: words the latest delivery from what was sent, and nothing when there is none", () => {
+    expect(lastDelivery({ resource_name: "water ice", rows: [], last_delivery: null })).toBeNull();
+    expect(
+      lastDelivery({
+        resource_name: "water ice",
+        rows: [],
+        last_delivery: {
+          ship_name: "Ship 2",
+          body_name: "Earth Space Station",
+          units: 50,
+          bought_at: 40,
+          sold_at: 310,
+          earned: 13500,
+        },
+      })?.params,
+    ).toEqual({
+      shipName: "Ship 2",
+      units: 50,
+      resource: "water ice",
+      bodyName: "Earth Space Station",
+      boughtAt: "$40",
+      soldAt: "$310",
+      earned: "$13,500",
+    });
+  });
+});
 
 describe("save slot wording", () => {
   it("SAV-060: says what the slot holds", () => {
@@ -612,6 +677,7 @@ describe("ship block presenters", () => {
     state: { kind: "IdleAtBody", body_id: "earth" },
     line_id: null,
     line_name: null,
+    cargo_units: null,
     activity: { kind: "idle", body_name: "Earth" },
     can_scrap: true,
     can_unassign: false,

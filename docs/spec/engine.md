@@ -130,7 +130,8 @@ game-time quantum. Changing speed changes the _real-time cadence_ between ticks,
 never the size of a tick.
 
 **ENG-022 — Tick derives automatic effects (backend)**: arrivals + fares,
-per-tick maintenance + fuel, block aging, and dwell → departure are all derived
+per-tick maintenance + fuel, block aging, dwell → departure, and the market's
+flows, loadings and deliveries (MKT-037) are all derived
 by `World::advance()` from current state. No automatic effect is supplied from
 outside the world.
 

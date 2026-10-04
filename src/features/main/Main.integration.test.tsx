@@ -93,6 +93,7 @@ function makeShip(state: FleetShip["state"], flags: Partial<FleetShip> = {}): Fl
   return {
     line_id: lineId,
     line_name: lineId === null ? null : named(lineId),
+    cargo_units: null,
     activity: activityOf(state),
     can_scrap: lineId === null,
     can_unassign: lineId !== null,
@@ -137,6 +138,11 @@ function makeSnapshot(overrides: Partial<WorldSnapshot> = {}): WorldSnapshot {
     ships: [makeShip({ kind: "IdleAtBody", body_id: "earth" })],
     engine_catalog: [],
     payload_catalog: [],
+    market: {
+      resource_name: "water ice",
+      rows: [],
+      last_delivery: null,
+    },
     lines: [
       { id: "line-alpha", name: "Alpha Loop", route_ids: ["r1"], leg_count: 1, ship_names: [] },
       { id: "line-beta", name: "Beta Circuit", route_ids: ["r1"], leg_count: 1, ship_names: [] },
@@ -634,6 +640,124 @@ describe("Main component", () => {
     expect(await screen.findByRole("alert")).toHaveTextContent(
       "The ship is at Moon, which is not a stop on this line.",
     );
+  });
+
+  // ── Market (MKT-060 to MKT-063) ───────────────────────────────────────────
+
+  it("MKT-060 / MKT-061: the market panel shows each body's flow, stock and price as sent", async () => {
+    const snapshot = makeSnapshot({
+      market: {
+        resource_name: "water ice",
+        rows: [
+          {
+            body_id: "earth",
+            body_name: "Terra",
+            flow: { kind: "produces", per_tick: 4 },
+            stock: 1140,
+            price: 42,
+            trend: "up",
+          },
+          {
+            body_id: "earth-station",
+            body_name: "High Dock",
+            flow: { kind: "uses", per_tick: 3 },
+            stock: 110,
+            price: 190,
+            trend: "down",
+          },
+          {
+            body_id: "moon",
+            body_name: "Luna",
+            flow: { kind: "none" },
+            stock: 0,
+            price: 400,
+            trend: "steady",
+          },
+        ],
+        last_delivery: null,
+      },
+    });
+    vi.mocked(gateway.getWorldSnapshot).mockResolvedValue(snapshot);
+
+    render(<Main />);
+
+    const panel = await screen.findByTestId("main-market");
+    expect(panel).toHaveTextContent("Market — water ice");
+    const earth = screen.getByTestId("main-market-row-earth");
+    expect(earth).toHaveTextContent("Terra");
+    expect(earth).toHaveTextContent("Produces 4 / tick");
+    expect(earth).toHaveTextContent("1,140");
+    expect(earth).toHaveTextContent("$42");
+    expect(screen.getByTestId("main-market-trend-earth")).toHaveAccessibleName("rising");
+    expect(screen.getByTestId("main-market-trend-earth")).toHaveTextContent("▲");
+
+    const station = screen.getByTestId("main-market-row-earth-station");
+    expect(station).toHaveTextContent("High Dock");
+    expect(station).toHaveTextContent("Uses 3 / tick");
+    expect(screen.getByTestId("main-market-trend-earth-station")).toHaveAccessibleName("falling");
+    expect(screen.getByTestId("main-market-trend-earth-station")).toHaveTextContent("▼");
+    expect(station).toHaveTextContent("110");
+    expect(station).toHaveTextContent("$190");
+    // The rows come in the order the backend sent them.
+    const order = within(panel)
+      .getAllByRole("row")
+      .slice(1)
+      .map((row) => row.getAttribute("data-testid"));
+    expect(order).toEqual([
+      "main-market-row-earth",
+      "main-market-row-earth-station",
+      "main-market-row-moon",
+    ]);
+
+    expect(screen.getByTestId("main-market-row-moon")).toHaveTextContent("No flow");
+    expect(screen.queryByTestId("main-market-trend-moon")).not.toBeInTheDocument();
+    expect(screen.queryByTestId("main-market-delivery")).not.toBeInTheDocument();
+  });
+
+  it("MKT-062: the latest delivery is worded from the figures the backend sent", async () => {
+    // Figures no rule would give (310 − 40 on 50 units is not 13,499) and a
+    // resource of another name: nothing here can be worked out by the view.
+    const snapshot = makeSnapshot({
+      ships: [makeShip({ kind: "IdleAtBody", body_id: "earth" }, { cargo_units: 7 })],
+      market: {
+        resource_name: "helium-3",
+        rows: [],
+        last_delivery: {
+          ship_name: "Ship 2",
+          body_name: "Earth Space Station",
+          units: 50,
+          bought_at: 40,
+          sold_at: 310,
+          earned: 13499,
+        },
+      },
+    });
+    vi.mocked(gateway.getWorldSnapshot).mockResolvedValue(snapshot);
+
+    render(<Main />);
+
+    expect(await screen.findByTestId("main-market-delivery")).toHaveTextContent(
+      "Last delivery: Ship 2 sold 50 helium-3 at Earth Space Station — bought at $40, sold at $310, earned $13,499",
+    );
+    expect(screen.getByTestId("main-market")).toHaveTextContent("Market — helium-3");
+    expect(screen.getByTestId("main-ship-cargo-ship1")).toHaveTextContent("Carrying 7 helium-3");
+  });
+
+  it("MKT-063: a ship card says what the ship carries, and nothing when its hold is empty", async () => {
+    const snapshot = makeSnapshot({
+      ships: [
+        makeShip({ kind: "IdleAtBody", body_id: "earth" }, { cargo_units: 10 }),
+        { ...makeShip({ kind: "IdleAtBody", body_id: "earth" }), id: "ship2", name: "Second" },
+      ],
+    });
+    vi.mocked(gateway.getWorldSnapshot).mockResolvedValue(snapshot);
+
+    render(<Main />);
+
+    expect(await screen.findByTestId("main-ship-cargo-ship1")).toHaveTextContent(
+      "Carrying 10 water ice",
+    );
+    expect(screen.queryByTestId("main-ship-cargo-ship2")).not.toBeInTheDocument();
   });
 
   // ── Save and load (SAV-060 to SAV-062) ───────────────────────────────────

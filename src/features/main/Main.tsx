@@ -3,11 +3,13 @@ import { SpaceCanvas } from "@/features/space_view";
 import { t } from "@/infra/i18n";
 import { logger } from "@/infra/logger";
 import { formatList } from "@/ui/format/list";
-import { useEffect, useState } from "react";
+import { useEffect, useRef, useState } from "react";
 import {
   blockerParams,
   blockerReason,
   formatCredits,
+  loadWarning,
+  saveSlotStatus,
   shipEngineLabel,
   shipPayloadLabel,
   shipStatus,
@@ -18,6 +20,9 @@ export function Main() {
   const {
     world,
     failure,
+    saveSlot,
+    save,
+    load,
     isBusy,
     simSpeed,
     speeds,
@@ -36,6 +41,7 @@ export function Main() {
   // only says when it opens and closes (SHB-066). Both calls catch their own
   // failure and show it in the error alert, so the promises are not awaited.
   const [buildOpen, setBuildOpen] = useState(false);
+  const [confirmingLoad, setConfirmingLoad] = useState(false);
   const openBuild = () => {
     void beginBuild();
     setBuildOpen(true);
@@ -53,6 +59,9 @@ export function Main() {
       isMounted = false;
     };
   }, [refresh]);
+
+  // The line under the header: what the slot holds, or what a confirmed load will do.
+  const saveLine = saveSlot && (confirmingLoad ? loadWarning(saveSlot) : saveSlotStatus(saveSlot));
 
   return (
     <section className="mx-auto flex w-full max-w-5xl flex-col gap-6 px-6 py-8">
@@ -98,8 +107,29 @@ export function Main() {
               ))}
             </div>
           )}
+          {saveSlot && (
+            <SaveControl
+              canLoad={saveSlot.can_load}
+              isBusy={isBusy}
+              confirming={confirmingLoad}
+              onConfirming={setConfirmingLoad}
+              onSave={save}
+              onLoad={load}
+            />
+          )}
         </div>
       </header>
+
+      {saveLine && (
+        <p
+          id="main-save-status"
+          data-testid="main-save-status"
+          role="status"
+          className="text-right text-xs text-slate-400"
+        >
+          {t(saveLine.key, saveLine.params)}
+        </p>
+      )}
 
       {failure && (
         <p
@@ -311,6 +341,108 @@ export function Main() {
         <p className="text-slate-300">{t("main.world.loading")}</p>
       )}
     </section>
+  );
+}
+
+/**
+ * Save and load, beside the speed control. Loading replaces the running game,
+ * so the first click only arms it (SAV-061); the line under the header says
+ * what a confirm will do.
+ */
+function SaveControl({
+  canLoad,
+  isBusy,
+  confirming,
+  onConfirming,
+  onSave,
+  onLoad,
+}: {
+  canLoad: boolean;
+  isBusy: boolean;
+  confirming: boolean;
+  onConfirming: (confirming: boolean) => void;
+  onSave: () => void;
+  onLoad: () => void;
+}) {
+  const button =
+    "px-3 py-2 text-sm font-semibold text-slate-300 hover:bg-white/10 disabled:cursor-not-allowed disabled:text-slate-600";
+  // Keyboard focus follows the swap between Load and its confirmation: the
+  // button that had it is unmounted each time.
+  const loadButton = useRef<HTMLButtonElement>(null);
+  const confirmButton = useRef<HTMLButtonElement>(null);
+  const mounted = useRef(false);
+  const owesFocus = useRef(false);
+  // biome-ignore lint/correctness/useExhaustiveDependencies: a swap is what `confirming` signals.
+  useEffect(() => {
+    if (mounted.current) owesFocus.current = true;
+    mounted.current = true;
+  }, [confirming]);
+  // Load comes back disabled while a load is in flight: focus waits for it.
+  // biome-ignore lint/correctness/useExhaustiveDependencies: re-run when a button may have become focusable.
+  useEffect(() => {
+    const target = (confirming ? confirmButton : loadButton).current;
+    if (!owesFocus.current || !target || target.disabled) return;
+    target.focus();
+    owesFocus.current = false;
+  }, [confirming, isBusy, canLoad]);
+  return (
+    // biome-ignore lint/a11y/useSemanticElements: a fieldset would restyle the header; the group role carries the same meaning.
+    <div
+      className="flex items-stretch overflow-hidden border border-white/20"
+      role="group"
+      aria-label={t("main.save.group-label")}
+    >
+      <button
+        id="main-save"
+        data-testid="main-save"
+        className={button}
+        disabled={isBusy}
+        onClick={onSave}
+        type="button"
+      >
+        {t("main.save.save")}
+      </button>
+      {confirming ? (
+        <>
+          <button
+            ref={confirmButton}
+            id="main-load-confirm"
+            data-testid="main-load-confirm"
+            className="bg-accent px-3 py-2 text-sm font-semibold text-deep disabled:cursor-not-allowed disabled:opacity-50"
+            aria-describedby="main-save-status"
+            disabled={isBusy}
+            onClick={() => {
+              onConfirming(false);
+              onLoad();
+            }}
+            type="button"
+          >
+            {t("main.save.load-confirm")}
+          </button>
+          <button
+            id="main-load-cancel"
+            data-testid="main-load-cancel"
+            className={button}
+            onClick={() => onConfirming(false)}
+            type="button"
+          >
+            {t("main.save.load-cancel")}
+          </button>
+        </>
+      ) : (
+        <button
+          ref={loadButton}
+          id="main-load"
+          data-testid="main-load"
+          className={button}
+          disabled={isBusy || !canLoad}
+          onClick={() => onConfirming(true)}
+          type="button"
+        >
+          {t("main.save.load")}
+        </button>
+      )}
+    </div>
   );
 }
 

@@ -65,6 +65,13 @@ async fn run(
                 loop {
                     tokio::select! {
                         _ = ticker.tick() => {
+                            // The speed changed while this tick was due: issue
+                            // nothing at the old cadence. A pause — or a load,
+                            // which pauses first (SAV-026) — then gets no tick
+                            // from here.
+                            if speed_rx.has_changed().unwrap_or(true) {
+                                break;
+                            }
                             if actor_tx.send(WorldCommand::AdvanceTick).await.is_err() {
                                 return;
                             }

@@ -4,7 +4,7 @@ use tokio::sync::{mpsc, oneshot, watch};
 use super::actor::WorldCommand;
 use super::error::{TickWorldError, TickWorldTask};
 use super::speed::{change_speed, Cadence, SimSpeed, SpeedControl, TickRates};
-use super::world::WorldSnapshot;
+use super::world::{SavedGame, World, WorldSnapshot};
 use crate::context::fleet::BuildPreview;
 
 /// App-managed handle to the engine. Holds only senders — the `World` lives
@@ -43,6 +43,51 @@ impl TickWorldState {
             .ok_or_else(scheduler_gone)
     }
 
+    /// The game as it would be saved now, read by the looper between two
+    /// messages (SAV-010).
+    pub async fn export(&self) -> Result<SavedGame, TickWorldTask> {
+        let (reply, rx) = oneshot::channel();
+        self.cmd_tx
+            .send(WorldCommand::Export { reply })
+            .await
+            .map_err(|_| looper_gone())?;
+        rx.await.map_err(|_| looper_gone())
+    }
+
+    /// Replace the running world with a loaded one (SAV-020). The world is
+    /// paused first, outside any build, so no tick lands on the loaded world
+    /// before the player picks a speed. Answers the cadence it now runs at.
+    pub async fn restore(&self, world: World) -> Result<Cadence, TickWorldTask> {
+        let paused = self
+            .change_cadence(|control| *control = SpeedControl::default())
+            .map_err(|_| TickWorldTask::UnknownError)?;
+        let (reply, rx) = oneshot::channel();
+        self.cmd_tx
+            .send(WorldCommand::Restore {
+                world: Box::new(world),
+                reply,
+            })
+            .await
+            .map_err(|_| looper_gone())?;
+        rx.await.map_err(|_| looper_gone())?;
+        Ok(paused)
+    }
+
+    /// The player picks a speed (ENG-030).
+    pub fn select_speed(&self, speed: SimSpeed) -> Result<Cadence, TickWorldError> {
+        self.change_cadence(|control| control.select(speed))
+    }
+
+    /// The player starts composing a ship (SHB-064).
+    pub fn begin_composing(&self) -> Result<Cadence, TickWorldError> {
+        self.change_cadence(SpeedControl::begin_build)
+    }
+
+    /// The player stops composing a ship (SHB-065).
+    pub fn end_composing(&self) -> Result<Cadence, TickWorldError> {
+        self.change_cadence(SpeedControl::end_build)
+    }
+
     /// Ask the looper for the current world; the typed internal error when it
     /// is gone.
     async fn snapshot(&self) -> Result<WorldSnapshot, TickWorldError> {
@@ -58,8 +103,12 @@ impl TickWorldState {
 /// The actor's channel is closed — the owning task is gone, which nothing
 /// recovers from. Log and map to the typed internal error.
 fn actor_gone() -> TickWorldError {
+    looper_gone().into()
+}
+
+fn looper_gone() -> TickWorldTask {
     tracing::error!("world actor unavailable");
-    TickWorldTask::UnknownError.into()
+    TickWorldTask::UnknownError
 }
 
 #[tauri::command]
@@ -176,7 +225,7 @@ pub fn set_sim_speed(
     state: State<'_, TickWorldState>,
     speed: SimSpeed,
 ) -> Result<Cadence, TickWorldError> {
-    state.change_cadence(|control| control.select(speed))
+    state.select_speed(speed)
 }
 
 /// The player starts composing a ship: the world pauses (SHB-064). Returns the
@@ -184,7 +233,7 @@ pub fn set_sim_speed(
 #[tauri::command]
 #[specta::specta]
 pub fn begin_build(state: State<'_, TickWorldState>) -> Result<Cadence, TickWorldError> {
-    state.change_cadence(SpeedControl::begin_build)
+    state.begin_composing()
 }
 
 /// The player leaves the build, built or cancelled: the speed selected before
@@ -194,7 +243,7 @@ pub fn begin_build(state: State<'_, TickWorldState>) -> Result<Cadence, TickWorl
 #[tauri::command]
 #[specta::specta]
 pub fn end_build(state: State<'_, TickWorldState>) -> Result<Cadence, TickWorldError> {
-    state.change_cadence(SpeedControl::end_build)
+    state.end_composing()
 }
 
 #[cfg(test)]

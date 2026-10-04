@@ -5,9 +5,11 @@ use crate::context::fleet::{
     ShipPayload, ShipState, ShipView, Tier,
 };
 use crate::context::logistics::{EligibilityBlocker, Line, LineEligibility, LogisticsError};
+use crate::use_cases::shared::{SaveGameError, SaveSlot};
 use crate::use_cases::tick_world::{
-    self, FleetShip, LineCard, SimSpeed, TickWorldError, World, WorldSnapshot,
+    self, FleetShip, LineCard, SimSpeed, TickWorldError, WorldSnapshot,
 };
+use crate::use_cases::{load_game, save_game};
 
 /// Create the Specta builder shared by the live Tauri runtime and the
 /// `generate_bindings` dev binary. Single source of truth for the
@@ -27,7 +29,6 @@ pub fn create_specta_builder() -> tauri_specta::Builder<tauri::Wry> {
         .typ::<PayloadSpec>()
         .typ::<BuildBlocker>()
         .typ::<BuildPreview>()
-        .typ::<World>()
         .typ::<Line>()
         .typ::<EligibilityBlocker>()
         .typ::<LineEligibility>()
@@ -38,6 +39,8 @@ pub fn create_specta_builder() -> tauri_specta::Builder<tauri::Wry> {
         .typ::<LineCard>()
         .typ::<WorldSnapshot>()
         .typ::<SimSpeed>()
+        .typ::<SaveSlot>()
+        .typ::<SaveGameError>()
         .commands(tauri_specta::collect_commands![
             tick_world::api::get_world_snapshot,
             tick_world::api::assign_ship_to_line,
@@ -48,5 +51,8 @@ pub fn create_specta_builder() -> tauri_specta::Builder<tauri::Wry> {
             tick_world::api::set_sim_speed,
             tick_world::api::begin_build,
             tick_world::api::end_build,
+            save_game::api::save_game,
+            save_game::api::get_save_slot,
+            load_game::api::load_game,
         ])
 }

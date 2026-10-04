@@ -9,3 +9,4 @@ collisions. Rules are referenced by `{TRIGRAM}-NNN` (e.g. `LIN-010`).
 | LIN     | Ship Lines   | Cyclic ship itineraries with auto-shuttle + assignment                                    | active   |
 | SHB     | Ship Builder | Engine + payload ship assembly and operating economy                                      | planning |
 | ENG     | Engine       | Simulation core: looper-owned World, intent messages, fixed tick, publish resulting world | active   |
+| SAV     | Save Game    | Manual save to a single slot and load back, with what is rejected                         | active   |

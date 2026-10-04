@@ -11,6 +11,9 @@ vi.mock("@/bindings", () => ({
     setSimSpeed: vi.fn(),
     beginBuild: vi.fn(),
     endBuild: vi.fn(),
+    saveGame: vi.fn(),
+    getSaveSlot: vi.fn(),
+    loadGame: vi.fn(),
   },
 }));
 
@@ -269,5 +272,32 @@ describe("world gateway", () => {
     });
 
     await expect(gateway.setSimSpeed("slow")).rejects.toThrow("UnknownError");
+  });
+
+  // ── save / load ───────────────────────────────────────────────────────────
+
+  it("saveGame resolves with the slot the backend answers", async () => {
+    const slot = { state: { kind: "saved", tick: 42 }, can_load: true } as const;
+    vi.mocked(commands.saveGame).mockResolvedValue({ status: "ok", data: slot });
+
+    await expect(gateway.saveGame()).resolves.toEqual(slot);
+  });
+
+  it("getSaveSlot resolves with the slot as it is", async () => {
+    const slot = { state: { kind: "empty" }, can_load: false } as const;
+    vi.mocked(commands.getSaveSlot).mockResolvedValue({ status: "ok", data: slot });
+
+    await expect(gateway.getSaveSlot()).resolves.toEqual(slot);
+  });
+
+  it("loadGame throws the typed refusal", async () => {
+    vi.mocked(commands.loadGame).mockResolvedValue({
+      status: "error",
+      error: { code: "SaveVersionUnknown", version: 99 },
+    });
+
+    await expect(gateway.loadGame()).rejects.toMatchObject({
+      refusal: { code: "SaveVersionUnknown", version: 99 },
+    });
   });
 });

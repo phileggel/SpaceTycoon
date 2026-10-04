@@ -14,6 +14,9 @@ vi.mock("@/infra/gateway/world", () => ({
   setSimSpeed: vi.fn(),
   beginBuild: vi.fn(),
   endBuild: vi.fn(),
+  saveGame: vi.fn(),
+  getSaveSlot: vi.fn(),
+  loadGame: vi.fn(),
 }));
 
 vi.mock("@/infra/logger", () => ({
@@ -152,6 +155,8 @@ describe("Main component", () => {
     vi.mocked(gateway.setSimSpeed).mockImplementation((speed) => Promise.resolve(cadence(speed)));
     vi.mocked(gateway.beginBuild).mockResolvedValue(cadence("pause"));
     vi.mocked(gateway.endBuild).mockResolvedValue(cadence("pause"));
+    // Nothing is saved unless a test says so.
+    vi.mocked(gateway.getSaveSlot).mockResolvedValue({ state: { kind: "empty" }, can_load: false });
   });
 
   // ── Initial load ────────────────────────────────────────────────────────
@@ -629,6 +634,189 @@ describe("Main component", () => {
     expect(await screen.findByRole("alert")).toHaveTextContent(
       "The ship is at Moon, which is not a stop on this line.",
     );
+  });
+
+  // ── Save and load (SAV-060 to SAV-062) ───────────────────────────────────
+
+  it("SAV-060: with nothing saved, the view says so and offers no load", async () => {
+    vi.mocked(gateway.getWorldSnapshot).mockResolvedValue(makeSnapshot());
+
+    render(<Main />);
+
+    expect(await screen.findByTestId("main-save-status")).toHaveTextContent("No saved game");
+    expect(screen.getByTestId("main-load")).toBeDisabled();
+    expect(screen.getByTestId("main-save")).toBeEnabled();
+  });
+
+  it("SAV-064: load is offered on the backend's verdict, not on what the slot looks like", async () => {
+    vi.mocked(gateway.getWorldSnapshot).mockResolvedValue(makeSnapshot());
+    vi.mocked(gateway.getSaveSlot).mockResolvedValue({
+      state: { kind: "saved", tick: 17 },
+      can_load: false,
+    });
+
+    render(<Main />);
+
+    expect(await screen.findByTestId("main-save-status")).toHaveTextContent(
+      "Game saved at tick 17",
+    );
+    expect(screen.getByTestId("main-load")).toBeDisabled();
+  });
+
+  it("SAV-060: saving shows the slot the backend answers", async () => {
+    vi.mocked(gateway.getWorldSnapshot).mockResolvedValue(makeSnapshot());
+    vi.mocked(gateway.saveGame).mockResolvedValue({
+      state: { kind: "saved", tick: 42 },
+      can_load: true,
+    });
+
+    render(<Main />);
+    fireEvent.click(await screen.findByTestId("main-save"));
+
+    await vi.waitFor(() =>
+      expect(screen.getByTestId("main-save-status")).toHaveTextContent("Game saved at tick 42"),
+    );
+    expect(screen.getByTestId("main-load")).toBeEnabled();
+  });
+
+  it("SAV-061: a load is asked for only after a confirmation that says what it replaces", async () => {
+    vi.mocked(gateway.getWorldSnapshot).mockResolvedValue(makeSnapshot());
+    vi.mocked(gateway.getSaveSlot).mockResolvedValue({
+      state: { kind: "saved", tick: 17 },
+      can_load: true,
+    });
+    vi.mocked(gateway.loadGame).mockResolvedValue(cadence("pause"));
+
+    render(<Main />);
+    await vi.waitFor(() => expect(screen.getByTestId("main-load")).toBeEnabled());
+    fireEvent.click(screen.getByTestId("main-load"));
+
+    expect(gateway.loadGame).not.toHaveBeenCalled();
+    expect(screen.getByTestId("main-save-status")).toHaveTextContent(
+      "Loading replaces the current game with the one saved at tick 17",
+    );
+
+    fireEvent.click(screen.getByTestId("main-load-cancel"));
+    expect(gateway.loadGame).not.toHaveBeenCalled();
+    expect(screen.getByTestId("main-save-status")).toHaveTextContent("Game saved at tick 17");
+
+    fireEvent.click(screen.getByTestId("main-load"));
+    fireEvent.click(screen.getByTestId("main-load-confirm"));
+    await vi.waitFor(() => expect(gateway.loadGame).toHaveBeenCalledOnce());
+    expect(screen.getByTestId("main-load")).toBeInTheDocument();
+  });
+
+  it("SAV-062 / SAV-066: a refused load says the game is unchanged, and the slot is asked for again", async () => {
+    vi.mocked(gateway.getWorldSnapshot).mockResolvedValue(makeSnapshot());
+    vi.mocked(gateway.getSaveSlot).mockResolvedValue({
+      state: { kind: "saved", tick: 17 },
+      can_load: true,
+    });
+    vi.mocked(gateway.loadGame).mockRejectedValue(new CommandRefused({ code: "SaveUnreadable" }));
+
+    render(<Main />);
+    await vi.waitFor(() => expect(screen.getByTestId("main-load")).toBeEnabled());
+    // By the time the load is refused the slot no longer holds what was shown.
+    vi.mocked(gateway.getSaveSlot).mockResolvedValue({
+      state: { kind: "unreadable" },
+      can_load: true,
+    });
+    fireEvent.click(screen.getByTestId("main-load"));
+    fireEvent.click(screen.getByTestId("main-load-confirm"));
+
+    expect(await screen.findByRole("alert")).toHaveTextContent(
+      "This saved game cannot be read. The current game is unchanged.",
+    );
+    expect(screen.getByTestId("main-save-status")).toHaveTextContent(
+      "The saved game cannot be read",
+    );
+  });
+
+  it("SAV-065: keyboard focus follows the confirmation, and the status line is announced", async () => {
+    vi.mocked(gateway.getWorldSnapshot).mockResolvedValue(makeSnapshot());
+    vi.mocked(gateway.getSaveSlot).mockResolvedValue({
+      state: { kind: "saved", tick: 17 },
+      can_load: true,
+    });
+
+    render(<Main />);
+    await vi.waitFor(() => expect(screen.getByTestId("main-load")).toBeEnabled());
+    expect(screen.getByTestId("main-save-status")).toHaveAttribute("role", "status");
+
+    fireEvent.click(screen.getByTestId("main-load"));
+    const confirm = screen.getByTestId("main-load-confirm");
+    expect(confirm).toHaveFocus();
+    expect(confirm).toHaveAttribute("aria-describedby", "main-save-status");
+
+    fireEvent.click(screen.getByTestId("main-load-cancel"));
+    expect(screen.getByTestId("main-load")).toHaveFocus();
+  });
+
+  it("SAV-065: focus comes back to Load once a confirmed load has finished", async () => {
+    vi.mocked(gateway.getWorldSnapshot).mockResolvedValue(makeSnapshot());
+    vi.mocked(gateway.getSaveSlot).mockResolvedValue({
+      state: { kind: "saved", tick: 17 },
+      can_load: true,
+    });
+    let finish: (answer: Cadence) => void = () => {};
+    vi.mocked(gateway.loadGame).mockReturnValue(
+      new Promise((resolve) => {
+        finish = resolve;
+      }),
+    );
+
+    render(<Main />);
+    await vi.waitFor(() => expect(screen.getByTestId("main-load")).toBeEnabled());
+    fireEvent.click(screen.getByTestId("main-load"));
+    fireEvent.click(screen.getByTestId("main-load-confirm"));
+
+    // SAV-067: while the load is in flight nothing can be asked for twice.
+    expect(screen.getByTestId("main-load")).toBeDisabled();
+    expect(screen.getByTestId("main-save")).toBeDisabled();
+
+    finish(cadence("pause"));
+    await vi.waitFor(() => expect(screen.getByTestId("main-load")).toHaveFocus());
+  });
+
+  it("SAV-063: nothing about the slot is shown before it is reported", async () => {
+    vi.mocked(gateway.getWorldSnapshot).mockResolvedValue(makeSnapshot());
+    vi.mocked(gateway.getSaveSlot).mockReturnValue(new Promise(() => {}));
+
+    render(<Main />);
+
+    await screen.findByTestId("main-ship-ship1");
+    expect(screen.queryByTestId("main-save")).not.toBeInTheDocument();
+    expect(screen.queryByTestId("main-load")).not.toBeInTheDocument();
+    expect(screen.queryByTestId("main-save-status")).not.toBeInTheDocument();
+  });
+
+  it("SAV-061: confirming a load of an unreadable slot names no tick", async () => {
+    vi.mocked(gateway.getWorldSnapshot).mockResolvedValue(makeSnapshot());
+    vi.mocked(gateway.getSaveSlot).mockResolvedValue({
+      state: { kind: "unreadable" },
+      can_load: true,
+    });
+
+    render(<Main />);
+    await vi.waitFor(() => expect(screen.getByTestId("main-load")).toBeEnabled());
+    expect(screen.getByTestId("main-save-status")).toHaveTextContent(
+      "The saved game cannot be read",
+    );
+    fireEvent.click(screen.getByTestId("main-load"));
+
+    expect(screen.getByTestId("main-save-status")).toHaveTextContent(
+      "Loading replaces the current game with the saved one",
+    );
+  });
+
+  it("SAV-062: a refused save says why", async () => {
+    vi.mocked(gateway.getWorldSnapshot).mockResolvedValue(makeSnapshot());
+    vi.mocked(gateway.saveGame).mockRejectedValue(new CommandRefused({ code: "SaveFailed" }));
+
+    render(<Main />);
+    fireEvent.click(await screen.findByTestId("main-save"));
+
+    expect(await screen.findByRole("alert")).toHaveTextContent("The game could not be saved.");
   });
 
   it("ENG-035: offers no speed control before the backend has answered", async () => {

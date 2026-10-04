@@ -13,7 +13,8 @@
 use tokio::sync::{mpsc, oneshot, watch};
 
 use super::orchestrator;
-use super::world::{World, WorldSnapshot};
+use super::speed::{SimSpeed, SpeedControl};
+use super::world::{SavedGame, World, WorldSnapshot};
 use crate::context::fleet::{BuildPreview, FleetError};
 use crate::context::logistics::LogisticsError;
 
@@ -54,15 +55,25 @@ pub enum WorldCommand {
         ship_id: String,
         reply: oneshot::Sender<Result<(), FleetError>>,
     },
+    /// The game as it would be saved now (SAV-010). A read: publishes nothing.
+    Export { reply: oneshot::Sender<SavedGame> },
+    /// Replace the world with a loaded one and publish it (SAV-020).
+    Restore {
+        world: Box<World>,
+        reply: oneshot::Sender<()>,
+    },
 }
 
 /// Spawn the actor. Returns the command sender and a `watch` receiver carrying
 /// the latest published world (seeded with the initial snapshot). The task owns
 /// `world` for the lifetime of the app.
-pub fn spawn(world: World) -> (mpsc::Sender<WorldCommand>, watch::Receiver<WorldSnapshot>) {
+pub fn spawn(
+    world: World,
+    speed_rx: watch::Receiver<SpeedControl>,
+) -> (mpsc::Sender<WorldCommand>, watch::Receiver<WorldSnapshot>) {
     let (cmd_tx, cmd_rx) = mpsc::channel(QUEUE_DEPTH);
     let (world_tx, world_rx) = watch::channel(orchestrator::snapshot(&world));
-    tauri::async_runtime::spawn(run(world, cmd_rx, world_tx));
+    tauri::async_runtime::spawn(run(world, cmd_rx, world_tx, speed_rx));
     (cmd_tx, world_rx)
 }
 
@@ -74,13 +85,22 @@ async fn run(
     mut world: World,
     mut cmd_rx: mpsc::Receiver<WorldCommand>,
     world_tx: watch::Sender<WorldSnapshot>,
+    speed_rx: watch::Receiver<SpeedControl>,
 ) {
+    // A loaded world waits for the player: a tick that was already on its way
+    // when the load paused the world is not applied to it (SAV-026).
+    let mut loaded_and_waiting = false;
     while let Some(command) = cmd_rx.recv().await {
         match command {
             WorldCommand::Snapshot { reply } => {
                 let _ = reply.send(orchestrator::snapshot(&world));
             }
             WorldCommand::AdvanceTick => {
+                let paused = speed_rx.borrow().effective() == SimSpeed::Pause;
+                if loaded_and_waiting && paused {
+                    continue;
+                }
+                loaded_and_waiting = false;
                 let _ = world_tx.send(orchestrator::advance_tick(&mut world));
             }
             WorldCommand::Assign {
@@ -126,6 +146,18 @@ async fn run(
                     reply,
                 );
             }
+            WorldCommand::Export { reply } => {
+                let _ = reply.send(world.to_save());
+            }
+            WorldCommand::Restore {
+                world: loaded,
+                reply,
+            } => {
+                world = *loaded;
+                loaded_and_waiting = true;
+                let _ = world_tx.send(orchestrator::snapshot(&world));
+                let _ = reply.send(());
+            }
         }
     }
 }
@@ -146,18 +178,26 @@ fn settle<E>(
     });
 }
 
+/// Spawn the actor on the test runtime (not the Tauri one), on the world the
+/// game starts from. Returns the command sender and the world-publish receiver.
+#[cfg(test)]
+pub(crate) fn spawn_on_test_runtime(
+    speed_rx: watch::Receiver<SpeedControl>,
+) -> (mpsc::Sender<WorldCommand>, watch::Receiver<WorldSnapshot>) {
+    let world = orchestrator::load_initial_world().expect("V0 seed loads");
+    let (cmd_tx, cmd_rx) = mpsc::channel(8);
+    let (world_tx, world_rx) = watch::channel(orchestrator::snapshot(&world));
+    tokio::spawn(run(world, cmd_rx, world_tx, speed_rx));
+    (cmd_tx, world_rx)
+}
+
 #[cfg(test)]
 mod tests {
     use super::*;
 
-    /// Spawn the actor on the test runtime (not the Tauri one). Returns the
-    /// command sender and the world-publish receiver.
     fn spawn_test_actor() -> (mpsc::Sender<WorldCommand>, watch::Receiver<WorldSnapshot>) {
-        let world = orchestrator::load_initial_world().expect("V0 seed loads");
-        let (cmd_tx, cmd_rx) = mpsc::channel(8);
-        let (world_tx, world_rx) = watch::channel(orchestrator::snapshot(&world));
-        tokio::spawn(run(world, cmd_rx, world_tx));
-        (cmd_tx, world_rx)
+        // No load happens in these tests, so the speed is never consulted.
+        super::spawn_on_test_runtime(watch::channel(SpeedControl::default()).1)
     }
 
     async fn snapshot(tx: &mpsc::Sender<WorldCommand>) -> WorldSnapshot {

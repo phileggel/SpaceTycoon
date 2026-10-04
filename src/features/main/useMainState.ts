@@ -3,14 +3,18 @@ import {
   type Cadence,
   type EligibilityBlocker,
   type FleetShip,
+  type SaveSlot,
   type ShipView,
   type SimSpeed,
   type WorldSnapshot,
   assignShipToLine,
   beginBuild as beginBuildCommand,
   endBuild as endBuildCommand,
+  getSaveSlot,
   getWorldSnapshot,
+  loadGame,
   onWorldUpdated,
+  saveGame,
   scrapShip,
   setSimSpeed,
   unassignShip,
@@ -41,6 +45,29 @@ export function shipStatus(ship: FleetShip): string {
         fromName: ship.activity.from_name,
         toName: ship.activity.to_name,
       });
+  }
+}
+
+/** What the save slot holds, in words (SAV-060). */
+export function saveSlotStatus(slot: SaveSlot): Failure {
+  switch (slot.state.kind) {
+    case "empty":
+      return { key: "main.save.slot-empty" };
+    case "saved":
+      return { key: "main.save.slot-saved", params: { tick: slot.state.tick } };
+    case "unreadable":
+      return { key: "main.save.slot-unreadable" };
+  }
+}
+
+/** What confirming a load will do, in words (SAV-061). */
+export function loadWarning(slot: SaveSlot): Failure {
+  switch (slot.state.kind) {
+    case "saved":
+      return { key: "main.save.confirm-saved", params: { tick: slot.state.tick } };
+    case "empty":
+    case "unreadable":
+      return { key: "main.save.confirm-unreadable" };
   }
 }
 
@@ -97,6 +124,12 @@ export interface MainState {
   speeds: readonly SimSpeed[];
   /** The time between two ticks the backend last reported; `null` at pause or before it answered. */
   tickPeriodMs: number | null;
+  /** What the save slot holds, as the backend last said; `null` before it answered. */
+  saveSlot: SaveSlot | null;
+  /** Save the game to its slot (SAV-010). */
+  save: () => Promise<void>;
+  /** Replace the running game with the saved one (SAV-020). */
+  load: () => Promise<void>;
   /** `isAlive` lets a mount effect cancel state writes after unmount (F20). */
   refresh: (isAlive?: () => boolean) => Promise<void>;
   setSpeed: (speed: SimSpeed) => Promise<void>;
@@ -118,6 +151,7 @@ export function useMainState(): MainState {
   const [failure, setFailure] = useState<Failure | null>(null);
   const [isBusy, setIsBusy] = useState(false);
   const [cadence, setCadence] = useState<Cadence | null>(null);
+  const [saveSlot, setSaveSlot] = useState<SaveSlot | null>(null);
   // Speed answers can come back out of order; only the latest request's counts.
   const speedRequest = useRef(0);
 
@@ -144,6 +178,16 @@ export function useMainState(): MainState {
       .catch((error: unknown) => {
         if (alive) setFailure(failureOf(error));
         logger.error("sim speed unavailable", { error });
+      });
+    // The view shows what the slot holds and offers a load on its verdict
+    // (SAV-060): ask once, then follow the answers of each save.
+    getSaveSlot()
+      .then((slot) => {
+        if (alive) setSaveSlot(slot);
+      })
+      .catch((error: unknown) => {
+        if (alive) setFailure(failureOf(error));
+        logger.error("save slot unavailable", { error });
       });
     return () => {
       alive = false;
@@ -196,6 +240,29 @@ export function useMainState(): MainState {
   );
   const beginBuild = useCallback(() => showSpeed(beginBuildCommand), [showSpeed]);
   const endBuild = useCallback(() => showSpeed(endBuildCommand), [showSpeed]);
+  const save = useCallback(
+    () =>
+      guard(async (alive) => {
+        const slot = await saveGame();
+        if (alive()) setSaveSlot(slot);
+      }),
+    [guard],
+  );
+  // The loaded world arrives on the stream; the answer is the cadence it runs
+  // at. A refused load means the slot is not what was last shown: ask again.
+  const load = useCallback(
+    () =>
+      showSpeed(async () => {
+        try {
+          return await loadGame();
+        } catch (refused) {
+          // The refusal is what the player is told, whatever the re-read gives.
+          await getSaveSlot().then(setSaveSlot, () => {});
+          throw refused;
+        }
+      }),
+    [showSpeed],
+  );
   const assignToLine = useCallback(
     (shipId: string, lineId: string) => guard(() => assignShipToLine(shipId, lineId)),
     [guard],
@@ -210,6 +277,9 @@ export function useMainState(): MainState {
     simSpeed: cadence?.speed ?? null,
     speeds: cadence?.speeds ?? NO_SPEEDS,
     tickPeriodMs: cadence?.tick_period_ms ?? null,
+    saveSlot,
+    save,
+    load,
     refresh,
     setSpeed,
     beginBuild,

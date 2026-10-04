@@ -10,6 +10,9 @@ vi.mock("@/infra/gateway/world", () => ({
   setSimSpeed: vi.fn(),
   beginBuild: vi.fn(),
   endBuild: vi.fn(),
+  saveGame: vi.fn(),
+  getSaveSlot: vi.fn(),
+  loadGame: vi.fn(),
 }));
 
 vi.mock("@/infra/logger", () => ({
@@ -29,6 +32,8 @@ import {
   blockerParams,
   blockerReason,
   formatCredits,
+  loadWarning,
+  saveSlotStatus,
   shipEngineLabel,
   shipPayloadLabel,
   shipStatus,
@@ -151,9 +156,36 @@ beforeEach(() => {
   });
   // On mount the hook tells the backend no build is open and takes its answer.
   vi.mocked(gateway.endBuild).mockResolvedValue(cadence("pause"));
+  // Nothing is saved unless a test says so.
+  vi.mocked(gateway.getSaveSlot).mockResolvedValue({ state: { kind: "empty" }, can_load: false });
 });
 
 // ── shipStatus ──────────────────────────────────────────────────────────────
+
+describe("save slot wording", () => {
+  it("SAV-060: says what the slot holds", () => {
+    expect(saveSlotStatus({ state: { kind: "empty" }, can_load: false })).toEqual({
+      key: "main.save.slot-empty",
+    });
+    expect(saveSlotStatus({ state: { kind: "saved", tick: 42 }, can_load: true })).toEqual({
+      key: "main.save.slot-saved",
+      params: { tick: 42 },
+    });
+    expect(saveSlotStatus({ state: { kind: "unreadable" }, can_load: true })).toEqual({
+      key: "main.save.slot-unreadable",
+    });
+  });
+
+  it("SAV-061: says what a confirmed load will replace the game with", () => {
+    expect(loadWarning({ state: { kind: "saved", tick: 17 }, can_load: true })).toEqual({
+      key: "main.save.confirm-saved",
+      params: { tick: 17 },
+    });
+    expect(loadWarning({ state: { kind: "unreadable" }, can_load: true })).toEqual({
+      key: "main.save.confirm-unreadable",
+    });
+  });
+});
 
 describe("shipStatus", () => {
   it("LIN-061: words a loading ship with the body and leg names the backend sent", () => {
@@ -426,6 +458,82 @@ describe("useMainState actions", () => {
       await result.current.endBuild();
     });
     expect(result.current.simSpeed).toBe("medium");
+  });
+
+  it("SAV-063: the hook learns what the save slot holds when it starts", async () => {
+    vi.mocked(gateway.getSaveSlot).mockResolvedValue({
+      state: { kind: "saved", tick: 17 },
+      can_load: true,
+    });
+
+    const { result } = renderHook(() => useMainState());
+    expect(result.current.saveSlot).toBeNull();
+
+    await vi.waitFor(() =>
+      expect(result.current.saveSlot).toEqual({
+        state: { kind: "saved", tick: 17 },
+        can_load: true,
+      }),
+    );
+  });
+
+  it("SAV-060: after a save the slot shown is the one the backend answers", async () => {
+    vi.mocked(gateway.saveGame).mockResolvedValue({
+      state: { kind: "saved", tick: 42 },
+      can_load: true,
+    });
+
+    const { result } = renderHook(() => useMainState());
+    await act(async () => {
+      await result.current.save();
+    });
+
+    expect(result.current.saveSlot).toEqual({ state: { kind: "saved", tick: 42 }, can_load: true });
+    expect(result.current.failure).toBeNull();
+  });
+
+  it("SAV-062: a refused save keeps the slot shown and says why", async () => {
+    vi.mocked(gateway.saveGame).mockRejectedValue(new CommandRefused({ code: "SaveFailed" }));
+
+    const { result } = renderHook(() => useMainState());
+    await vi.waitFor(() => expect(result.current.saveSlot).not.toBeNull());
+    await act(async () => {
+      await result.current.save();
+    });
+
+    expect(result.current.saveSlot).toEqual({ state: { kind: "empty" }, can_load: false });
+    expect(result.current.failure).toEqual({ key: "error.save-failed" });
+  });
+
+  it("SAV-020: a load shows the cadence the backend answers — paused", async () => {
+    vi.mocked(gateway.endBuild).mockResolvedValue(cadence("fast"));
+    vi.mocked(gateway.loadGame).mockResolvedValue(cadence("pause"));
+
+    const { result } = renderHook(() => useMainState());
+    await vi.waitFor(() => expect(result.current.simSpeed).toBe("fast"));
+    await act(async () => {
+      await result.current.load();
+    });
+
+    expect(gateway.loadGame).toHaveBeenCalledOnce();
+    expect(result.current.simSpeed).toBe("pause");
+    expect(result.current.tickPeriodMs).toBeNull();
+  });
+
+  it("SAV-062: a refused load keeps the speed shown and says why", async () => {
+    vi.mocked(gateway.endBuild).mockResolvedValue(cadence("fast"));
+    vi.mocked(gateway.loadGame).mockRejectedValue(
+      new CommandRefused({ code: "SaveVersionUnknown", version: 99 }),
+    );
+
+    const { result } = renderHook(() => useMainState());
+    await vi.waitFor(() => expect(result.current.simSpeed).toBe("fast"));
+    await act(async () => {
+      await result.current.load();
+    });
+
+    expect(result.current.simSpeed).toBe("fast");
+    expect(result.current.failure).toEqual({ key: "error.save-unreadable" });
   });
 
   it("DEBT-005: a refused command is kept as its sentence and parameters", async () => {

@@ -9,7 +9,7 @@ use crate::context::logistics::LogisticsError;
 
 /// tick_world-specific failure codes (catch-alls / cross-cutting guards).
 /// Tagged so each variant serializes to `{ "code": "..." }`.
-#[derive(Debug, thiserror::Error, serde::Serialize, specta::Type, Clone)]
+#[derive(Debug, thiserror::Error, serde::Serialize, specta::Type, Clone, PartialEq, Eq)]
 #[serde(tag = "code")]
 pub enum TickWorldTask {
     /// The world actor's channel is closed — the owning task is gone, so the

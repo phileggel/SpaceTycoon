@@ -152,7 +152,7 @@ freight.
 
 **SHB-063 — Scrap is offered only for a scrappable ship (frontend)**: A ship the fleet reports as scrappable (SHB-041) offers a scrap control; any other ship does not. The frontend shows that verdict and does not judge it from the ship's activity.
 
-**SHB-064 — Composing a ship holds the world paused (backend)** _(Amends ENG-030)_: Once the player has begun composing a ship, no further tick is issued, whatever speed is selected; ticks already issued are still applied, after which the world does not advance until composing ends. A speed selected meanwhile is kept, not applied. (The speed control cannot be reached from the build view, so this covers a selection made by any other means.)
+**SHB-064 — Composing a ship holds the world paused (backend)** _(Amends ENG-030)_: Once the player has begun composing a ship, no further tick is issued, whatever speed is selected; ticks already issued are still applied, after which the world does not advance until composing ends — by the player (SHB-065) or by a load (SAV-026). A speed selected meanwhile is kept, not applied. (The speed control cannot be reached from the build view, so this covers a selection made by any other means.)
 
 **SHB-065 — Ending the composing restores the selected speed (backend)**: When the player stops composing a ship, the world runs at the most recently selected speed — the one selected before composing, unless another was selected during it.
 

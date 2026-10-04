@@ -42,8 +42,7 @@ shipped and been judged. Also waiting until then: worker offload for heavy mutat
 <!-- reference only in the pull request that ships its entry, and stops when the list -->
 <!-- is empty. It adds or reorders only what the owner validated in /whats-next. -->
 
-1. TODO-001
-2. TODO-002
+1. TODO-002
 
 ---
 
@@ -52,33 +51,6 @@ shipped and been judged. Also waiting until then: worker offload for heavy mutat
 <!-- **Design:** (`none`, `proposed (screenshots/design/…)` or `validated`) and -->
 <!-- **Open questions:** (`none` or a `- [ ]` list). An entry is ready when queued, both -->
 <!-- texts are written, Design is `none` or `validated`, and no question is open. -->
-
-## TODO-001 — (fullstack) — Save and load a game
-
-V0 is "the loop runs and you can save it", and nothing persists today:
-`use_cases/save_game` and `use_cases/load_game` are empty modules. The persistence
-decision is locked (`ARCHITECTURE.md` § Locked decisions): a `serde_json` snapshot of
-`World` plus a `version: u32`, written atomically (tempfile + rename) to Tauri's
-`app_data_dir()`, one file per slot. Saving is manual and V0 has one slot: nothing is
-written on quit. The intent log (ENG-024) is not part of this entry; a snapshot save does
-not need it.
-
-**User value:** the player quits and later finds the world — ships, credits, clock —
-where they left it.
-
-**Done when:** the player saves by hand, to a single slot: a save writes the world
-snapshot and its version atomically to the app data folder, and nothing is saved
-automatically; a load restores it and the scheduler resumes from the saved tick, paused; a
-snapshot with an unknown version, or an unreadable one, is refused with a typed error
-and the running world is untouched; the rules are in a spec with its trigram
-registered; Rust tests cover the round trip, the refusals and the atomic write; the UI
-offers save and load.
-
-**Design:** none
-
-**Open questions:** none
-
----
 
 ## TODO-002 — (fullstack) — One resource trades on a closed loop between two bodies
 

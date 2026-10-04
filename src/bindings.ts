@@ -94,6 +94,42 @@ async endBuild() : Promise<Result<Cadence, TickWorldError>> {
     if(e instanceof Error) throw e;
     else return { status: "error", error: e  as any };
 }
+},
+/**
+ * Save the game to its slot (SAV-010) and answer what the slot now holds.
+ */
+async saveGame() : Promise<Result<SaveSlot, SaveGameError>> {
+    try {
+    return { status: "ok", data: await TAURI_INVOKE("save_game") };
+} catch (e) {
+    if(e instanceof Error) throw e;
+    else return { status: "error", error: e  as any };
+}
+},
+/**
+ * What the save slot holds (SAV-030): the view shows it and offers a load on
+ * its verdict. Async so the file is read off the main thread; it has no
+ * failure of its own — a slot that cannot be read is an answer.
+ */
+async getSaveSlot() : Promise<Result<SaveSlot, SaveGameError>> {
+    try {
+    return { status: "ok", data: await TAURI_INVOKE("get_save_slot") };
+} catch (e) {
+    if(e instanceof Error) throw e;
+    else return { status: "error", error: e  as any };
+}
+},
+/**
+ * Load the saved game (SAV-020): the running world is replaced by the saved
+ * one, paused. Answers the cadence the world now runs at.
+ */
+async loadGame() : Promise<Result<Cadence, SaveGameError>> {
+    try {
+    return { status: "ok", data: await TAURI_INVOKE("load_game") };
+} catch (e) {
+    if(e instanceof Error) throw e;
+    else return { status: "error", error: e  as any };
+}
 }
 }
 
@@ -171,17 +207,6 @@ export type EligibilityBlocker =
  * (SHB-014). Doubles as the wire catalog entry the builder lists (SHB-060).
  */
 export type EngineSpec = { id: string; brand: string; model: string; mark: string; power: number; tier: Tier; build_cost: number }
-/**
- * An engine fitted to a ship: a catalog reference plus its in-service age
- * (SHB-035). Static attributes are resolved from the catalog; only `age` is
- * per-ship state.
- */
-export type FittedEngine = { engine_id: string; age: number }
-/**
- * A payload fitted to a ship: a catalog reference plus its in-service age
- * (SHB-035).
- */
-export type FittedPayload = { payload_id: string; age: number }
 /**
  * Typed error enum for the `fleet` bounded context (error-model.md).
  * Every build/scrap failure the BC can raise lives flat here.
@@ -332,11 +357,56 @@ export type PayloadType = "passenger" | "freight"
  */
 export type Route = { id: string; name: string; from_body_id: string; to_body_id: string; duration_ticks: number; min_tier: string }
 /**
- * A vessel assembled from one engine and one payload (SHB-010). The fitted
- * blocks are catalog references carrying their own age; static attributes
- * resolve from the catalog at projection time.
+ * Why a save or a load was refused.
  */
-export type Ship = { id: string; name: string; engine: FittedEngine; payload: FittedPayload; state: ShipState }
+export type SaveError = 
+/**
+ * There is no saved game to load (SAV-024).
+ */
+{ code: "NoSavedGame" } | 
+/**
+ * The saved game cannot be read, or does not hold a valid world (SAV-022,
+ * SAV-023).
+ */
+{ code: "SaveUnreadable" } | 
+/**
+ * The saved game was written in a format this build does not know
+ * (SAV-021).
+ */
+{ code: "SaveVersionUnknown"; version: number } | 
+/**
+ * The game could not be written; the previous save, if any, is intact
+ * (SAV-012).
+ */
+{ code: "SaveFailed" }
+/**
+ * Composite error returned by the save and load commands.
+ */
+export type SaveGameError = SaveError | TickWorldTask
+/**
+ * The save slot as the view shows it (SAV-030, SAV-031). Wire-out only.
+ */
+export type SaveSlot = { state: SaveSlotState; 
+/**
+ * Whether a load may be asked for: there is a file to try.
+ */
+can_load: boolean }
+/**
+ * What the slot holds. Tagged by `kind` in kebab-case.
+ */
+export type SaveSlotState = 
+/**
+ * Nothing was saved yet.
+ */
+{ kind: "empty" } | 
+/**
+ * A saved game, at the tick it was saved.
+ */
+{ kind: "saved"; tick: number } | 
+/**
+ * A file that is not a saved game.
+ */
+{ kind: "unreadable" }
 /**
  * What a ship is doing, as the fleet panel words it: the ship's state with
  * every id resolved to the name to show (LIN-027). Wire-out only.
@@ -408,7 +478,6 @@ export type TickWorldTask =
  * existing logistics tier vocabulary.
  */
 export type Tier = "ferry" | "lunar" | "planetar" | "system" | "intergalactic"
-export type World = { tick: number; credits: Credits; bodies: Body[]; routes: Route[]; ships: Ship[]; lines: Line[] }
 /**
  * World shaped for the main view: each ship with the lines it may take, each
  * line with the ships running it, and the build catalog. Read-only projection

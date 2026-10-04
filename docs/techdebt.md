@@ -8,6 +8,18 @@ the pull request that resolves it.
 
 ---
 
+## 2026-10-04 — DEBT-035 — credits and counters use unchecked arithmetic
+
+**Found by:** reviewer-backend, reviewer-security (branch `feat/todo-001-save-load`)
+
+**Where:** `src-tauri/src/context/economy/` (`Credits::add`, `spend`), `src-tauri/src/use_cases/tick_world/world.rs` (`tick += 1`, block `age`, `dwell_ticks`, `progress_ticks`)
+
+**Severity:** 🔵
+
+**Observation:** The world's sums and counters add without a check. A game reaches none of their limits by play, but a saved game edited by hand can now set any of them to its maximum: the next addition then wraps in a release build and panics in a debug build, which ends the looper. A load checks ids and the ship-number counter (SAV-023); it does not bound credits, the tick or the ages.
+
+---
+
 ## 2026-10-04 — DEBT-033 — the error model prescribes a log target no code uses
 
 **Found by:** reviewer-backend (branch `refactor/debt-002-typed-read-errors`)
@@ -64,7 +76,7 @@ the pull request that resolves it.
 
 **Severity:** 🔵
 
-**Observation:** `shared/` is meant to know nothing above it (B1), yet the scheduler in `shared/infrastructure` imports its speed and command types from `use_cases/tick_world`. The import predates the build pause; that work added `SpeedControl`, a value that carries a game rule, to it. `speed.rs` also keeps the pure value types (`SimSpeed`, `SpeedControl`, `TickRates`, `Cadence`) in the same file as `change_speed`, which depends on tokio's `watch` channel, so the pure part cannot be lifted out as it stands. `TickRates` is read from `balance.json` by `load_tick_rates`, which stays in the scheduler, apart from the type it fills.
+**Observation:** `shared/` is meant to know nothing above it (B1), yet the scheduler in `shared/infrastructure` imports its speed and command types from `use_cases/tick_world`. The import predates the build pause; that work added `SpeedControl`, a value that carries a game rule, to it. `speed.rs` also keeps the pure value types (`SimSpeed`, `SpeedControl`, `TickRates`, `Cadence`) in the same file as `change_speed`, which depends on tokio's `watch` channel, so the pure part cannot be lifted out as it stands. `TickRates` is read from `balance.json` by `load_tick_rates`, which stays in the scheduler, apart from the type it fills. `use_cases/shared/game_persistence.rs` and the `save_game` / `load_game` commands import the world and its handle from `use_cases/tick_world` for the same reason: the engine's types live in a use case, so everything that drives the engine imports one.
 
 ---
 

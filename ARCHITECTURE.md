@@ -24,7 +24,7 @@ itinerary of routes) on the Earth↔Station loop: the player assigns the
 ship once and it auto-shuttles
 (`Loading → InTransit → arrive(+reward) → Loading …`) until unassigned.
 The player can also **build** ships (engine + payload) and **scrap** them.
-Nine Tauri commands wired. No persistence. The engine model is specified
+Twelve Tauri commands wired. One save slot, written by hand. The engine model is specified
 in `docs/spec/engine.md` (ENG).
 
 What works end-to-end:
@@ -54,8 +54,11 @@ The ship builder ships end-to-end: the `shipyard` feature's inline
 `BuilderPanel` previews a candidate (engine + payload) and builds it; the
 fleet list shows each ship's blocks + age with a confirm-gated scrap.
 
-What's missing for V0: save/load, economy (stockpiles + prices + closed
-loop), multi-engine progression (Mk II+). The deferred engine pieces (intent
+The game is saved by hand to a single slot and loaded back, paused
+(`docs/spec/save-game.md`).
+
+What's missing for V0: economy (stockpiles + prices + closed loop),
+multi-engine progression (Mk II+). The deferred engine pieces (intent
 log, worker offload) are tracked in `docs/spec/engine.md`.
 
 ---
@@ -72,6 +75,7 @@ src-tauri/src/
 │   ├── application/mod.rs              # empty (placeholder)
 │   ├── domain/mod.rs                   # empty (Shared Kernel reserved)
 │   ├── infrastructure/
+│   │   ├── persistence.rs             # file primitives: atomic replace, size-capped read
 │   │   ├── scheduler.rs               # the ticker — interval enqueues AdvanceTick at SimSpeed cadence
 │   │   ├── specta_builder.rs          # ONLY place commands/types are registered (B3)
 │   │   └── mod.rs
@@ -100,10 +104,13 @@ src-tauri/src/
 │   │   └── mod.rs                      # re-exports Line, LogisticsError, …
 │   └── mod.rs
 └── use_cases/
-    ├── load_game/mod.rs                # empty stub
-    ├── save_game/mod.rs                # empty stub
+    ├── shared/                         # what several use cases share (B18)
+    │   ├── game_persistence.rs         # GamePersistence: the orchestrator behind save and load
+    │   └── save_error.rs               # SaveError + SaveGameError composite
+    ├── save_game/api.rs                # save_game, get_save_slot (thin)
+    ├── load_game/api.rs                # load_game (thin)
     ├── tick_world/                     # ★ the one populated path
-    │   ├── api.rs                      # 7 Tauri commands (thin queue senders) + TickWorldState
+    │   ├── api.rs                      # 9 Tauri commands (thin queue senders) + TickWorldState
     │   ├── actor.rs                    # World-owning actor (looper): WorldCommand queue (FIFO) + world-publish
     │   ├── error.rs                    # TickWorldError use-case composite
     │   ├── orchestrator.rs             # thin: delegates to World methods
@@ -167,12 +174,17 @@ the size-scaled arrival reward (SHB economy).
 | `set_sim_speed`       | `speed: SimSpeed`                         | `Cadence` / `Err(TickWorldError)`       | Select the speed; answers the speed the world now runs at and its tick period. |
 | `begin_build`         | —                                         | `Cadence` / `Err(TickWorldError)`       | A ship is being composed: the world pauses.                                    |
 | `end_build`           | —                                         | `Cadence` / `Err(TickWorldError)`       | The build was left: the selected speed is back.                                |
+| `save_game`           | —                                         | `SaveSlot` / `Err(SaveGameError)`       | Write the game to its slot; answers what the slot holds.                       |
+| `get_save_slot`       | —                                         | `SaveSlot`                              | What the save slot holds.                                                      |
+| `load_game`           | —                                         | `Cadence` / `Err(SaveGameError)`        | Replace the running game with the saved one, paused.                           |
 
 > Events: **`world-updated`** carries the resulting `WorldSnapshot` after
 > every applied tick / mutation (emitted from `lib.rs`).
 >
-> Every command returns the typed `TickWorldError` composite
-> (`LogisticsError` + `FleetError` + a use-case catch-all).
+> The engine, fleet and logistics commands return the typed
+> `TickWorldError` composite (`LogisticsError` + `FleetError` + a use-case
+> catch-all); the save and load commands return `SaveGameError`
+> (`SaveError` + the same catch-all).
 
 State is held in
 `TickWorldState { cmd_tx: mpsc::Sender<WorldCommand>, speed_tx: watch::Sender<SpeedControl>, tick_rates: TickRates }`,
@@ -376,6 +388,7 @@ tick rate is locked at **10 Hz logical, render-decoupled**: the world advances e
   application layer. No database at runtime — the tick mutates memory.
 - **Save / load** — a `serde_json` snapshot of `World` plus `version: u32`, written
   atomically (tempfile + rename) to Tauri's `app_data_dir()`, one file per save slot.
+  Everything a game needs to go on is in `World`, so the snapshot is the whole save.
 - **Static reference data** — JSON files in `assets/data/`, loaded at boot. JSON was
   chosen for Godot / GDExtension parity (Godot reads it natively); the same crate
   handles save state and reference data.

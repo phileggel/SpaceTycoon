@@ -37,9 +37,9 @@ pub fn run() {
             // a speed channel. The actor publishes each resulting world on a watch
             // channel; bridge that to the `world-updated` event so the renderer
             // consumes one ordered stream (ENG-014). Start paused.
-            let (cmd_tx, mut world_rx) = use_cases::tick_world::spawn(world);
             let (speed_tx, speed_rx) =
                 tokio::sync::watch::channel(use_cases::tick_world::SpeedControl::default());
+            let (cmd_tx, mut world_rx) = use_cases::tick_world::spawn(world, speed_rx.clone());
             let tick_rates = shared::infrastructure::scheduler::load_tick_rates();
             shared::infrastructure::scheduler::spawn(cmd_tx.clone(), speed_rx, tick_rates);
 
@@ -56,6 +56,10 @@ pub fn run() {
 
             app.manage(use_cases::tick_world::TickWorldState::new(
                 cmd_tx, speed_tx, tick_rates,
+            ));
+            // The save slot lives in the app data folder (SAV-010).
+            app.manage(use_cases::shared::GamePersistence::new(
+                app.path().app_data_dir()?,
             ));
             Ok(())
         })

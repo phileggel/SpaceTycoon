@@ -1,4 +1,4 @@
-use std::collections::HashSet;
+use std::collections::BTreeSet;
 
 use anyhow::{bail, Context, Result};
 use serde::{Deserialize, Serialize};
@@ -30,18 +30,31 @@ pub struct World {
     pub ships: Vec<Ship>,
     pub lines: Vec<Line>,
     /// Ids of ships unassigned mid-transit: each finishes its current leg,
-    /// earns the arrival reward, then parks idle (LIN-041). Runtime-only.
-    #[serde(skip)]
-    unassign_pending: HashSet<String>,
+    /// earns the arrival reward, then parks idle (LIN-041). Ordered, so the
+    /// world serializes the same way every time (ENG-023). Absent from the
+    /// seed: a new game has none.
+    #[serde(default)]
+    unassign_pending: BTreeSet<String>,
     /// Tunable balance (SHB-050), loaded from `assets/data/balance.json` and
     /// injected after seed parse. Never serialized — it is reference data, not
     /// world state.
     #[serde(skip)]
     config: BalanceConfig,
     /// Monotonic source of built-ship ids (SHB-010). Never decremented on
-    /// scrap, so ids are never reused. Seeded past the initial fleet at boot.
-    #[serde(skip)]
+    /// scrap, so ids are never reused. Absent from the seed: a new game starts
+    /// it past the initial fleet.
+    #[serde(default)]
     next_ordinal: u32,
+}
+
+/// The version of the save format this build writes and reads (SAV-021).
+pub const SAVE_VERSION: u32 = 1;
+
+/// A saved game (SAV-010): the world and the format it was written in.
+#[derive(Debug, Clone, Deserialize, Serialize, PartialEq)]
+pub struct SavedGame {
+    pub version: u32,
+    pub world: World,
 }
 
 /// A ship as the fleet panel shows it: the resolved ship plus the lines it may
@@ -119,6 +132,46 @@ impl World {
         world.config = load_balance().context("loading balance config")?;
         world.next_ordinal = world.ships.len() as u32 + 1;
         world.validate()?;
+        Ok(world)
+    }
+
+    /// The game as it is saved (SAV-010).
+    pub fn to_save(&self) -> SavedGame {
+        SavedGame {
+            version: SAVE_VERSION,
+            world: self.clone(),
+        }
+    }
+
+    /// The world a saved game holds (SAV-020), checked before it may replace
+    /// the running one (SAV-023): everything the starting world is checked
+    /// for, plus what only a saved world carries — the ships still to park and
+    /// the ship-id counter. The balance is this build's, not the save's.
+    pub fn from_save(saved: SavedGame) -> Result<Self> {
+        let mut world = saved.world;
+        world.config = load_balance().context("loading balance config")?;
+        world.validate()?;
+        if let Some(stray) = world
+            .unassign_pending
+            .iter()
+            .find(|id| !world.ships.iter().any(|ship| ship.id == **id))
+        {
+            bail!("saved game parks unknown ship {stray:?}");
+        }
+        // Every ship built so far is numbered below the counter, so the next
+        // one cannot take an id already used; the counter itself can still grow.
+        let highest_built = world
+            .ships
+            .iter()
+            .filter_map(|ship| ship.id.strip_prefix("ship")?.parse::<u32>().ok())
+            .max()
+            .unwrap_or(0);
+        if world.next_ordinal <= highest_built || world.next_ordinal == u32::MAX {
+            bail!(
+                "saved game numbers the next ship {} with ship{highest_built} already built",
+                world.next_ordinal
+            );
+        }
         Ok(world)
     }
 
@@ -364,7 +417,7 @@ impl World {
         // fare (SHB-023) then parks (LIN-041) or auto-continues (LIN-022/023).
         // `just_continued` marks ships that entered Loading this tick so Pass 2
         // does not also advance them — one state-step per tick (LIN-024).
-        let mut just_continued: HashSet<usize> = HashSet::new();
+        let mut just_continued: BTreeSet<usize> = BTreeSet::new();
         for index in 0..self.ships.len() {
             let arrival = match &mut self.ships[index].state {
                 ShipState::InTransit {
@@ -674,6 +727,18 @@ impl World {
     }
 
     fn validate(&self) -> Result<()> {
+        // An id names one thing: commands and lookups act on the first match.
+        let mut seen = BTreeSet::new();
+        let ids = (self.bodies.iter().map(|body| ("body", &body.id)))
+            .chain(self.routes.iter().map(|route| ("route", &route.id)))
+            .chain(self.lines.iter().map(|line| ("line", &line.id)))
+            .chain(self.ships.iter().map(|ship| ("ship", &ship.id)));
+        for (kind, id) in ids {
+            if !seen.insert((kind, id.as_str())) {
+                bail!("duplicate {kind} id {id:?}");
+            }
+        }
+
         for route in &self.routes {
             if route.duration_ticks == 0 {
                 bail!("route {} must have a positive duration", route.id);
@@ -2021,5 +2086,251 @@ mod tests {
             .expect("idle starter can be scrapped");
         let snapshot = world.snapshot();
         assert!(snapshot.ships.is_empty());
+    }
+}
+
+#[cfg(test)]
+mod save_tests {
+    use super::{SavedGame, World, SAVE_VERSION};
+    use crate::context::fleet::ShipState;
+
+    const SEED: &str = include_str!("../../../../assets/data/v0_world.json");
+
+    /// A world as it comes back from the save file.
+    fn through_the_file(world: &World) -> World {
+        let json = serde_json::to_string(&world.to_save()).expect("a save serializes");
+        let saved: SavedGame = serde_json::from_str(&json).expect("a save parses");
+        World::from_save(saved).expect("a save of a valid world loads")
+    }
+
+    fn running_world() -> World {
+        let mut world = World::from_seed_json(SEED).expect("seed world should be valid");
+        let line_id = world.lines[0].id.clone();
+        world
+            .assign_ship_to_line("ship1", &line_id)
+            .expect("assign");
+        for _ in 0..6 {
+            world.advance_tick();
+        }
+        world
+    }
+
+    /// Why a tampered save is refused.
+    fn refusal(tamper: impl FnOnce(&mut World)) -> String {
+        let mut saved = running_world().to_save();
+        tamper(&mut saved.world);
+        format!(
+            "{:#}",
+            World::from_save(saved).expect_err("a tampered save is refused")
+        )
+    }
+
+    // SAV-010 / SAV-020: what is loaded is what was saved — ships, credits, clock.
+    #[test]
+    fn test_a_saved_world_loads_back_identical() {
+        let world = running_world();
+        let saved = world.to_save();
+        assert_eq!(saved.version, SAVE_VERSION);
+        assert_eq!(saved.world.tick, 6);
+        assert_eq!(through_the_file(&world).snapshot(), world.snapshot());
+    }
+
+    // SAV-015 / ENG-023: a loaded world goes on exactly as the saved one would have.
+    #[test]
+    fn test_a_loaded_world_progresses_like_the_saved_one() {
+        let mut world = running_world();
+        let mut loaded = through_the_file(&world);
+        for _ in 0..40 {
+            world.advance_tick();
+            loaded.advance_tick();
+            assert_eq!(loaded.snapshot(), world.snapshot());
+        }
+    }
+
+    // SAV-011: a ship unassigned mid-leg still parks after a load.
+    #[test]
+    fn test_a_pending_unassignment_survives_the_save() {
+        let mut world = World::from_seed_json(SEED).expect("seed world should be valid");
+        let line_id = world.lines[0].id.clone();
+        world
+            .assign_ship_to_line("ship1", &line_id)
+            .expect("assign");
+        while !matches!(world.ships[0].state, ShipState::InTransit { .. }) {
+            world.advance_tick();
+        }
+        world.unassign_ship("ship1").expect("unassign in transit");
+        assert!(world.to_save().world.unassign_pending.contains("ship1"));
+
+        let mut loaded = through_the_file(&world);
+        for _ in 0..40 {
+            world.advance_tick();
+            loaded.advance_tick();
+        }
+        assert!(loaded.ships[0].line_id().is_none(), "the ship parked");
+        assert_eq!(loaded.snapshot(), world.snapshot());
+    }
+
+    // SAV-011: the id counter is saved, so a ship built after a load never
+    // takes the id of one built before.
+    #[test]
+    fn test_the_ship_id_counter_survives_the_save() {
+        let world = running_world();
+        assert_eq!(world.to_save().world.next_ordinal, 2);
+        assert_eq!(through_the_file(&world).to_save().world.next_ordinal, 2);
+    }
+
+    // SAV-023: a save that parses but does not hold a valid world is refused,
+    // each for its own reason.
+    #[test]
+    fn test_a_save_holding_an_invalid_world_is_refused() {
+        let reused = refusal(|world| world.next_ordinal = 1);
+        assert!(reused.contains("numbers the next ship 1"), "{reused}");
+
+        let exhausted = refusal(|world| world.next_ordinal = u32::MAX);
+        assert!(exhausted.contains("numbers the next ship"), "{exhausted}");
+
+        let stranger = refusal(|world| {
+            world.unassign_pending.insert("ship9".into());
+        });
+        assert!(stranger.contains("parks unknown ship"), "{stranger}");
+
+        let twin = refusal(|world| {
+            let copy = world.ships[0].clone();
+            world.ships.push(copy);
+        });
+        assert!(twin.contains("duplicate ship id"), "{twin}");
+    }
+
+    // SAV-023: each check on the saved world rejects for its own reason.
+    #[test]
+    fn test_each_check_on_a_saved_world_rejects() {
+        type Tamper = Box<dyn FnOnce(&mut World)>;
+        let cases: Vec<(&str, Tamper)> = vec![
+            (
+                "duplicate body id",
+                Box::new(|world| world.bodies.push(world.bodies[0].clone())),
+            ),
+            (
+                "duplicate route id",
+                Box::new(|world| world.routes.push(world.routes[0].clone())),
+            ),
+            (
+                "duplicate line id",
+                Box::new(|world| world.lines.push(world.lines[0].clone())),
+            ),
+            (
+                "must have a positive duration",
+                Box::new(|world| world.routes[0].duration_ticks = 0),
+            ),
+            (
+                "unknown min_tier",
+                Box::new(|world| world.routes[0].min_tier = "warp".into()),
+            ),
+            (
+                "references unknown from body",
+                Box::new(|world| world.routes[0].from_body_id = "mars".into()),
+            ),
+            (
+                "references unknown to body",
+                Box::new(|world| world.routes[0].to_body_id = "mars".into()),
+            ),
+            (
+                "references unknown engine",
+                Box::new(|world| world.ships[0].engine.engine_id = "warp".into()),
+            ),
+            (
+                "references unknown payload",
+                Box::new(|world| world.ships[0].payload.payload_id = "ark".into()),
+            ),
+            (
+                "references unknown body",
+                Box::new(|world| {
+                    world.ships[0].state = ShipState::IdleAtBody {
+                        body_id: "mars".into(),
+                    }
+                }),
+            ),
+            (
+                "references unknown route",
+                Box::new(|world| {
+                    world.ships[0].state = ShipState::Loading {
+                        line_id: world.lines[0].id.clone(),
+                        route_id: "nowhere".into(),
+                        body_id: "earth".into(),
+                        dwell_ticks: 0,
+                    }
+                }),
+            ),
+            (
+                "references unknown line",
+                Box::new(|world| {
+                    world.ships[0].state = ShipState::Loading {
+                        line_id: "ghost-line".into(),
+                        route_id: world.routes[0].id.clone(),
+                        body_id: "earth".into(),
+                        dwell_ticks: 0,
+                    }
+                }),
+            ),
+            (
+                "progress exceeds duration",
+                Box::new(|world| {
+                    world.ships[0].state = ShipState::InTransit {
+                        line_id: world.lines[0].id.clone(),
+                        route_id: world.routes[0].id.clone(),
+                        from_body_id: "earth".into(),
+                        to_body_id: "earth-station".into(),
+                        progress_ticks: 9,
+                        duration_ticks: 3,
+                    }
+                }),
+            ),
+        ];
+        for (reason, tamper) in cases {
+            let refused = refusal(tamper);
+            assert!(
+                refused.contains(reason),
+                "expected {reason:?}, got {refused:?}"
+            );
+        }
+    }
+
+    // SAV-011: after a load, a ship built takes a number no ship ever had —
+    // even one scrapped before the save.
+    #[test]
+    fn test_a_ship_built_after_a_load_never_reuses_a_scrapped_id() {
+        let mut world = World::from_seed_json(SEED).expect("seed world should be valid");
+        world.credits = super::Credits::new(10_000_000);
+        world
+            .build_ship("chemical-mk1", "passenger-1")
+            .expect("ship2");
+        world
+            .build_ship("chemical-mk1", "passenger-1")
+            .expect("ship3");
+        world.scrap_ship("ship3").expect("scrap ship3");
+
+        let mut loaded = through_the_file(&world);
+        loaded
+            .build_ship("chemical-mk1", "passenger-1")
+            .expect("a new ship");
+
+        let ids: Vec<&str> = loaded.ships.iter().map(|ship| ship.id.as_str()).collect();
+        assert_eq!(ids, vec!["ship1", "ship2", "ship4"]);
+    }
+
+    // SAV-023: a counter below a ship already built is refused even when the
+    // very next id is free.
+    #[test]
+    fn test_a_counter_below_a_built_ship_is_refused() {
+        let gap = refusal(|world| {
+            let mut later = world.ships[0].clone();
+            later.id = "ship4".into();
+            later.state = ShipState::IdleAtBody {
+                body_id: "earth".into(),
+            };
+            world.ships.push(later);
+            world.next_ordinal = 2;
+        });
+        assert!(gap.contains("ship4 already built"), "{gap}");
     }
 }

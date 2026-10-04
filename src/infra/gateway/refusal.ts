@@ -1,9 +1,12 @@
-import type { TickWorldError } from "@/bindings";
+import type { SaveGameError, TickWorldError } from "@/bindings";
 import { formatCredits } from "@/ui/format/credits";
+
+/** Every typed error a command can be refused with. */
+export type Refusal = TickWorldError | SaveGameError;
 
 /** A command the backend refused: the typed error travels with the throw (F27). */
 export class CommandRefused extends Error {
-  constructor(readonly refusal: TickWorldError) {
+  constructor(readonly refusal: Refusal) {
     super(refusal.code);
     this.name = "CommandRefused";
   }
@@ -22,7 +25,7 @@ const UNEXPECTED: Failure = { key: "error.unknown" };
 export const WORLD_STREAM_UNAVAILABLE: Failure = { key: "error.world-stream-unavailable" };
 
 /** Pure presenter: a typed refusal → the sentence to show (F27). */
-export function refusalFailure(refusal: TickWorldError): Failure {
+export function refusalFailure(refusal: Refusal): Failure {
   switch (refusal.code) {
     case "EngineNotFound":
       return { key: "error.engine-not-found" };
@@ -50,6 +53,13 @@ export function refusalFailure(refusal: TickWorldError): Failure {
       return { key: "error.tier-too-low", params: { tier: refusal.required_tier } };
     case "ShipNotAssigned":
       return { key: "error.ship-not-assigned" };
+    case "NoSavedGame":
+      return { key: "error.no-saved-game" };
+    case "SaveUnreadable":
+    case "SaveVersionUnknown":
+      return { key: "error.save-unreadable" };
+    case "SaveFailed":
+      return { key: "error.save-failed" };
     case "UnknownError":
       return UNEXPECTED;
   }

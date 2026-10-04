@@ -94,7 +94,8 @@ holds authoritative game state; they hold at most a read-only published copy.
 
 **ENG-011 — Messages are intents (backend)**: a message carries an action and
 its parameters, never a precomputed world or delta. Senders express _what they
-want_, not _what the result is_.
+want_, not _what the result is_. The one exception is a load, which carries the
+saved world it has read and checked (SAV-020).
 
 **ENG-012 — Sequential application (backend)**: the looper applies messages one
 at a time, in arrival order. No two mutations are ever in flight against the
@@ -195,11 +196,12 @@ never compresses or skips game-time to catch up. (No effect at current
 per-tick cost; stated so the property is preserved as the world grows.)
 
 **ENG-032 — A change of cadence answers the effective speed (backend)**:
-selecting a speed, and beginning or ending the composing of a ship (SHB-064,
-SHB-065), are each answered with the speed the world now runs at and its tick
+selecting a speed, beginning or ending the composing of a ship (SHB-064,
+SHB-065), and loading a saved game (SAV-027), are each answered with the speed
+the world now runs at and its tick
 period — the time between two ticks at that speed, none at pause (ENG-030). A
-change of cadence is not a world mutation and is not part of the intent log
-(ENG-024).
+change of cadence alone — a speed selected, a composing begun or ended — is not
+a world mutation and is not part of the intent log (ENG-024).
 
 **ENG-033 — The speed control shows the effective speed (frontend)**: the speed
 control shows the answer (ENG-032) to the player's latest action — pause,
@@ -297,8 +299,8 @@ single-threaded-sim discipline expressed in async tasks.
   (LIN-025) to the next over the tick period the backend reports (ENG-026 to
   ENG-029), so the discrete ticks do not show.
 - **Deferred** — the intent log (ENG-024) and worker offload (ENG-050) are
-  specified but not yet built; they land with save/load and the first expensive
-  mutation respectively.
+  specified but not yet built; the log is an entry of its own, after save and
+  load (SAV), and the offload lands with the first expensive mutation.
 
 This spec is the contract the actor + scheduler implement; `ENG-NNN` are the
 invariants to hold the engine to as it grows.

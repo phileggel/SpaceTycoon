@@ -1,17 +1,16 @@
-import type { TickWorldError } from "@/bindings";
 import { t } from "@/infra/i18n";
 import { describe, expect, it } from "vitest";
-import { CommandRefused, failureOf, refusalFailure } from "./refusal";
+import { CommandRefused, type Refusal, failureOf, refusalFailure } from "./refusal";
 
 /** The sentence a refusal ends up as on screen. */
-function sentence(refusal: TickWorldError): string {
+function sentence(refusal: Refusal): string {
   const { key, params } = refusalFailure(refusal);
   return t(key, params);
 }
 
 describe("refusalFailure", () => {
   // DEBT-005: one sentence per code the backend can refuse with, as the owner worded them.
-  it.each<[TickWorldError, string]>([
+  it.each<[Refusal, string]>([
     [{ code: "EngineNotFound", engine_id: "warp" }, "This engine is no longer available."],
     [{ code: "PayloadNotFound", payload_id: "x" }, "This payload is no longer available."],
     [
@@ -31,6 +30,13 @@ describe("refusalFailure", () => {
       "This line requires lunar class.",
     ],
     [{ code: "ShipNotAssigned", ship_id: "ship1" }, "This ship runs no line."],
+    [{ code: "NoSavedGame" }, "There is no saved game. The current game is unchanged."],
+    [{ code: "SaveUnreadable" }, "This saved game cannot be read. The current game is unchanged."],
+    [
+      { code: "SaveVersionUnknown", version: 99 },
+      "This saved game cannot be read. The current game is unchanged.",
+    ],
+    [{ code: "SaveFailed" }, "The game could not be saved."],
     [{ code: "UnknownError" }, "Something went wrong. Restart the game."],
   ])("%j", (refusal, expected) => {
     expect(sentence(refusal)).toBe(expected);

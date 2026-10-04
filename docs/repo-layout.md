@@ -74,13 +74,14 @@ src-tauri/src/
 │   ├── logistics/                         # same shape — route aggregate
 │   └── economy/                           # same shape — market aggregate
 ├── use_cases/
+│   ├── shared/                            # what several use cases share (B18)
+│   │   ├── game_persistence.rs            # GamePersistence — the orchestrator behind save and load
+│   │   └── save_error.rs
 │   ├── save_game/
-│   │   ├── api.rs
-│   │   ├── orchestrator.rs
-│   │   ├── error.rs
+│   │   ├── api.rs                         # thin commands over GamePersistence
 │   │   └── mod.rs
 │   ├── load_game/                         # same shape
-│   └── tick_world/                        # same shape
+│   └── tick_world/                        # api.rs, orchestrator.rs, error.rs, mod.rs
 ├── lib.rs                                 # app wiring
 └── main.rs                                # Tauri entry point
 ```
@@ -151,8 +152,10 @@ application layer. Rule **B27** (sqlx macros) does not apply — no
 DB exists. New impls (SQLite, etc.) drop in alongside if/when justified.
 
 **T5 — Save / load are use cases.**
-`use_cases/save_game/` and `use_cases/load_game/` orchestrate the World
-snapshot. The `serde_json` + tempfile-rename machinery lives in
+`use_cases/save_game/` and `use_cases/load_game/` each expose their
+commands; one orchestrator, `GamePersistence` in `use_cases/shared/`, does
+the work of both, so neither use case imports the other (B18). The
+tempfile-rename and capped-read primitives live in
 `shared/infrastructure/persistence.rs`. Aggregates do not own save/load
 logic.
 

@@ -12,6 +12,8 @@ import {
   type LineEligibility,
   type PayloadSpec,
   type Route,
+  type SaveGameError,
+  type SaveSlot,
   type ShipState,
   type ShipView,
   type SimSpeed,
@@ -35,6 +37,7 @@ export type {
   LineEligibility,
   PayloadSpec,
   Route,
+  SaveSlot,
   ShipState,
   ShipView,
   Cadence,
@@ -45,9 +48,9 @@ export type {
 /** Backend event carrying the latest published world (ENG-014). */
 const WORLD_UPDATED = "world-updated";
 
-/** Every command fails with the typed `TickWorldError`; it is thrown as it is (F27). */
+/** Every command fails with a typed error; it is thrown as it is (F27). */
 async function unwrap<T>(
-  result: { status: "ok"; data: T } | { status: "error"; error: TickWorldError },
+  result: { status: "ok"; data: T } | { status: "error"; error: TickWorldError | SaveGameError },
 ): Promise<T> {
   if (result.status === "ok") return result.data;
   throw new CommandRefused(result.error);
@@ -108,4 +111,22 @@ export function endBuild(): Promise<Cadence> {
 
 export function previewBuild(engineId: string, payloadId: string): Promise<BuildPreview> {
   return commands.previewBuild(engineId, payloadId).then(unwrap);
+}
+
+/** Save the game to its slot (SAV-010); resolves with what the slot now holds. */
+export function saveGame(): Promise<SaveSlot> {
+  return commands.saveGame().then(unwrap);
+}
+
+/** What the save slot holds (SAV-030). */
+export function getSaveSlot(): Promise<SaveSlot> {
+  return commands.getSaveSlot().then(unwrap);
+}
+
+/**
+ * Replace the running game with the saved one (SAV-020); resolves with the
+ * cadence the loaded world runs at — paused.
+ */
+export function loadGame(): Promise<Cadence> {
+  return commands.loadGame().then(unwrap);
 }

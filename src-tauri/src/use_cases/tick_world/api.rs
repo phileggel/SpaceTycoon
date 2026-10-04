@@ -272,4 +272,43 @@ mod tests {
         assert!(is_unknown_error(&error), "got: {error:?}");
         looper.await.expect("looper task");
     }
+
+    // The commands themselves, through the `State` Tauri hands them: a dead
+    // looper or scheduler reaches the wire as the typed internal error.
+    #[tokio::test]
+    async fn test_commands_report_dead_tasks_as_unknown_error() {
+        use tauri::Manager;
+        let (state, (cmd_rx, speed_rx)) = state();
+        drop(cmd_rx);
+        drop(speed_rx);
+        let app = tauri::test::mock_app();
+        app.manage(state);
+
+        let snapshot = get_world_snapshot(app.state()).await;
+        assert!(is_unknown_error(&snapshot.expect_err("the looper is gone")));
+        let selected = set_sim_speed(app.state(), SimSpeed::Fast);
+        assert!(is_unknown_error(
+            &selected.expect_err("the scheduler is gone")
+        ));
+        let begun = begin_build(app.state());
+        assert!(is_unknown_error(&begun.expect_err("the scheduler is gone")));
+        let ended = end_build(app.state());
+        assert!(is_unknown_error(&ended.expect_err("the scheduler is gone")));
+    }
+
+    // The speed commands answer the cadence through the same `State`.
+    #[test]
+    fn test_speed_commands_answer_the_cadence() {
+        use tauri::Manager;
+        let (state, _channels) = state();
+        let app = tauri::test::mock_app();
+        app.manage(state);
+
+        let selected = set_sim_speed(app.state(), SimSpeed::Slow).expect("scheduler alive");
+        assert_eq!(selected.tick_period_ms, Some(1000));
+        let begun = begin_build(app.state()).expect("scheduler alive");
+        assert_eq!(begun.speed, SimSpeed::Pause);
+        let ended = end_build(app.state()).expect("scheduler alive");
+        assert_eq!(ended.speed, SimSpeed::Slow);
+    }
 }

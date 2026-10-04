@@ -40,6 +40,9 @@ tokio = { version = "1", features = ["sync", "time", "macros"] }
 [dev-dependencies]
 # `#[tokio::test]` for the world-actor integration tests.
 tokio = { version = "1", features = ["macros", "rt"] }
+# `tauri::test::mock_app()` builds the `State` a command takes, so the command
+# wrappers themselves are tested.
+tauri = { version = "2", features = ["test"] }
 
 [features]
 # Marker feature passed by `just generate-types` (parity with PatientManager).

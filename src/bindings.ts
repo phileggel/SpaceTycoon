@@ -361,7 +361,7 @@ export type MarketRow = { body_id: string; body_name: string; flow: Flow; stock:
  */
 price: Credits; 
 /**
- * Which way the price moved over the last tick (MKT-022).
+ * Which way the price moved over the last tick (MKT-023).
  */
 trend: Trend }
 /**

@@ -16,6 +16,7 @@ vi.mock("@/infra/logger", () => ({
   logger: { info: vi.fn(), error: vi.fn(), warn: vi.fn(), debug: vi.fn() },
 }));
 
+import { CommandRefused } from "@/infra/gateway/refusal";
 import type {
   Cadence,
   EligibilityBlocker,
@@ -247,7 +248,7 @@ describe("useMainState actions", () => {
 
     expect(gateway.getWorldSnapshot).toHaveBeenCalledOnce();
     expect(result.current.world).toEqual(snapshot);
-    expect(result.current.errorMessage).toBeNull();
+    expect(result.current.failure).toBeNull();
     expect(result.current.isBusy).toBe(false);
   });
 
@@ -272,7 +273,7 @@ describe("useMainState actions", () => {
     });
 
     expect(gateway.assignShipToLine).toHaveBeenCalledWith("ship1", "line-alpha");
-    expect(result.current.errorMessage).toBeNull();
+    expect(result.current.failure).toBeNull();
   });
 
   it("unassign forwards ship id to the gateway", async () => {
@@ -284,7 +285,7 @@ describe("useMainState actions", () => {
     });
 
     expect(gateway.unassignShip).toHaveBeenCalledWith("ship1");
-    expect(result.current.errorMessage).toBeNull();
+    expect(result.current.failure).toBeNull();
   });
 
   it("scrap forwards ship id to the gateway", async () => {
@@ -296,7 +297,7 @@ describe("useMainState actions", () => {
     });
 
     expect(gateway.scrapShip).toHaveBeenCalledWith("ship2");
-    expect(result.current.errorMessage).toBeNull();
+    expect(result.current.failure).toBeNull();
   });
 
   it("DEBT-020: on start it reports no build is open and shows the speed the backend answers", async () => {
@@ -317,12 +318,22 @@ describe("useMainState actions", () => {
     expect(result.current.simSpeed).toBeNull();
   });
 
+  it("DEBT-005: a world stream that cannot be subscribed to says so", async () => {
+    vi.mocked(gateway.onWorldUpdated).mockRejectedValue(new Error("no event bus"));
+
+    const { result } = renderHook(() => useMainState());
+
+    await vi.waitFor(() =>
+      expect(result.current.failure).toEqual({ key: "error.world-stream-unavailable" }),
+    );
+  });
+
   it("DEBT-020: when the speed cannot be learned it shows none and surfaces the error", async () => {
     vi.mocked(gateway.endBuild).mockRejectedValue(new Error("UnknownError"));
 
     const { result } = renderHook(() => useMainState());
 
-    await vi.waitFor(() => expect(result.current.errorMessage).toBe("UnknownError"));
+    await vi.waitFor(() => expect(result.current.failure).toEqual({ key: "error.unknown" }));
     expect(result.current.simSpeed).toBeNull();
   });
 
@@ -396,7 +407,7 @@ describe("useMainState actions", () => {
     });
 
     expect(result.current.simSpeed).toBe("slow");
-    expect(result.current.errorMessage).toBe("UnknownError");
+    expect(result.current.failure).toEqual({ key: "error.unknown" });
   });
 
   it("DEBT-020: beginBuild and endBuild show the speed the backend answers", async () => {
@@ -417,7 +428,27 @@ describe("useMainState actions", () => {
     expect(result.current.simSpeed).toBe("medium");
   });
 
-  it("captures error message when a mutation rejects", async () => {
+  it("DEBT-005: a refused command is kept as its sentence and parameters", async () => {
+    vi.mocked(gateway.assignShipToLine).mockRejectedValue(
+      new CommandRefused({
+        code: "ShipNotAtLineStop",
+        ship_body_id: "moon",
+        ship_body_name: "Moon",
+      }),
+    );
+
+    const { result } = renderHook(() => useMainState());
+    await act(async () => {
+      await result.current.assignToLine("ship1", "line-alpha");
+    });
+
+    expect(result.current.failure).toEqual({
+      key: "error.ship-not-at-line-stop",
+      params: { bodyName: "Moon" },
+    });
+  });
+
+  it("DEBT-005: a failure the backend did not type shows the unexpected-error sentence", async () => {
     vi.mocked(gateway.scrapShip).mockRejectedValue(new Error("boom"));
 
     const { result } = renderHook(() => useMainState());
@@ -425,7 +456,7 @@ describe("useMainState actions", () => {
       await result.current.scrap("ship1");
     });
 
-    expect(result.current.errorMessage).toBe("boom");
+    expect(result.current.failure).toEqual({ key: "error.unknown" });
     expect(result.current.isBusy).toBe(false);
   });
 
@@ -437,12 +468,12 @@ describe("useMainState actions", () => {
     await act(async () => {
       await result.current.scrap("ship1");
     });
-    expect(result.current.errorMessage).toBe("first");
+    expect(result.current.failure).toEqual({ key: "error.unknown" });
 
     await act(async () => {
       await result.current.scrap("ship1");
     });
-    expect(result.current.errorMessage).toBeNull();
+    expect(result.current.failure).toBeNull();
   });
 });
 

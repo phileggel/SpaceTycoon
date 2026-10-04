@@ -1,3 +1,4 @@
+import { type Failure, WORLD_STREAM_UNAVAILABLE, failureOf } from "@/infra/gateway/refusal";
 import {
   type Cadence,
   type EligibilityBlocker,
@@ -84,7 +85,8 @@ const NO_SPEEDS: readonly SimSpeed[] = [];
 
 export interface MainState {
   world: WorldSnapshot | null;
-  errorMessage: string | null;
+  /** What last went wrong, as a key and its parameters; the view translates it (F27). */
+  failure: Failure | null;
   isBusy: boolean;
   /**
    * The speed the backend last reported the world runs at (UI highlight).
@@ -113,7 +115,7 @@ export interface MainState {
  */
 export function useMainState(): MainState {
   const [world, setWorld] = useState<WorldSnapshot | null>(null);
-  const [errorMessage, setErrorMessage] = useState<string | null>(null);
+  const [failure, setFailure] = useState<Failure | null>(null);
   const [isBusy, setIsBusy] = useState(false);
   const [cadence, setCadence] = useState<Cadence | null>(null);
   // Speed answers can come back out of order; only the latest request's counts.
@@ -127,11 +129,7 @@ export function useMainState(): MainState {
     const unlisten = onWorldUpdated((next) => {
       if (alive) setWorld(next);
     }).catch((error: unknown) => {
-      if (alive) {
-        setErrorMessage(
-          error instanceof Error ? error.message : t("main.error.world-stream-unavailable"),
-        );
-      }
+      if (alive) setFailure(WORLD_STREAM_UNAVAILABLE);
       logger.error("world stream subscription failed", { error });
       return () => {};
     });
@@ -144,9 +142,7 @@ export function useMainState(): MainState {
         if (alive && request === speedRequest.current) setCadence(answer);
       })
       .catch((error: unknown) => {
-        if (alive) {
-          setErrorMessage(error instanceof Error ? error.message : t("main.error.command-failed"));
-        }
+        if (alive) setFailure(failureOf(error));
         logger.error("sim speed unavailable", { error });
       });
     return () => {
@@ -163,13 +159,11 @@ export function useMainState(): MainState {
       isAlive: () => boolean = () => true,
     ) => {
       setIsBusy(true);
-      setErrorMessage(null);
+      setFailure(null);
       try {
         await action(isAlive);
       } catch (error) {
-        if (isAlive()) {
-          setErrorMessage(error instanceof Error ? error.message : t("main.error.command-failed"));
-        }
+        if (isAlive()) setFailure(failureOf(error));
         logger.error("world command failed", { error });
       } finally {
         if (isAlive()) setIsBusy(false);
@@ -211,7 +205,7 @@ export function useMainState(): MainState {
 
   return {
     world,
-    errorMessage,
+    failure,
     isBusy,
     simSpeed: cadence?.speed ?? null,
     speeds: cadence?.speeds ?? NO_SPEEDS,

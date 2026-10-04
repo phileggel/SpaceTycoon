@@ -1,3 +1,4 @@
+import { type Failure, failureOf } from "@/infra/gateway/refusal";
 import {
   type BuildBlocker,
   type BuildPreview,
@@ -40,7 +41,7 @@ export function useShipyard(credits: number) {
   const [payloadId, setPayloadId] = useState<string | null>(null);
   const [preview, setPreview] = useState<BuildPreview | null>(null);
   const [isBusy, setIsBusy] = useState(false);
-  const [errorMessage, setErrorMessage] = useState<string | null>(null);
+  const [failure, setFailure] = useState<Failure | null>(null);
 
   // Refetch the derived preview whenever a complete pair is selected (SHB-017)
   // and whenever the credits change, so the backend's verdict (SHB-017) follows
@@ -58,7 +59,7 @@ export function useShipyard(credits: number) {
       .catch((error: unknown) => {
         if (isCurrent) {
           setPreview(null);
-          setErrorMessage(error instanceof Error ? error.message : String(error));
+          setFailure(failureOf(error));
           logger.error("shipyard preview failed", { error: String(error) });
         }
       });
@@ -76,12 +77,13 @@ export function useShipyard(credits: number) {
   const build = useCallback(async (): Promise<boolean> => {
     if (!engineId || !payloadId || isBusy) return false;
     setIsBusy(true);
-    setErrorMessage(null);
+    setFailure(null);
     try {
       await buildShip(engineId, payloadId);
       return true;
     } catch (error) {
-      setErrorMessage(error instanceof Error ? error.message : String(error));
+      setFailure(failureOf(error));
+      logger.error("shipyard build failed", { error: String(error) });
       return false;
     } finally {
       setIsBusy(false);
@@ -97,7 +99,7 @@ export function useShipyard(credits: number) {
     reason,
     canBuild,
     isBusy,
-    errorMessage,
+    failure,
     build,
   };
 }

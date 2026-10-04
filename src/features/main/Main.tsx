@@ -17,7 +17,7 @@ import {
 export function Main() {
   const {
     world,
-    errorMessage,
+    failure,
     isBusy,
     simSpeed,
     speeds,
@@ -101,12 +101,12 @@ export function Main() {
         </div>
       </header>
 
-      {errorMessage && (
+      {failure && (
         <p
           role="alert"
           className="border border-red-400/60 bg-red-950/40 px-4 py-3 text-sm text-red-100"
         >
-          {errorMessage}
+          {t(failure.key, failure.params)}
         </p>
       )}
 

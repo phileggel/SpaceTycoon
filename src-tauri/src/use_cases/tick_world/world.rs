@@ -192,6 +192,7 @@ impl World {
         let route_id = self.outgoing_leg(&line, &body_id).ok_or_else(|| {
             LogisticsError::ShipNotAtLineStop {
                 ship_body_id: body_id.clone(),
+                ship_body_name: self.body_name(&body_id),
             }
         })?;
 
@@ -966,7 +967,7 @@ mod lin_tests {
             .assign_ship_to_line("ship1", "ferry-line")
             .expect_err("ship not at a line stop must be rejected");
         assert!(
-            matches!(err, LogisticsError::ShipNotAtLineStop { ref ship_body_id } if ship_body_id == "moon"),
+            matches!(err, LogisticsError::ShipNotAtLineStop { ref ship_body_id, ref ship_body_name } if ship_body_id == "moon" && ship_body_name == "Moon"),
             "got: {err:?}"
         );
 

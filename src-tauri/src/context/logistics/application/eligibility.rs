@@ -16,13 +16,19 @@ pub enum EligibilityBlocker {
         required_tier: String,
     },
     /// Ship's current body is not one of the line's stops (LIN-014).
-    ShipNotAtLineStop { ship_body_id: String },
+    ShipNotAtLineStop {
+        ship_body_id: String,
+        /// The body's display name, so the reason can be shown as sent.
+        ship_body_name: String,
+    },
 }
 
 /// One line as offered to one idle ship: may it be assigned, and why not (LIN-016).
 #[derive(Debug, Clone, serde::Serialize, PartialEq, Eq, specta::Type)]
 pub struct LineEligibility {
     pub line_id: String,
+    /// The line's display name, so the option can be shown as sent.
+    pub line_name: String,
     pub eligible: bool,
     /// Present iff `eligible` is `false`.
     pub blocker: Option<EligibilityBlocker>,

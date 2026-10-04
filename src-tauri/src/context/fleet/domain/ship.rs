@@ -86,8 +86,8 @@ impl Ship {
     }
 }
 
-/// A ship's activity. `Loading` is the turnaround dwell (SHB-051); `InTransit`
-/// carries its assigned line so the FE can render position-in-cycle (LIN-061).
+/// A ship's activity. `Loading` is the turnaround dwell (SHB-051); `Loading`
+/// and `InTransit` carry the line the ship runs.
 #[derive(Debug, Clone, Deserialize, Serialize, PartialEq, Eq, specta::Type)]
 #[serde(tag = "kind")]
 pub enum ShipState {

@@ -17,6 +17,16 @@ pub enum SimSpeed {
     Fast,
 }
 
+impl SimSpeed {
+    /// The speeds the player can select, in the order the control shows them.
+    pub const ALL: [SimSpeed; 4] = [
+        SimSpeed::Pause,
+        SimSpeed::Slow,
+        SimSpeed::Medium,
+        SimSpeed::Fast,
+    ];
+}
+
 /// Tick rate per speed, in whole Hz, from the balance config (ENG-030). `0`
 /// means "no ticks". The rates divide 1000, so each period is whole
 /// milliseconds.
@@ -58,16 +68,19 @@ impl TickRates {
         Cadence {
             speed,
             tick_period_ms: self.period_ms(speed),
+            speeds: SimSpeed::ALL.to_vec(),
         }
     }
 }
 
 /// The speed the world runs at and the time between two of its ticks, `None`
 /// when it emits none (ENG-032). Wire-out only.
-#[derive(Debug, Clone, Copy, Serialize, PartialEq, Eq, specta::Type)]
+#[derive(Debug, Clone, Serialize, PartialEq, Eq, specta::Type)]
 pub struct Cadence {
     pub speed: SimSpeed,
     pub tick_period_ms: Option<u32>,
+    /// Every speed the player can select, in display order (ENG-034).
+    pub speeds: Vec<SimSpeed>,
 }
 
 /// The speed the player selected, and whether a ship is being composed. The
@@ -185,6 +198,20 @@ mod tests {
         assert_eq!(absurd.period_ms(SimSpeed::Fast), Some(1));
     }
 
+    // ENG-034: a speed answer lists every selectable speed, pause first.
+    #[test]
+    fn test_cadence_lists_the_selectable_speeds_in_order() {
+        assert_eq!(
+            rates().cadence(SimSpeed::Slow).speeds,
+            vec![
+                SimSpeed::Pause,
+                SimSpeed::Slow,
+                SimSpeed::Medium,
+                SimSpeed::Fast
+            ]
+        );
+    }
+
     // ENG-032: a speed answer carries the speed and its tick period.
     #[test]
     fn test_cadence_pairs_the_speed_with_its_tick_period() {
@@ -192,14 +219,16 @@ mod tests {
             rates().cadence(SimSpeed::Fast),
             Cadence {
                 speed: SimSpeed::Fast,
-                tick_period_ms: Some(250)
+                tick_period_ms: Some(250),
+                speeds: SimSpeed::ALL.to_vec(),
             }
         );
         assert_eq!(
             rates().cadence(SimSpeed::Pause),
             Cadence {
                 speed: SimSpeed::Pause,
-                tick_period_ms: None
+                tick_period_ms: None,
+                speeds: SimSpeed::ALL.to_vec(),
             }
         );
     }

@@ -16,7 +16,7 @@ vi.mock("@/bindings", () => ({
 
 vi.mock("@tauri-apps/api/event", () => ({ listen: vi.fn() }));
 
-import type { WorldSnapshot } from "@/bindings";
+import type { Cadence, WorldSnapshot } from "@/bindings";
 import { commands } from "@/bindings";
 import { listen } from "@tauri-apps/api/event";
 import * as gateway from "./world";
@@ -28,7 +28,15 @@ function makeSnapshot(overrides: Partial<WorldSnapshot> = {}): WorldSnapshot {
     bodies: [],
     routes: [],
     ships: [],
-    lines: [{ id: "line-alpha", name: "Alpha Loop", route_ids: ["r1", "r2"], ship_names: [] }],
+    lines: [
+      {
+        id: "line-alpha",
+        name: "Alpha Loop",
+        route_ids: ["r1", "r2"],
+        leg_count: 2,
+        ship_names: [],
+      },
+    ],
     engine_catalog: [],
     payload_catalog: [],
     ...overrides,
@@ -215,7 +223,7 @@ describe("world gateway", () => {
   // ── setSimSpeed ──────────────────────────────────────────────────────────
 
   it("setSimSpeed forwards the speed and resolves with the cadence the backend answers", async () => {
-    const paused = { speed: "pause", tick_period_ms: null } as const;
+    const paused = { speed: "pause", tick_period_ms: null, speeds: [] } satisfies Cadence;
     vi.mocked(commands.setSimSpeed).mockResolvedValue({ status: "ok", data: paused });
 
     await expect(gateway.setSimSpeed("fast")).resolves.toEqual(paused);
@@ -223,8 +231,8 @@ describe("world gateway", () => {
   });
 
   it("beginBuild and endBuild resolve with the cadence the backend answers", async () => {
-    const paused = { speed: "pause", tick_period_ms: null } as const;
-    const slow = { speed: "slow", tick_period_ms: 1000 } as const;
+    const paused = { speed: "pause", tick_period_ms: null, speeds: [] } satisfies Cadence;
+    const slow = { speed: "slow", tick_period_ms: 1000, speeds: [] } satisfies Cadence;
     vi.mocked(commands.beginBuild).mockResolvedValue({ status: "ok", data: paused });
     vi.mocked(commands.endBuild).mockResolvedValue({ status: "ok", data: slow });
 

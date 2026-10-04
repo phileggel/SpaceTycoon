@@ -60,7 +60,7 @@ not author Lines.
 
 **LIN-017 — A line places no limit on concurrent ships (backend)**: Any number of eligible ships may run the same Line at once, each tracking its own position in the cycle independently; there is no per-line capacity limit.
 
-**LIN-018 — A ship offers each Line it reports, with the reason when it cannot take it (frontend)**: Each ship offers every Line it reports (LIN-016) as an assign control named after the Line; using it assigns that ship. The control of a Line the ship may not take is disabled and shows the reason — wrong location or insufficient tier. The frontend shows that verdict and judges neither eligibility nor the ship's activity. An assignment the view allowed can still be rejected when it is applied (LIN-012, LIN-013, LIN-014); the rejection reason is then shown to the player.
+**LIN-018 — A ship offers each Line it reports, with the reason when it cannot take it (frontend)**: Each ship offers every Line it reports (LIN-016) as an assign control named after the Line; using it assigns that ship. The control of a Line the ship may not take is disabled and shows the reason — wrong location or insufficient tier. The frontend shows that verdict and judges neither eligibility nor the ship's activity. An assignment the view allowed can still be rejected when it is applied (LIN-012, LIN-013, LIN-014); the rejection reason is then shown to the player. The Line's name on the control and the body named in the wrong-location reason are the display names reported (LIN-028); the frontend looks up none.
 
 **LIN-019 — Each Line reports the ships running it (backend)**: Each Line reports the names of the ships that run it, in the order the ships joined the fleet.
 
@@ -80,6 +80,12 @@ not author Lines.
 
 **LIN-026 — Each ship reports how much of its current leg it has travelled (backend)**: For a ship in transit, the figure is the ticks already travelled over the ship's transit duration on that leg (SHB-021), in whole percent, rounded down. A ship that is not in transit reports 0.
 
+**LIN-027 — Each ship reports what it is doing, by display name (backend)**: A ship reports its activity with the display names to show: idle at a body; loading at a body before a leg, the leg given by its route's display name; or in transit from one body to another.
+
+**LIN-028 — Line options carry the display names of their Line and body (backend)**: Each entry a ship reports for a Line (LIN-016) carries that Line's display name. The wrong-location reason (LIN-014) carries the display name of the body the ship is at.
+
+**LIN-029 — A ship in transit reports its tick counts (backend)**: A ship in transit reports the ticks already travelled and its transit duration on that leg (SHB-021) — the pair its place (LIN-025) and its share (LIN-026) derive from.
+
 ### Reward (030–039)
 
 **LIN-030 — Reward on each stop arrival (backend)**: Each time an assigned ship arrives at a stop (completes a leg), the player is credited the journey reward. The initial assignment and each departure do not award; only arrivals do. <!-- Amended by SHB-023: the reward is `payload size × base_fare` (config), not a single flat `JOURNEY_REWARD`. The per-tick maintenance (SHB-030/032) and per-leg fuel (SHB-033) debits net against it. -->
@@ -94,7 +100,7 @@ not author Lines.
 
 **LIN-043 — Reject unassigning a free ship (backend)**: Unassigning a ship that is not currently assigned to any Line is rejected with a specific error.
 
-**LIN-044 — Each ship reports its Line and whether it can be unassigned (backend)**: Each ship reports the Line it runs, if any, and whether it can be unassigned right now: exactly while it runs a Line, by the same rule that rejects unassigning a free ship (LIN-043). A ship unassigned in transit (LIN-041) stays assigned to its Line until it arrives and parks: until then it still reports that Line and can be unassigned.
+**LIN-044 — Each ship reports its Line and whether it can be unassigned (backend)**: Each ship reports the Line it runs, if any, with its display name, and whether it can be unassigned right now: exactly while it runs a Line, by the same rule that rejects unassigning a free ship (LIN-043). A ship unassigned in transit (LIN-041) stays assigned to its Line until it arrives and parks: until then it still reports that Line and can be unassigned.
 
 **LIN-045 — Unassign is offered only for a ship that can be unassigned (frontend)**: A ship reported as able to be unassigned (LIN-044) offers the unassign control; any other ship does not. The frontend shows that verdict and does not judge it from the ship's activity. An unassign the view allowed can still be rejected when it is applied (LIN-043); the rejection reason is then shown to the player.
 
@@ -110,15 +116,19 @@ not author Lines.
 
 **LIN-053 — A line's routes must exist (backend)**: A Line whose `route_ids` references a route not present in the world is rejected as invalid when the world is loaded.
 
+**LIN-054 — Each Line reports how many legs it has (backend)**: Each Line reports the number of legs in its cycle.
+
 ---
 
 ### UX behavior (060–069)
 
-**LIN-060 — Each Line shows the ships running it (frontend)**: A Line is presented with its name and the ships running it (LIN-019), or a note that no ship runs it. A Line carries no assign control: assignment starts from a ship (LIN-018).
+**LIN-060 — Each Line shows its legs and the ships running it (frontend)**: A Line is presented with its display name, the number of legs it reports (LIN-054) and the ships running it (LIN-019), or a note that no ship runs it. A Line carries no assign control: assignment starts from a ship (LIN-018).
 
-**LIN-061 — A ship running a Line shows its step in the cycle (frontend)**: A ship that runs a Line shows that Line and what it is doing — loading at a stop before a leg, or in transit between two stops with its progress along the leg. The progress bar is as long as the figure the ship reports (LIN-026); the frontend does not compute it.
+**LIN-061 — A ship running a Line shows its step in the cycle (frontend)**: A ship that runs a Line shows that Line and what it is doing — loading at a body before a leg, or in transit between two bodies with its progress along the leg. The progress bar is as long as the figure the ship reports (LIN-026); the frontend does not compute it. The Line and the activity are shown with the display names the ship reports (LIN-044, LIN-027); the frontend looks up none. The two tick counts beside the bar are the ones the ship reports (LIN-029).
 
 **LIN-062 — The map draws each body and each ship where the backend reports it (frontend)**: The map places every body at its place, and brings every ship's marker, idle or not, to rest at the place the ship reports (LIN-025), one step after it is reported (ENG-026), all framed to fit the canvas. Apart from that glide, it works out no place of its own.
+
+**LIN-063 — An idle ship shows where it is (frontend)**: An idle ship shows the display name of the body it reports being at (LIN-027).
 
 ---
 
@@ -160,7 +170,7 @@ an "Assign to a line" row: one button per Line, named after the Line,
 disabled with its reason underneath when the ship cannot take it. A ship
 running a Line shows that Line, its live status (current leg, dwell vs
 transit) and an unassign button. The lines panel lists each Line with its
-legs and the ships running it.
+number of legs and the ships running it.
 
 ### States
 

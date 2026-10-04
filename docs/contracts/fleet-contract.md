@@ -56,6 +56,7 @@ enum SimSpeed { Pause, Slow, Medium, Fast }
 struct Cadence {
     speed: SimSpeed,
     tick_period_ms: Option<u32>,
+    speeds: Vec<SimSpeed>,   // every selectable speed, in display order (ENG-034)
 }
 
 // Ship now carries its fitted engine + payload (resolved for display) and
@@ -188,3 +189,4 @@ struct WorldSnapshot {
 - 2026-10-04 — Added `begin_build` and `end_build` (SHB-064 to SHB-068): the backend pauses the world while a ship is composed and restores the selected speed, instead of the frontend remembering it.
 - 2026-10-04 — `ShipView` gains `leg_progress_percent` (LIN-026): the progress bar shows the backend's figure (LIN-061).
 - 2026-10-04 — `begin_build` and `end_build` answer a `Cadence` — the speed with its tick period (ENG-032) — so the map paces ship markers on the backend's figure (ENG-027).
+- 2026-10-04 — `Cadence` gains `speeds` (ENG-034): the speed control lists what the backend sends.

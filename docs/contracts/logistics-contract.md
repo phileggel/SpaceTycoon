@@ -39,6 +39,7 @@ struct Line {
 // One line as offered to one idle ship: may it be assigned, and why not (LIN-016).
 struct LineEligibility {
     line_id: LineId,
+    line_name: String,                     // the line's display name (LIN-028)
     eligible: bool,
     blocker: Option<EligibilityBlocker>,   // present iff eligible == false
 }
@@ -48,11 +49,12 @@ struct LineEligibility {
 // rejection of the command (`LogisticsError::ShipBusy`, LIN-013), never a blocker.
 enum EligibilityBlocker {
     TierTooLow { ship_class: String, required_tier: String },
-    ShipNotAtLineStop { ship_body_id: BodyId },  // ship's body is not a stop on the line
+    // ship's body is not a stop on the line; named for display (LIN-028)
+    ShipNotAtLineStop { ship_body_id: BodyId, ship_body_name: String },
 }
 
-// Ship activity exposed in the snapshot. Loading / InTransit now carry the
-// assigned line so the FE can render position-in-cycle (LIN-061).
+// A ship's state by id. Loading / InTransit carry the line the ship runs. The
+// view shows `FleetShip.activity`, which resolves it to display names (LIN-027).
 enum ShipState {
     IdleAtBody { body_id: BodyId },
     Loading {
@@ -77,13 +79,25 @@ enum ShipState {
 struct FleetShip {
     ..ShipView,
     position: [f64; 2],                 // where the ship is, in world units (LIN-025)
+    activity: ShipActivity,             // what it is doing, by name (LIN-027)
+    line_name: Option<String>,          // the line it runs, by name (LIN-044)
     line_options: Vec<LineEligibility>,
+}
+
+// What a ship is doing, with the names to show (LIN-027) and, in transit, its
+// tick counts (LIN-029). Tagged by `kind` in
+// kebab-case (`idle`, `loading`, `in-transit`).
+enum ShipActivity {
+    Idle { body_name: String },
+    Loading { body_name: String, route_name: String },
+    InTransit { from_name: String, to_name: String, progress_ticks: Tick, duration_ticks: Tick },
 }
 
 // A line as the lines panel shows it: the `Line` fields, flattened, plus the
 // names of the ships running it, in fleet order (LIN-019).
 struct LineCard {
     ..Line,
+    leg_count: u32,            // legs in the cycle (LIN-054)
     ship_names: Vec<String>,
 }
 
@@ -119,3 +133,4 @@ struct WorldSnapshot {
 - 2026-10-04 — Each ship in `WorldSnapshot.ships` reports `line_id` and `can_unassign` (LIN-044); shapes owned by the fleet contract.
 - 2026-10-04 — Assignment is chosen per ship (LIN-016/018/019): `WorldSnapshot.ships` becomes `Vec<FleetShip>` (each ship with its `line_options`) and `lines` becomes `Vec<LineCard>` (each line with its `ship_names`); the snapshot-level `line_eligibilities`, which described the first ship only, is removed, and `EligibilityBlocker` loses `ShipBusy`, which a ship offered no line can no longer report. No command changes: `assign_ship_to_line` already names the ship.
 - 2026-10-04 — Each ship reports its `position` in world units (LIN-025), and `Body` gains `position` and is declared here, so the map draws what the backend reports (LIN-062).
+- 2026-10-04 — The snapshot carries the names the view shows: `FleetShip.activity` (`ShipActivity`) and `line_name` (LIN-027, LIN-044), `LineEligibility.line_name` and the blocker's `ship_body_name` (LIN-028), `LineCard.leg_count` (LIN-054). The view looks up no name in the snapshot and counts nothing. A rejected command's `ShipNotAtLineStop` error is a separate type and still carries the id only.

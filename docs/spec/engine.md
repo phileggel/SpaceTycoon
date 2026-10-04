@@ -206,6 +206,15 @@ control shows the answer (ENG-032) to the player's latest action — pause,
 therefore, while a ship is composed — whatever order the answers arrive in, and
 no speed before the first answer. The frontend assumes no speed of its own.
 
+**ENG-034 — A speed answer lists the speeds the player can select (backend)**:
+each answer (ENG-032) lists the speeds of ENG-030 in order of rising cadence,
+from no ticks to the fastest. The list is the same in every answer, whatever speed the world runs
+at.
+
+**ENG-035 — The speed control offers the speeds listed (frontend)**: the speed
+control offers the speeds of the answer shown (ENG-034), in its order, and none
+before the first answer. The frontend keeps no list of its own.
+
 ### Reads & extension (040–059)
 
 **ENG-040 — Reads are side-effect-free (backend)**: snapshot and preview

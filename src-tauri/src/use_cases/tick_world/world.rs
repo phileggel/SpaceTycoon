@@ -52,9 +52,34 @@ pub struct FleetShip {
     pub ship: ShipView,
     /// Where the ship is, as `[x, y]` in world units (LIN-025).
     pub position: [f64; 2],
+    /// What the ship is doing, with the names to show (LIN-027).
+    pub activity: ShipActivity,
+    /// The name of the line the ship runs, if any (LIN-044).
+    pub line_name: Option<String>,
     /// For an idle ship: every line, with whether the ship may be assigned to
     /// it and why not (LIN-016/018). Empty for a ship that runs a line.
     pub line_options: Vec<LineEligibility>,
+}
+
+/// What a ship is doing, as the fleet panel words it: the ship's state with
+/// every id resolved to the name to show (LIN-027). Wire-out only.
+#[derive(Debug, Clone, Serialize, PartialEq, Eq, specta::Type)]
+#[serde(tag = "kind", rename_all = "kebab-case")]
+pub enum ShipActivity {
+    Idle {
+        body_name: String,
+    },
+    Loading {
+        body_name: String,
+        route_name: String,
+    },
+    InTransit {
+        from_name: String,
+        to_name: String,
+        /// Ticks travelled and the transit duration on this leg (LIN-029).
+        progress_ticks: u32,
+        duration_ticks: u32,
+    },
 }
 
 /// A line as the lines panel shows it: the line plus who runs it.
@@ -62,6 +87,8 @@ pub struct FleetShip {
 pub struct LineCard {
     #[serde(flatten)]
     pub line: Line,
+    /// How many legs the line's cycle has (LIN-054).
+    pub leg_count: u32,
     /// Names of the ships running this line, in fleet order (LIN-019).
     pub ship_names: Vec<String>,
 }
@@ -460,6 +487,8 @@ impl World {
                 .map(|ship| FleetShip {
                     ship: self.resolve_ship(ship),
                     position: self.ship_position(ship),
+                    activity: self.ship_activity(ship),
+                    line_name: ship.line_id().map(|line_id| self.line_name(line_id)),
                     line_options: self.line_options_for(ship),
                 })
                 .collect(),
@@ -468,6 +497,7 @@ impl World {
                 .iter()
                 .map(|line| LineCard {
                     line: line.clone(),
+                    leg_count: u32::try_from(line.route_ids.len()).unwrap_or(u32::MAX),
                     ship_names: self.ships_running(line),
                 })
                 .collect(),
@@ -488,11 +518,63 @@ impl World {
                 let blocker = self.line_blocker_for(ship, body_id, line);
                 LineEligibility {
                     line_id: line.id.clone(),
+                    line_name: line.name.clone(),
                     eligible: blocker.is_none(),
                     blocker,
                 }
             })
             .collect()
+    }
+
+    /// A body's display name. `validate` rejects a world whose ships, routes
+    /// or lines name an unknown id, so the id fallback in these three lookups
+    /// only keeps the snapshot infallible.
+    fn body_name(&self, body_id: &str) -> String {
+        self.bodies
+            .iter()
+            .find(|body| body.id == body_id)
+            .map_or_else(|| body_id.to_string(), |body| body.name.clone())
+    }
+
+    fn route_name(&self, route_id: &str) -> String {
+        self.routes
+            .iter()
+            .find(|route| route.id == route_id)
+            .map_or_else(|| route_id.to_string(), |route| route.name.clone())
+    }
+
+    fn line_name(&self, line_id: &str) -> String {
+        self.lines
+            .iter()
+            .find(|line| line.id == line_id)
+            .map_or_else(|| line_id.to_string(), |line| line.name.clone())
+    }
+
+    /// What a ship is doing, every id resolved to its name (LIN-027).
+    fn ship_activity(&self, ship: &Ship) -> ShipActivity {
+        match &ship.state {
+            ShipState::IdleAtBody { body_id } => ShipActivity::Idle {
+                body_name: self.body_name(body_id),
+            },
+            ShipState::Loading {
+                body_id, route_id, ..
+            } => ShipActivity::Loading {
+                body_name: self.body_name(body_id),
+                route_name: self.route_name(route_id),
+            },
+            ShipState::InTransit {
+                from_body_id,
+                to_body_id,
+                progress_ticks,
+                duration_ticks,
+                ..
+            } => ShipActivity::InTransit {
+                from_name: self.body_name(from_body_id),
+                to_name: self.body_name(to_body_id),
+                progress_ticks: *progress_ticks,
+                duration_ticks: *duration_ticks,
+            },
+        }
     }
 
     /// Where a body sits in world units. `validate` rejects a world whose
@@ -585,6 +667,7 @@ impl World {
         } else {
             Some(EligibilityBlocker::ShipNotAtLineStop {
                 ship_body_id: body_id.to_string(),
+                ship_body_name: self.body_name(body_id),
             })
         }
     }
@@ -885,6 +968,16 @@ mod lin_tests {
         assert!(
             matches!(err, LogisticsError::ShipNotAtLineStop { ref ship_body_id } if ship_body_id == "moon"),
             "got: {err:?}"
+        );
+
+        // LIN-028: the option's reason names that body.
+        let option = world.snapshot().ships.remove(0).line_options.remove(0);
+        assert_eq!(
+            option.blocker,
+            Some(EligibilityBlocker::ShipNotAtLineStop {
+                ship_body_id: "moon".into(),
+                ship_body_name: "Moon".into(),
+            })
         );
     }
 
@@ -1771,6 +1864,84 @@ mod tests {
                 assert_ne!(body.position, other.position, "{} / {}", body.id, other.id);
             }
         }
+    }
+
+    // LIN-027 / LIN-029: a ship reports what it is doing by name, with its tick
+    // counts in transit. LIN-044: it names the line it runs.
+    #[test]
+    fn test_snapshot_names_what_each_ship_is_doing() {
+        use super::ShipActivity;
+        let mut world = World::from_seed_json(SEED).expect("seed world should be valid");
+        let idle = world.snapshot().ships.remove(0);
+        assert_eq!(
+            idle.activity,
+            ShipActivity::Idle {
+                body_name: "Earth".into()
+            }
+        );
+        assert_eq!(idle.line_name, None);
+
+        let line = world.lines[0].clone();
+        world
+            .assign_ship_to_line("ship1", &line.id)
+            .expect("assign");
+        let mut seen_loading = false;
+        let mut seen_in_transit = false;
+        for _ in 0..40 {
+            world.advance_tick();
+            let view = world.snapshot().ships.remove(0);
+            assert_eq!(view.line_name.as_deref(), Some(line.name.as_str()));
+            match (&view.ship.state, &view.activity) {
+                (
+                    ShipState::Loading { body_id, .. },
+                    ShipActivity::Loading {
+                        body_name,
+                        route_name,
+                    },
+                ) if body_id == "earth-station" => {
+                    assert_eq!(body_name, "Earth Space Station");
+                    assert_eq!(route_name, "Station -> Earth");
+                    seen_loading = true;
+                }
+                (
+                    ShipState::InTransit {
+                        from_body_id,
+                        progress_ticks: state_progress,
+                        duration_ticks: state_duration,
+                        ..
+                    },
+                    ShipActivity::InTransit {
+                        from_name,
+                        to_name,
+                        progress_ticks,
+                        duration_ticks,
+                    },
+                ) if from_body_id == "earth" => {
+                    assert_eq!(from_name, "Earth");
+                    assert_eq!(to_name, "Earth Space Station");
+                    assert_eq!(
+                        (progress_ticks, duration_ticks),
+                        (state_progress, state_duration)
+                    );
+                    seen_in_transit = true;
+                }
+                (ShipState::Loading { .. }, ShipActivity::Loading { .. })
+                | (ShipState::InTransit { .. }, ShipActivity::InTransit { .. })
+                | (ShipState::IdleAtBody { .. }, ShipActivity::Idle { .. }) => {}
+                (state, activity) => panic!("{state:?} reported as {activity:?}"),
+            }
+        }
+        assert!(seen_loading && seen_in_transit);
+    }
+
+    // LIN-054 / LIN-028: a line card counts its legs and a line option names its line.
+    #[test]
+    fn test_snapshot_counts_legs_and_names_line_options() {
+        let world = World::from_seed_json(SEED).expect("seed world should be valid");
+        let snapshot = world.snapshot();
+        assert_eq!(snapshot.lines[0].leg_count, 2);
+        let option = &snapshot.ships[0].line_options[0];
+        assert_eq!(option.line_name, world.lines[0].name);
     }
 
     // LIN-025: a ship that is not moving is where its body is.

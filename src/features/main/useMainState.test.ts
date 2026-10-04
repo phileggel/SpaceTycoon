@@ -25,21 +25,56 @@ import type {
 } from "@/infra/gateway/world";
 import * as gateway from "@/infra/gateway/world";
 import {
+  blockerParams,
   blockerReason,
-  bodyName,
   formatCredits,
-  lineName,
   shipEngineLabel,
   shipPayloadLabel,
   shipStatus,
   useMainState,
 } from "./useMainState";
 
+// Names as the backend resolves them for the fixture world below.
+const NAMES: Record<string, string> = {
+  earth: "Earth",
+  "earth-station": "Earth Space Station",
+  r1: "Earth → Station",
+  "line-alpha": "Alpha Loop",
+  "line-beta": "Beta Circuit",
+};
+const named = (id: string): string => NAMES[id] ?? id;
+
+// What the backend reports a ship in `state` is doing (LIN-027).
+function activityOf(state: FleetShip["state"]): FleetShip["activity"] {
+  switch (state.kind) {
+    case "IdleAtBody":
+      return { kind: "idle", body_name: named(state.body_id) };
+    case "Loading":
+      return {
+        kind: "loading",
+        body_name: named(state.body_id),
+        route_name: named(state.route_id),
+      };
+    case "InTransit":
+      return {
+        kind: "in-transit",
+        from_name: named(state.from_body_id),
+        to_name: named(state.to_body_id),
+        progress_ticks: state.progress_ticks,
+        duration_ticks: state.duration_ticks,
+      };
+  }
+}
+
 const TICK_PERIOD_MS = { pause: null, slow: 1000, medium: 500, fast: 250 } as const;
 
 // A speed answer as the backend sends it (ENG-032): the speed with its tick period.
 function cadence(speed: SimSpeed): Cadence {
-  return { speed, tick_period_ms: TICK_PERIOD_MS[speed] };
+  return {
+    speed,
+    tick_period_ms: TICK_PERIOD_MS[speed],
+    speeds: ["pause", "slow", "medium", "fast"],
+  };
 }
 
 // A fleet ship carrying the baseline engine + payload.
@@ -49,6 +84,8 @@ function makeShip(state: FleetShip["state"], flags: Partial<FleetShip> = {}): Fl
   const lineId = state.kind === "IdleAtBody" ? null : state.line_id;
   return {
     line_id: lineId,
+    line_name: lineId === null ? null : named(lineId),
+    activity: activityOf(state),
     can_scrap: lineId === null,
     can_unassign: lineId !== null,
     leg_progress_percent: 0,
@@ -93,8 +130,8 @@ function makeSnapshot(overrides: Partial<WorldSnapshot> = {}): WorldSnapshot {
     engine_catalog: [],
     payload_catalog: [],
     lines: [
-      { id: "line-alpha", name: "Alpha Loop", route_ids: ["r1"], ship_names: [] },
-      { id: "line-beta", name: "Beta Circuit", route_ids: ["r1"], ship_names: [] },
+      { id: "line-alpha", name: "Alpha Loop", route_ids: ["r1"], leg_count: 1, ship_names: [] },
+      { id: "line-beta", name: "Beta Circuit", route_ids: ["r1"], leg_count: 1, ship_names: [] },
     ],
     ...overrides,
   };
@@ -115,48 +152,36 @@ beforeEach(() => {
   vi.mocked(gateway.endBuild).mockResolvedValue(cadence("pause"));
 });
 
-// ── display helpers (no snapshot) ──────────────────────────────────────────
-
-describe("display helpers (no snapshot)", () => {
-  it("bodyName falls back to the id when world is null", () => {
-    expect(bodyName(null, "earth")).toBe("earth");
-  });
-
-  it("lineName falls back to the id when world is null", () => {
-    expect(lineName(null, "line-alpha")).toBe("line-alpha");
-  });
-});
-
-// ── display helpers (snapshot loaded) ──────────────────────────────────────
-
-describe("display helpers (snapshot loaded)", () => {
-  const world = makeSnapshot();
-
-  it("bodyName resolves a known id to its display name", () => {
-    expect(bodyName(world, "earth-station")).toBe("Earth Space Station");
-  });
-
-  it("bodyName falls back to the id for an unknown body", () => {
-    expect(bodyName(world, "mars")).toBe("mars");
-  });
-
-  it("lineName resolves a known line id to its display name", () => {
-    expect(lineName(world, "line-alpha")).toBe("Alpha Loop");
-  });
-
-  it("lineName falls back to the id for an unknown line", () => {
-    expect(lineName(world, "line-unknown")).toBe("line-unknown");
-  });
-});
-
 // ── shipStatus ──────────────────────────────────────────────────────────────
 
 describe("shipStatus", () => {
-  const world = makeSnapshot();
+  it("LIN-061: words a loading ship with the body and leg names the backend sent", () => {
+    const ship = makeShip(
+      { kind: "IdleAtBody", body_id: "earth" },
+      { activity: { kind: "loading", body_name: "Ceres", route_name: "Ceres → Vesta" } },
+    );
+    expect(shipStatus(ship)).toBe("Loading at Ceres — preparing Ceres → Vesta");
+  });
 
-  it("formats IdleAtBody with the body display name", () => {
+  it("LIN-061: words the activity the backend sent, whatever the state's ids say", () => {
+    const ship = makeShip(
+      { kind: "IdleAtBody", body_id: "earth" },
+      {
+        activity: {
+          kind: "in-transit",
+          from_name: "Ceres",
+          to_name: "Vesta",
+          progress_ticks: 1,
+          duration_ticks: 2,
+        },
+      },
+    );
+    expect(shipStatus(ship)).toBe("In transit Ceres → Vesta");
+  });
+
+  it("LIN-063: formats IdleAtBody with the body display name", () => {
     const ship = makeShip({ kind: "IdleAtBody", body_id: "earth-station" });
-    expect(shipStatus(world, ship)).toBe("Idle at Earth Space Station");
+    expect(shipStatus(ship)).toBe("Idle at Earth Space Station");
   });
 
   it("formats Loading with both body and route display names", () => {
@@ -167,7 +192,7 @@ describe("shipStatus", () => {
       route_id: "r1",
       dwell_ticks: 0,
     });
-    expect(shipStatus(world, ship)).toBe("Loading at Earth — preparing Earth → Station");
+    expect(shipStatus(ship)).toBe("Loading at Earth — preparing Earth → Station");
   });
 
   it("formats InTransit with origin and destination display names", () => {
@@ -180,7 +205,7 @@ describe("shipStatus", () => {
       progress_ticks: 2,
       duration_ticks: 3,
     });
-    expect(shipStatus(world, ship)).toBe("In transit Earth → Earth Space Station");
+    expect(shipStatus(ship)).toBe("In transit Earth → Earth Space Station");
   });
 });
 
@@ -191,8 +216,11 @@ describe("blockerReason", () => {
     const blocker: EligibilityBlocker = {
       kind: "ship-not-at-line-stop",
       ship_body_id: "earth-station",
+      ship_body_name: "Earth Space Station",
     };
     expect(blockerReason(blocker)).toBe("main.blocker.ship-not-at-line-stop");
+    // LIN-028: the reason names the body with the name the backend sent.
+    expect(blockerParams(blocker)).toEqual({ bodyName: "Earth Space Station" });
   });
 
   it("maps tier-too-low blocker to its i18n key", () => {
@@ -304,7 +332,10 @@ describe("useMainState actions", () => {
 
     const { result } = renderHook(() => useMainState());
     expect(result.current.tickPeriodMs).toBeNull();
+    // ENG-035: no speed is listed before the backend says which exist.
+    expect(result.current.speeds).toEqual([]);
     await vi.waitFor(() => expect(result.current.tickPeriodMs).toBe(500));
+    expect(result.current.speeds).toEqual(["pause", "slow", "medium", "fast"]);
 
     await act(async () => {
       await result.current.setSpeed("pause");
@@ -441,6 +472,8 @@ describe("ship block presenters", () => {
     payload: { id: "passenger-1", payload_type: "passenger", size: 1, capacity: 10, age: 12 },
     state: { kind: "IdleAtBody", body_id: "earth" },
     line_id: null,
+    line_name: null,
+    activity: { kind: "idle", body_name: "Earth" },
     can_scrap: true,
     can_unassign: false,
     leg_progress_percent: 0,

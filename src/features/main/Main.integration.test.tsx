@@ -1,4 +1,4 @@
-import { fireEvent, render, screen } from "@testing-library/react";
+import { fireEvent, render, screen, within } from "@testing-library/react";
 import { StrictMode } from "react";
 import { beforeEach, describe, expect, it, vi } from "vitest";
 
@@ -26,19 +26,20 @@ vi.mock("@pixi/react", () => ({
   useApplication: () => ({ app: { screen: { width: 0, height: 0 } }, isInitialised: false }),
 }));
 
-import type { ShipView, WorldSnapshot } from "@/infra/gateway/world";
+import type { FleetShip, LineEligibility, WorldSnapshot } from "@/infra/gateway/world";
 import * as gateway from "@/infra/gateway/world";
 import { Main } from "./Main";
 
 // A resolved fleet ship (ShipView) carrying the baseline engine + payload.
 // The flags default to what the backend sends for that state; a test that
 // checks the view reads the flags (not the state) overrides them.
-function makeShip(state: ShipView["state"], flags: Partial<ShipView> = {}): ShipView {
+function makeShip(state: FleetShip["state"], flags: Partial<FleetShip> = {}): FleetShip {
   const lineId = state.kind === "IdleAtBody" ? null : state.line_id;
   return {
     line_id: lineId,
     can_scrap: lineId === null,
     can_unassign: lineId !== null,
+    line_options: [],
     id: "ship1",
     name: "Pioneer",
     engine: {
@@ -78,16 +79,8 @@ function makeSnapshot(overrides: Partial<WorldSnapshot> = {}): WorldSnapshot {
     engine_catalog: [],
     payload_catalog: [],
     lines: [
-      { id: "line-alpha", name: "Alpha Loop", route_ids: ["r1"] },
-      { id: "line-beta", name: "Beta Circuit", route_ids: ["r1"] },
-    ],
-    line_eligibilities: [
-      { line_id: "line-alpha", eligible: true, blocker: null },
-      {
-        line_id: "line-beta",
-        eligible: false,
-        blocker: { kind: "ship-busy" },
-      },
+      { id: "line-alpha", name: "Alpha Loop", route_ids: ["r1"], ship_names: [] },
+      { id: "line-beta", name: "Beta Circuit", route_ids: ["r1"], ship_names: [] },
     ],
     ...overrides,
   };
@@ -122,38 +115,114 @@ describe("Main component", () => {
     expect(screen.queryByText("Loading world...")).not.toBeInTheDocument();
   });
 
-  // ── LIN-016: per-line assign buttons ────────────────────────────────────
+  // ── TODO-003: each idle ship is offered the lines it may take ────────────
 
-  it("renders an enabled assign button for an eligible line", async () => {
-    vi.mocked(gateway.getWorldSnapshot).mockResolvedValue(makeSnapshot());
+  // What the backend sends an idle ship: one line it may take, one it may not.
+  const OPTIONS: LineEligibility[] = [
+    { line_id: "line-alpha", eligible: true, blocker: null },
+    {
+      line_id: "line-beta",
+      eligible: false,
+      blocker: { kind: "tier-too-low", ship_class: "ferry", required_tier: "lunar" },
+    },
+  ];
 
-    render(<Main />);
-
-    // Button id per F25 convention: {feature}-assign-{line-id}
-    const assignBtn = await screen.findByTestId("main-assign-line-alpha");
-    expect(assignBtn).not.toBeDisabled();
-  });
-
-  it("renders a disabled assign button for an ineligible line", async () => {
-    vi.mocked(gateway.getWorldSnapshot).mockResolvedValue(makeSnapshot());
-
-    render(<Main />);
-
-    // line-beta has ship-busy blocker → disabled
-    const assignBtn = await screen.findByTestId("main-assign-line-beta");
-    expect(assignBtn).toBeDisabled();
-  });
-
-  it("renders the blocker reason alongside the disabled assign button", async () => {
-    vi.mocked(gateway.getWorldSnapshot).mockResolvedValue(makeSnapshot());
+  it("TODO-003: an idle ship offers one assign button per line it is given", async () => {
+    const snapshot = makeSnapshot({
+      ships: [makeShip({ kind: "IdleAtBody", body_id: "earth" }, { line_options: OPTIONS })],
+    });
+    vi.mocked(gateway.getWorldSnapshot).mockResolvedValue(snapshot);
 
     render(<Main />);
 
-    await screen.findByTestId("main-assign-line-beta"); // wait for load
-    expect(screen.getByTestId("main-blocker-reason-line-beta")).toBeInTheDocument();
+    // Button id per F25 convention: {feature}-assign-{ship-id}-{line-id}
+    const eligible = await screen.findByTestId("main-assign-ship1-line-alpha");
+    expect(eligible).not.toBeDisabled();
+    expect(eligible.textContent).toBe("Alpha Loop");
+    expect(eligible).toHaveAccessibleName("Assign Pioneer to Alpha Loop");
+    expect(screen.getByTestId("main-assign-ship1-line-beta")).toBeDisabled();
   });
 
-  // ── LIN-018: unassign control when a ship is assigned to a line ─────────
+  it("TODO-003: a line the ship cannot take shows the reason under its button", async () => {
+    const snapshot = makeSnapshot({
+      ships: [makeShip({ kind: "IdleAtBody", body_id: "earth" }, { line_options: OPTIONS })],
+    });
+    vi.mocked(gateway.getWorldSnapshot).mockResolvedValue(snapshot);
+
+    render(<Main />);
+
+    const reason = await screen.findByTestId("main-blocker-reason-ship1-line-beta");
+    expect(reason.textContent).toBe("Requires lunar class");
+    const blocked = screen.getByTestId("main-assign-ship1-line-beta");
+    expect(blocked).toHaveAccessibleDescription("Requires lunar class");
+    fireEvent.click(blocked);
+    expect(gateway.assignShipToLine).not.toHaveBeenCalled();
+    expect(screen.queryByTestId("main-blocker-reason-ship1-line-alpha")).not.toBeInTheDocument();
+  });
+
+  it("TODO-003: a ship given no line shows no assign row", async () => {
+    const snapshot = makeSnapshot({
+      ships: [makeShip({ kind: "IdleAtBody", body_id: "earth" }, { line_options: [] })],
+    });
+    vi.mocked(gateway.getWorldSnapshot).mockResolvedValue(snapshot);
+
+    render(<Main />);
+
+    await screen.findByTestId("main-ship-ship1");
+    expect(screen.queryByTestId("main-assign-row-ship1")).not.toBeInTheDocument();
+  });
+
+  it("TODO-003: assigning names the ship whose button was clicked", async () => {
+    const second = {
+      ...makeShip({ kind: "IdleAtBody", body_id: "earth" }, { line_options: OPTIONS }),
+      id: "ship2",
+      name: "Voyager",
+    };
+    const snapshot = makeSnapshot({
+      ships: [
+        makeShip({ kind: "IdleAtBody", body_id: "earth" }, { line_options: OPTIONS }),
+        second,
+      ],
+    });
+    vi.mocked(gateway.getWorldSnapshot).mockResolvedValue(snapshot);
+    vi.mocked(gateway.assignShipToLine).mockResolvedValue(undefined);
+
+    render(<Main />);
+
+    fireEvent.click(await screen.findByTestId("main-assign-ship2-line-alpha"));
+
+    await vi.waitFor(() => {
+      expect(gateway.assignShipToLine).toHaveBeenCalledWith("ship2", "line-alpha");
+    });
+    expect(gateway.assignShipToLine).toHaveBeenCalledTimes(1);
+  });
+
+  it("TODO-003: a line lists the ships running it and carries no assign button", async () => {
+    const snapshot = makeSnapshot({
+      lines: [
+        {
+          id: "line-alpha",
+          name: "Alpha Loop",
+          route_ids: ["r1"],
+          ship_names: ["Pioneer", "Voyager"],
+        },
+        { id: "line-beta", name: "Beta Circuit", route_ids: ["r1"], ship_names: [] },
+      ],
+    });
+    vi.mocked(gateway.getWorldSnapshot).mockResolvedValue(snapshot);
+
+    render(<Main />);
+
+    const running = await screen.findByTestId("main-line-ships-line-alpha");
+    expect(running.textContent).toBe("Running: Pioneer, Voyager");
+    expect(screen.getByTestId("main-line-ships-line-beta").textContent).toBe(
+      "No ship on this line",
+    );
+    const lineCard = screen.getByTestId("main-line-line-alpha");
+    expect(within(lineCard).queryByRole("button")).not.toBeInTheDocument();
+  });
+
+  // ── LIN-045: unassign control when a ship is assigned to a line ─────────
 
   it("shows an unassign button when the ship is Loading on a line", async () => {
     const snapshot = makeSnapshot({
@@ -203,11 +272,11 @@ describe("Main component", () => {
 
     render(<Main />);
 
-    await screen.findByTestId("main-assign-line-alpha"); // wait for world load
+    await screen.findByTestId("main-ship-ship1"); // wait for world load
     expect(screen.queryByTestId("main-unassign-ship1")).not.toBeInTheDocument();
   });
 
-  // ── Ship cycle status (LIN-016) ─────────────────────────────────────────
+  // ── Ship cycle status (LIN-061) ─────────────────────────────────────────
 
   it("renders the ship cycle status when the ship is Loading", async () => {
     const snapshot = makeSnapshot({
@@ -233,20 +302,6 @@ describe("Main component", () => {
   });
 
   // ── Clicking assign calls the gateway ────────────────────────────────────
-
-  it("calls assignShipToLine with the correct ids when assign is clicked", async () => {
-    vi.mocked(gateway.getWorldSnapshot).mockResolvedValue(makeSnapshot());
-    vi.mocked(gateway.assignShipToLine).mockResolvedValue(undefined);
-
-    render(<Main />);
-
-    const assignBtn = await screen.findByTestId("main-assign-line-alpha");
-    fireEvent.click(assignBtn);
-
-    await vi.waitFor(() => {
-      expect(gateway.assignShipToLine).toHaveBeenCalledWith("ship1", "line-alpha");
-    });
-  });
 
   // ── Clicking unassign calls the gateway ─────────────────────────────────
 

@@ -51,11 +51,13 @@ not author Lines.
 
 **LIN-015 — Lines are the only way to set a ship in motion (frontend + backend)**: A ship can be put into motion only by assigning it to a Line; single-leg route assignment is no longer offered.
 
-**LIN-016 — Per-line eligibility is presented to the player (frontend + backend)**: For the player's ship, each Line is presented as eligible or ineligible.
+**LIN-016 — Each idle ship reports its eligibility for every Line (backend)**: Each idle ship reports, for every Line, whether it may be assigned to it and, if not, the reason — by the rules that reject the assignment (LIN-012, LIN-014). When both apply, insufficient tier is reported. A ship that is not idle reports no Line: it must be unassigned and come to rest first (LIN-013).
 
-**LIN-017 — A line places no limit on concurrent ships (backend)**: Any number of eligible ships may run the same Line at once, each tracking its own position in the cycle independently; there is no per-line capacity limit. (V0 has a single ship, so this is not yet exercised.)
+**LIN-017 — A line places no limit on concurrent ships (backend)**: Any number of eligible ships may run the same Line at once, each tracking its own position in the cycle independently; there is no per-line capacity limit.
 
-**LIN-018 — Ineligible lines show the reason (frontend)**: An ineligible Line shows the specific reason — wrong location, insufficient tier, or ship busy — consistent with the rejection rules above.
+**LIN-018 — A ship offers each Line it reports, with the reason when it cannot take it (frontend)**: Each ship offers every Line it reports (LIN-016) as an assign control named after the Line; using it assigns that ship. The control of a Line the ship may not take is disabled and shows the reason — wrong location or insufficient tier. The frontend shows that verdict and judges neither eligibility nor the ship's activity. An assignment the view allowed can still be rejected when it is applied (LIN-012, LIN-013, LIN-014); the rejection reason is then shown to the player.
+
+**LIN-019 — Each Line reports the ships running it (backend)**: Each Line reports the names of the ships that run it, in the order the ships joined the fleet.
 
 ### Auto-shuttle progression (020–029)
 
@@ -85,7 +87,7 @@ not author Lines.
 
 **LIN-044 — Each ship reports its Line and whether it can be unassigned (backend)**: Each ship reports the Line it runs, if any, and whether it can be unassigned right now: exactly while it runs a Line, by the same rule that rejects unassigning a free ship (LIN-043). A ship unassigned in transit (LIN-041) stays assigned to its Line until it arrives and parks: until then it still reports that Line and can be unassigned.
 
-**LIN-045 — Unassign is offered only for a ship that can be unassigned (frontend)**: A ship reported as able to be unassigned (LIN-044) offers the unassign control; any other ship does not. The frontend shows that verdict and does not judge it from the ship's activity.
+**LIN-045 — Unassign is offered only for a ship that can be unassigned (frontend)**: A ship reported as able to be unassigned (LIN-044) offers the unassign control; any other ship does not. The frontend shows that verdict and does not judge it from the ship's activity. An unassign the view allowed can still be rejected when it is applied (LIN-043); the rejection reason is then shown to the player.
 
 **LIN-046 — Unassigning a ship already finishing its leg changes nothing (backend)**: Unassigning again a ship that was unassigned in transit and has not yet arrived (LIN-041) is accepted and has no further effect.
 
@@ -98,6 +100,14 @@ not author Lines.
 **LIN-052 — Lines are fixed reference data in V0 (backend)**: The set of Lines is fixed world data; V0 offers no player action to create, edit, or delete a Line. Authoring is deferred.
 
 **LIN-053 — A line's routes must exist (backend)**: A Line whose `route_ids` references a route not present in the world is rejected as invalid when the world is loaded.
+
+---
+
+### UX behavior (060–069)
+
+**LIN-060 — Each Line shows the ships running it (frontend)**: A Line is presented with its name and the ships running it (LIN-019), or a note that no ship runs it. A Line carries no assign control: assignment starts from a ship (LIN-018).
+
+**LIN-061 — A ship running a Line shows its place in the cycle (frontend)**: A ship that runs a Line shows that Line and what it is doing — loading at a stop before a leg, or in transit between two stops with its progress along the leg.
 
 ---
 
@@ -128,30 +138,32 @@ not author Lines.
 
 ### Entry Point
 
-The existing main view. For the player's ship, each Line is shown with
-an assign control; the ship's current Line shows an unassign control.
+The existing main view. Each idle ship offers every Line, those it cannot
+take disabled with a reason; a ship running a Line shows an unassign
+control.
 
 ### Main Component
 
-The main panel, extended with a per-Line list. Each Line row shows its
-name, its stops, and an assign button (or a disabled button with a
-reason when ineligible). When the ship is running a Line, that Line
-shows its live status (current leg, dwell vs transit) and an unassign
-button.
+The fleet panel, where each ship is a card. An idle ship's card carries
+an "Assign to a line" row: one button per Line, named after the Line,
+disabled with its reason underneath when the ship cannot take it. A ship
+running a Line shows that Line, its live status (current leg, dwell vs
+transit) and an unassign button. The lines panel lists each Line with its
+legs and the ships running it.
 
 ### States
 
-- **Empty**: ship idle and unassigned — every eligible Line offers an enabled assign button; ineligible Lines are disabled with a reason.
-- **Loading / running**: ship assigned — the active Line shows the ship's current position in the cycle; other Lines' assign buttons are disabled (ship busy).
+- **Empty**: a ship idle and unassigned — every Line it may take offers an enabled assign button; the others are disabled with a reason.
+- **Loading / running**: a ship assigned — its card shows its position in the cycle and offers no Line; the Line lists it among its ships.
 - **Error**: a rejected assign or unassign surfaces the specific reason (wrong location, insufficient tier, ship busy, or not assigned).
 - **Success**: assignment starts the shuttle visibly; each arrival ticks the credits up by the journey reward.
 
 ### User Flow
 
-1. Player sees the ship idle at a stop and the available Lines.
-2. Player clicks assign on an eligible Line.
-3. The ship begins shuttling automatically; credits rise on each arrival.
-4. Player clicks unassign; the ship finishes its current leg and parks.
+1. Player sees the ships idle at their stops and, on each, every Line — enabled when the ship may take it.
+2. Player clicks a Line on the ship that should run it.
+3. That ship begins shuttling automatically; credits rise on each arrival.
+4. Player clicks unassign on a ship; it finishes its current leg and parks.
 
 ---
 
@@ -159,6 +171,6 @@ button.
 
 - [x] LIN-042 — unassigning during the embarkation dwell parks the ship immediately at that stop (it has not committed to the leg).
 - [x] Multiple ships per Line — allowed concurrently, each tracking its own position; no per-line capacity limit (LIN-017).
-- [x] Assignment scope — keyed per ship; V0 has one ship (`ship1`) but the rules carry no single-ship special-casing.
+- [x] Assignment scope — keyed per ship; the player chooses which ship takes a Line (LIN-018).
 
 None — all questions have been resolved.

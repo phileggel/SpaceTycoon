@@ -14,12 +14,11 @@ vi.mock("@/infra/logger", () => ({
   logger: { info: vi.fn(), error: vi.fn(), warn: vi.fn(), debug: vi.fn() },
 }));
 
-import type { EligibilityBlocker, ShipView, WorldSnapshot } from "@/infra/gateway/world";
+import type { EligibilityBlocker, FleetShip, WorldSnapshot } from "@/infra/gateway/world";
 import * as gateway from "@/infra/gateway/world";
 import {
   blockerReason,
   bodyName,
-  eligibilityFor,
   formatCredits,
   lineName,
   shipEngineLabel,
@@ -28,15 +27,16 @@ import {
   useMainState,
 } from "./useMainState";
 
-// A resolved fleet ship (ShipView) carrying the baseline engine + payload.
+// A fleet ship carrying the baseline engine + payload.
 // The flags default to what the backend sends for that state; a test that
 // checks the view reads the flags (not the state) overrides them.
-function makeShip(state: ShipView["state"], flags: Partial<ShipView> = {}): ShipView {
+function makeShip(state: FleetShip["state"], flags: Partial<FleetShip> = {}): FleetShip {
   const lineId = state.kind === "IdleAtBody" ? null : state.line_id;
   return {
     line_id: lineId,
     can_scrap: lineId === null,
     can_unassign: lineId !== null,
+    line_options: [],
     id: "ship1",
     name: "Pioneer",
     engine: {
@@ -76,16 +76,8 @@ function makeSnapshot(overrides: Partial<WorldSnapshot> = {}): WorldSnapshot {
     engine_catalog: [],
     payload_catalog: [],
     lines: [
-      { id: "line-alpha", name: "Alpha Loop", route_ids: ["r1"] },
-      { id: "line-beta", name: "Beta Circuit", route_ids: ["r1"] },
-    ],
-    line_eligibilities: [
-      { line_id: "line-alpha", eligible: true, blocker: null },
-      {
-        line_id: "line-beta",
-        eligible: false,
-        blocker: { kind: "ship-busy" },
-      },
+      { id: "line-alpha", name: "Alpha Loop", route_ids: ["r1"], ship_names: [] },
+      { id: "line-beta", name: "Beta Circuit", route_ids: ["r1"], ship_names: [] },
     ],
     ...overrides,
   };
@@ -114,10 +106,6 @@ describe("display helpers (no snapshot)", () => {
   it("lineName falls back to the id when world is null", () => {
     expect(lineName(null, "line-alpha")).toBe("line-alpha");
   });
-
-  it("eligibilityFor returns undefined when world is null", () => {
-    expect(eligibilityFor(null, "line-alpha")).toBeUndefined();
-  });
 });
 
 // ── display helpers (snapshot loaded) ──────────────────────────────────────
@@ -139,18 +127,6 @@ describe("display helpers (snapshot loaded)", () => {
 
   it("lineName falls back to the id for an unknown line", () => {
     expect(lineName(world, "line-unknown")).toBe("line-unknown");
-  });
-
-  it("eligibilityFor returns the registered eligibility for a known line", () => {
-    const elig = eligibilityFor(world, "line-alpha");
-    expect(elig?.eligible).toBe(true);
-    expect(elig?.blocker).toBeNull();
-  });
-
-  it("eligibilityFor returns ineligible entry for a blocked line", () => {
-    const elig = eligibilityFor(world, "line-beta");
-    expect(elig?.eligible).toBe(false);
-    expect(elig?.blocker).not.toBeNull();
   });
 });
 
@@ -207,11 +183,6 @@ describe("blockerReason", () => {
       required_tier: "freighter",
     };
     expect(blockerReason(blocker)).toBe("main.blocker.tier-too-low");
-  });
-
-  it("maps ship-busy blocker to its i18n key", () => {
-    const blocker: EligibilityBlocker = { kind: "ship-busy" };
-    expect(blockerReason(blocker)).toBe("main.blocker.ship-busy");
   });
 });
 
@@ -333,7 +304,7 @@ describe("formatCredits", () => {
 });
 
 describe("ship block presenters", () => {
-  const ship: ShipView = {
+  const ship: FleetShip = {
     id: "ship1",
     name: "Pioneer",
     engine: {
@@ -350,6 +321,7 @@ describe("ship block presenters", () => {
     line_id: null,
     can_scrap: true,
     can_unassign: false,
+    line_options: [],
   };
 
   it("shipEngineLabel joins brand, model, and mark", () => {

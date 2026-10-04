@@ -1,6 +1,5 @@
 import {
   type EligibilityBlocker,
-  type LineEligibility,
   type ShipView,
   type SimSpeed,
   type WorldSnapshot,
@@ -76,8 +75,6 @@ export function blockerReason(blocker: EligibilityBlocker): string {
       return "main.blocker.ship-not-at-line-stop";
     case "tier-too-low":
       return "main.blocker.tier-too-low";
-    case "ship-busy":
-      return "main.blocker.ship-busy";
   }
 }
 
@@ -91,16 +88,7 @@ export function blockerParams(
       return { bodyName: bodyName(world, blocker.ship_body_id) };
     case "tier-too-low":
       return { tier: blocker.required_tier };
-    case "ship-busy":
-      return {};
   }
-}
-
-export function eligibilityFor(
-  world: WorldSnapshot | null,
-  lineId: string,
-): LineEligibility | undefined {
-  return world?.line_eligibilities.find((elig) => elig.line_id === lineId);
 }
 
 // ── Hook ─────────────────────────────────────────────────────────────────

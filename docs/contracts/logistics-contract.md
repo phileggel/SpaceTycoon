@@ -27,22 +27,23 @@ struct Line {
     route_ids: Vec<RouteId>,   // ordered legs; chain end->start, last returns to first
 }
 
-// Per-line eligibility for the player ship (mirrors today's route eligibility).
+// One line as offered to one idle ship: may it be assigned, and why not (LIN-016).
 struct LineEligibility {
     line_id: LineId,
     eligible: bool,
     blocker: Option<EligibilityBlocker>,   // present iff eligible == false
 }
 
-// Why a line cannot be assigned (the LIN-012 / LIN-013 / LIN-014 reasons).
+// Why an idle ship cannot take a line (the LIN-012 / LIN-014 reasons). A ship
+// that is not idle is offered no line at all, so "ship busy" is only ever a
+// rejection of the command (`LogisticsError::ShipBusy`, LIN-013), never a blocker.
 enum EligibilityBlocker {
     TierTooLow { ship_class: String, required_tier: String },
-    ShipBusy,                                    // ship not idle
     ShipNotAtLineStop { ship_body_id: BodyId },  // ship's body is not a stop on the line
 }
 
 // Ship activity exposed in the snapshot. Loading / InTransit now carry the
-// assigned line so the FE can render position-in-cycle (LIN-016).
+// assigned line so the FE can render position-in-cycle (LIN-061).
 enum ShipState {
     IdleAtBody { body_id: BodyId },
     Loading {
@@ -61,19 +62,31 @@ enum ShipState {
     },
 }
 
-// World projection returned by every command. Adds `lines` + `line_eligibilities`;
-// `route_eligibilities` is removed with per-route assignment. SHB makes `ships`
-// a resolved `ShipView` (engine/payload/age) and adds the two build catalogs —
-// see the fleet contract for those shapes.
+// A ship as the fleet panel shows it: the fleet contract's `ShipView` fields,
+// flattened, plus the lines it may take. `line_options` lists every line for
+// an idle ship and is empty for a ship that runs a line (LIN-016).
+struct FleetShip {
+    ..ShipView,
+    line_options: Vec<LineEligibility>,
+}
+
+// A line as the lines panel shows it: the `Line` fields, flattened, plus the
+// names of the ships running it, in fleet order (LIN-019).
+struct LineCard {
+    ..Line,
+    ship_names: Vec<String>,
+}
+
+// World projection returned by every command, shaped for the main view: each
+// ship with the lines it may take, each line with its ships, and the two build
+// catalogs (fleet contract).
 struct WorldSnapshot {
     tick: Tick,
     credits: Credits,
     bodies: Vec<Body>,
     routes: Vec<Route>,
-    ships: Vec<ShipView>,                  // SHB: resolved engine + payload + age, plus `line_id`,
-                                           // `can_scrap`, `can_unassign` (fleet contract)
-    lines: Vec<Line>,
-    line_eligibilities: Vec<LineEligibility>,
+    ships: Vec<FleetShip>,
+    lines: Vec<LineCard>,
     engine_catalog: Vec<EngineSpec>,       // SHB-060 (fleet contract)
     payload_catalog: Vec<PayloadSpec>,     // SHB-060 (fleet contract)
 }
@@ -94,3 +107,4 @@ struct WorldSnapshot {
 - 2026-06-06 — Added by `ship-lines` (LIN): `assign_ship_to_line`, `unassign_ship`. Removed `assign_ship_to_route`. `WorldSnapshot` gains `lines` + `line_eligibilities` (drops `route_eligibilities`); `ShipState.Loading` / `InTransit` gain `line_id`. `LineEligibility.blocker` modeled as `Option<EligibilityBlocker>` (matches existing route-eligibility shape; per contract-reviewer).
 - 2026-06-27 — Amended by `ship-builder` (SHB): `ShipState.Loading` gains `dwell_ticks` (SHB-051); `WorldSnapshot.ships` becomes `Vec<ShipView>` and the snapshot gains `engine_catalog` + `payload_catalog` (shapes owned by the fleet contract).
 - 2026-10-04 — Each ship in `WorldSnapshot.ships` reports `line_id` and `can_unassign` (LIN-044); shapes owned by the fleet contract.
+- 2026-10-04 — Assignment is chosen per ship (LIN-016/018/019): `WorldSnapshot.ships` becomes `Vec<FleetShip>` (each ship with its `line_options`) and `lines` becomes `Vec<LineCard>` (each line with its `ship_names`); the snapshot-level `line_eligibilities`, which described the first ship only, is removed, and `EligibilityBlocker` loses `ShipBusy`, which a ship offered no line can no longer report. No command changes: `assign_ship_to_line` already names the ship.

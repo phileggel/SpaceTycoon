@@ -15,4 +15,4 @@ pub use api::TickWorldState;
 pub use error::TickWorldError;
 pub use orchestrator::load_initial_world;
 pub use speed::SimSpeed;
-pub use world::{World, WorldSnapshot};
+pub use world::{FleetShip, LineCard, World, WorldSnapshot};

@@ -28,7 +28,7 @@ the pull request that resolves it.
 
 **Severity:** 🔵
 
-**Observation:** The leg count under a line's name is one fixed string with a number in it, so a single-leg line shows "1 legs" (visible in `screenshots/Main-dark-blocked.png`). The i18n helper has no plural form.
+**Observation:** The leg count under a line's name is one fixed string with a number in it, so a single-leg line shows "1 legs". The i18n helper has no plural form.
 
 ---
 

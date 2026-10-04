@@ -130,8 +130,7 @@ struct BuildPreview {
 // contract): each ship gains `engine` + `payload`, and the snapshot gains the
 // two static catalogs the builder lists.
 struct WorldSnapshot {
-    // …existing fields (tick, credits, bodies, routes, ships, lines,
-    //   line_eligibilities)…
+    // …existing fields (tick, credits, bodies, routes, ships, lines)…
     engine_catalog: Vec<EngineSpec>,
     payload_catalog: Vec<PayloadSpec>,
 }

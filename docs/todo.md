@@ -42,15 +42,14 @@ shipped and been judged. Also waiting until then: worker offload for heavy mutat
 <!-- reference only in the pull request that ships its entry, and stops when the list -->
 <!-- is empty. It adds or reorders only what the owner validated in /whats-next. -->
 
-1. TODO-003
-2. DEBT-020
-3. DEBT-021
-4. TODO-005
-5. DEBT-022
-6. DEBT-002
-7. DEBT-005
-8. TODO-001
-9. TODO-002
+1. DEBT-020
+2. DEBT-021
+3. TODO-005
+4. DEBT-022
+5. DEBT-002
+6. DEBT-005
+7. TODO-001
+8. TODO-002
 
 ---
 
@@ -104,23 +103,6 @@ price difference of what it delivered, and a passenger ship still earns its size
 fare; the rules are in a spec with its trigram
 registered and every rule is covered by Rust tests; the ledger shows stock and price per
 body.
-
-**Design:** none
-
-**Open questions:** none
-
----
-
-## TODO-003 — (fullstack) — Choose which ship runs a line
-
-The player can build several ships, but assigning to a line always takes the first one.
-The rules already allow several ships on one line, each at its own position (LIN-017).
-
-**User value:** with more than one ship, the player decides which ship runs which line.
-
-**Done when:** assigning names the ship; two ships run the same line at once, each
-keeping its own position and earning its own fares; a ship that cannot run the line is
-refused with the reason shown; Rust and Vitest tests cover each clause.
 
 **Design:** none
 

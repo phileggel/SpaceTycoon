@@ -12,6 +12,11 @@ A1  The interface makes no game decision (docs/frontend-rules.md F29). In
       - arithmetic on values: *  /  %  and any `Math.` call
       - a literal index: [0]
 
+    Asking whether a list is empty to choose what to draw is not counted:
+    `{list.length > 0 && …}` or `{list.length > 0 ? … : …}` directly inside a
+    JSX expression. The same test anywhere else — in an `if`, stored in a
+    variable — is.
+
     An operator is seen as the formatter writes it: after an operand and a
     space, followed by a space and an operand or by the end of the line.
 
@@ -61,6 +66,11 @@ AFTER_OPERAND = r"(?<=[\w)\]] )"
 BEFORE_OPERAND = r"(?= [\w(\-!\"']|$)"
 COLLECTION = re.compile(r"\.(?:filter|sort|toSorted|reduce|find|findIndex|findLast|findLastIndex|some|every)\(")
 ORDERING = re.compile(AFTER_OPERAND + r"(?:<=?|>=?)" + BEFORE_OPERAND)
+# "Is this list empty?" as the head of a JSX expression chooses what to draw.
+# The brace must touch the operand, as the formatter writes a JSX expression
+# (an object literal has a space after its brace); the `?` of a wrapped ternary
+# sits on the next line.
+EMPTINESS = re.compile(r"(?<=\{)[\w.?]+\.length > 0(?= &&| \?|$)")
 INDEX = re.compile(r"\[\d+\]")
 ARITHMETIC = re.compile(AFTER_OPERAND + r"[*/%]" + BEFORE_OPERAND)
 MATH = re.compile(r"\bMath\.")
@@ -82,10 +92,11 @@ def decision_sites(source: str, drawing: bool = False) -> list[tuple[int, str]]:
     shapes = DECISION_SHAPES if drawing else DECISION_SHAPES + DRAWING_SHAPES
     sites = []
     for number, line in enumerate(strip_comments(source).split("\n"), start=1):
+        text = EMPTINESS.sub("", line.rstrip())
         for shape in shapes:
             if shape is ARITHMETIC and MODULE_LINE.match(line):
                 continue
-            sites += [(number, line.strip())] * len(shape.findall(line.rstrip()))
+            sites += [(number, line.strip())] * len(shape.findall(text))
     return sites
 
 

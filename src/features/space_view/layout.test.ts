@@ -10,7 +10,6 @@ function worldWith(bodyIds: string[]): WorldSnapshot {
     routes: [],
     ships: [],
     lines: [],
-    line_eligibilities: [],
     engine_catalog: [],
     payload_catalog: [],
   };

@@ -5,7 +5,9 @@ use crate::context::fleet::{
     ShipPayload, ShipState, ShipView, Tier,
 };
 use crate::context::logistics::{EligibilityBlocker, Line, LineEligibility, LogisticsError};
-use crate::use_cases::tick_world::{self, SimSpeed, TickWorldError, World, WorldSnapshot};
+use crate::use_cases::tick_world::{
+    self, FleetShip, LineCard, SimSpeed, TickWorldError, World, WorldSnapshot,
+};
 
 /// Create the Specta builder shared by the live Tauri runtime and the
 /// `generate_bindings` dev binary. Single source of truth for the
@@ -32,6 +34,8 @@ pub fn create_specta_builder() -> tauri_specta::Builder<tauri::Wry> {
         .typ::<LogisticsError>()
         .typ::<FleetError>()
         .typ::<TickWorldError>()
+        .typ::<FleetShip>()
+        .typ::<LineCard>()
         .typ::<WorldSnapshot>()
         .typ::<SimSpeed>()
         .commands(tauri_specta::collect_commands![

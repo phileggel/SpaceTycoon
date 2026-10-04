@@ -115,17 +115,13 @@ export type Credits = number
  * Why a ship cannot be assigned to a line. `None`-as-eligible is
  * expressed by `LineEligibility.blocker == None` (no sentinel variant).
  * Serialized with a `kind` tag in kebab-case so the FE narrows on
- * `blocker.kind` (`tier-too-low`, `ship-busy`, `ship-not-at-line-stop`).
+ * `blocker.kind` (`tier-too-low`, `ship-not-at-line-stop`).
  */
 export type EligibilityBlocker = 
 /**
  * Ship's class tier is below the line's required tier (LIN-012).
  */
 { kind: "tier-too-low"; ship_class: string; required_tier: string } | 
-/**
- * Ship is loading or in transit (LIN-013).
- */
-{ kind: "ship-busy" } | 
 /**
  * Ship's current body is not one of the line's stops (LIN-014).
  */
@@ -176,6 +172,28 @@ export type FleetError =
  */
 { code: "ShipNotIdle" }
 /**
+ * A ship as the fleet panel shows it: the resolved ship plus the lines it may
+ * be assigned to. Lives here, not in `fleet`, because it joins two contexts.
+ */
+export type FleetShip = ({ id: string; name: string; engine: ShipEngine; payload: ShipPayload; state: ShipState; 
+/**
+ * The line the ship runs, if any (LIN-044).
+ */
+line_id: string | null; 
+/**
+ * Whether the ship may be scrapped right now (SHB-041).
+ */
+can_scrap: boolean; 
+/**
+ * Whether the ship may be unassigned right now (LIN-044).
+ */
+can_unassign: boolean }) & { 
+/**
+ * For an idle ship: every line, with whether the ship may be assigned to
+ * it and why not (LIN-016/018). Empty for a ship that runs a line.
+ */
+line_options: LineEligibility[] }
+/**
  * A fixed, ordered, cyclic sequence of routes that a ship traverses
  * repeatedly. Reference data in V0 — players assign ships to Lines
  * but do not author Lines. Validated at load (LIN-050/051/053).
@@ -187,7 +205,20 @@ export type Line = { id: string; name: string;
  */
 route_ids: string[] }
 /**
- * Eligibility of a single line for the player's ship (LIN-016).
+ * A line as the lines panel shows it: the line plus who runs it.
+ */
+export type LineCard = ({ id: string; name: string; 
+/**
+ * Ordered legs. The legs chain end-to-start; the last leg returns to
+ * the first leg's origin, forming a closed loop (LIN-050).
+ */
+route_ids: string[] }) & { 
+/**
+ * Names of the ships running this line, in fleet order (LIN-019).
+ */
+ship_names: string[] }
+/**
+ * One line as offered to one idle ship: may it be assigned, and why not (LIN-016).
  */
 export type LineEligibility = { line_id: string; eligible: boolean; 
 /**
@@ -252,7 +283,7 @@ export type ShipEngine = { id: string; brand: string; model: string; mark: strin
 export type ShipPayload = { id: string; payload_type: PayloadType; size: number; capacity: number; age: number }
 /**
  * A ship's activity. `Loading` is the turnaround dwell (SHB-051); `InTransit`
- * carries its assigned line so the FE can render position-in-cycle (LIN-016).
+ * carries its assigned line so the FE can render position-in-cycle (LIN-061).
  */
 export type ShipState = { kind: "IdleAtBody"; body_id: string } | { kind: "Loading"; line_id: string; route_id: string; body_id: string; dwell_ticks: number } | { kind: "InTransit"; line_id: string; route_id: string; from_body_id: string; to_body_id: string; progress_ticks: number; duration_ticks: number }
 /**
@@ -304,10 +335,11 @@ export type TickWorldTask =
 export type Tier = "ferry" | "lunar" | "planetar" | "system" | "intergalactic"
 export type World = { tick: number; credits: Credits; bodies: Body[]; routes: Route[]; ships: Ship[]; lines: Line[] }
 /**
- * World plus per-line eligibility for a single ship and the build catalog.
- * Read-only projection — serialized to the FE, never deserialized.
+ * World shaped for the main view: each ship with the lines it may take, each
+ * line with the ships running it, and the build catalog. Read-only projection
+ * — serialized to the FE, never deserialized.
  */
-export type WorldSnapshot = { tick: number; credits: Credits; bodies: Body[]; routes: Route[]; ships: ShipView[]; lines: Line[]; line_eligibilities: LineEligibility[]; engine_catalog: EngineSpec[]; payload_catalog: PayloadSpec[] }
+export type WorldSnapshot = { tick: number; credits: Credits; bodies: Body[]; routes: Route[]; ships: FleetShip[]; lines: LineCard[]; engine_catalog: EngineSpec[]; payload_catalog: PayloadSpec[] }
 
 /** tauri-specta globals **/
 

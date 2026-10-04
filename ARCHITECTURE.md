@@ -32,8 +32,8 @@ What works end-to-end:
 - Boot loads `assets/data/v0_world.json` (bodies, routes, **lines**, ship)
 - FE calls `get_world_snapshot` — a **PixiJS map** (`features/space_view`)
   draws bodies, routes, and the ship gliding along its leg (eased between
-  ticks); below it, ship cycle status and per-**line** assign buttons
-  (disabled with a reason when ineligible)
+  ticks); below it, each ship's cycle status and, on an idle ship, one
+  assign button per **line** (disabled with a reason when ineligible)
 - FE calls `assign_ship_to_line` / `unassign_ship` (the `logistics` BC);
   per-route assignment was removed
 - The backend scheduler ticks at the selected speed; in-transit ships
@@ -55,8 +55,7 @@ The ship builder ships end-to-end: the `shipyard` feature's inline
 fleet list shows each ship's blocks + age with a confirm-gated scrap.
 
 What's missing for V0: save/load, economy (stockpiles + prices + closed
-loop), multi-ship line assignment (V0.1 assigns the first ship only),
-multi-engine progression (Mk II+). The deferred engine pieces (intent
+loop), multi-engine progression (Mk II+). The deferred engine pieces (intent
 log, render interpolation, worker offload) are tracked in
 `docs/spec/engine.md`.
 
@@ -265,11 +264,11 @@ src/
   `useState` for `world` / `errorMessage` / `isBusy`; exposes `refresh()`,
   `tick()`, `assignToLine()`, `unassign()` actions over the gateway. Pure
   display presenters (`bodyName`, `routeName`, `lineName`, `shipStatus`,
-  `blockerReason` (pure code→key presenter, F27), `blockerParams`,
-  `eligibilityFor`) are standalone functions in the same module — they
+  `blockerReason` (pure code→key presenter, F27), `blockerParams`)
+  are standalone functions in the same module — they
   do lookups + i18n only. **No tier ladder, no `canAssign`, no rule
   predicates** — all such checks live BE-side and surface via the
-  `line_eligibilities` array on every snapshot.
+  `line_options` of each ship on every snapshot.
 - **`infra/gateway/world.ts`** — thin façade over `@/bindings`. Imports
   the `commands` object and types, unwraps `Result<T, string>` into a
   `Promise<T>` that throws on error, preserves a stable surface for the

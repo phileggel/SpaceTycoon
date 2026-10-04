@@ -30,6 +30,23 @@ class DecisionSites(unittest.TestCase):
         self.assertEqual(count("if (preview.build_cost > credits) return reason;"), 1)
         self.assertEqual(count("const x = count <= 1 ? a : b;"), 1)
 
+    def test_an_emptiness_test_that_chooses_what_to_draw_is_not_a_site(self):
+        self.assertEqual(count("{ship.line_options.length > 0 && <Row />}"), 0)
+        self.assertEqual(count("{names.length > 0 ? t(running) : t(none)}"), 0)
+        self.assertEqual(count("{line.ship_names.length > 0\n  ? t(running)\n  : t(none)}"), 0)
+
+    def test_an_emptiness_test_anywhere_else_is_a_site(self):
+        self.assertEqual(count("const ok = ships.length > 0;"), 1)
+        self.assertEqual(count("if (route_ids.length > 0 && ready) go();"), 1)
+        self.assertEqual(count("const can = cargo.length > 0 ? sell() : hold();"), 1)
+        self.assertEqual(count("const view = { open: rows.length > 0 };"), 1)
+
+    def test_only_an_emptiness_test_is_exempt_in_jsx(self):
+        self.assertEqual(count("{ships.length > 3 && <Many />}"), 1)
+        self.assertEqual(count("{ships.length >= 1 && <Some />}"), 1)
+        self.assertEqual(count("{leg.length > 0.5 && <Long />}"), 1)
+        self.assertEqual(count("{ships.length > 0 && cost > credits && <Warn />}"), 1)
+
     def test_arrows_generics_and_jsx_are_not_comparisons(self):
         source = "\n".join(
             [

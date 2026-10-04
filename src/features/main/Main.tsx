@@ -3,12 +3,12 @@ import { SpaceCanvas } from "@/features/space_view";
 import type { SimSpeed } from "@/infra/gateway/world";
 import { t } from "@/infra/i18n";
 import { logger } from "@/infra/logger";
+import { formatList } from "@/ui/format/list";
 import { useEffect, useRef, useState } from "react";
 import {
   SIM_SPEEDS,
   blockerParams,
   blockerReason,
-  eligibilityFor,
   formatCredits,
   lineName,
   shipEngineLabel,
@@ -52,10 +52,6 @@ export function Main() {
       isMounted = false;
     };
   }, [refresh]);
-
-  // Single active ship (v0.1.0): line assignment targets the first ship; extra
-  // built ships sit idle as reserves until earlier ones are scrapped.
-  const activeShipId = world?.ships[0]?.id ?? null;
 
   return (
     <section className="mx-auto flex w-full max-w-5xl flex-col gap-6 px-6 py-8">
@@ -188,6 +184,60 @@ export function Main() {
                       </div>
                     </div>
 
+                    {ship.line_options.length > 0 && (
+                      <div
+                        data-testid={`main-assign-row-${ship.id}`}
+                        className="mt-4 border-t border-white/10 pt-3"
+                      >
+                        <p
+                          id={`main-assign-label-${ship.id}`}
+                          className="text-xs uppercase text-slate-500"
+                        >
+                          {t("main.ship.assign-to")}
+                        </p>
+                        <ul
+                          aria-labelledby={`main-assign-label-${ship.id}`}
+                          className="mt-2 flex flex-wrap gap-x-4 gap-y-2"
+                        >
+                          {ship.line_options.map((option) => (
+                            <li key={option.line_id}>
+                              <button
+                                id={`main-assign-${ship.id}-${option.line_id}`}
+                                data-testid={`main-assign-${ship.id}-${option.line_id}`}
+                                className="border border-accent bg-accent px-3 py-1.5 text-sm font-semibold text-deep disabled:cursor-not-allowed disabled:border-white/20 disabled:bg-transparent disabled:text-slate-500"
+                                aria-label={t("main.ship.assign-label", {
+                                  shipName: ship.name,
+                                  lineName: lineName(world, option.line_id),
+                                })}
+                                aria-describedby={
+                                  option.blocker
+                                    ? `main-blocker-reason-${ship.id}-${option.line_id}`
+                                    : undefined
+                                }
+                                disabled={isBusy || !option.eligible}
+                                onClick={() => assignToLine(ship.id, option.line_id)}
+                                type="button"
+                              >
+                                {lineName(world, option.line_id)}
+                              </button>
+                              {option.blocker && (
+                                <p
+                                  id={`main-blocker-reason-${ship.id}-${option.line_id}`}
+                                  data-testid={`main-blocker-reason-${ship.id}-${option.line_id}`}
+                                  className="mt-1 text-xs text-slate-500"
+                                >
+                                  {t(
+                                    blockerReason(option.blocker),
+                                    blockerParams(world, option.blocker),
+                                  )}
+                                </p>
+                              )}
+                            </li>
+                          ))}
+                        </ul>
+                      </div>
+                    )}
+
                     {ship.state.kind === "InTransit" && (
                       <div className="mt-4">
                         <div className="mb-2 flex justify-between text-sm text-slate-300">
@@ -215,41 +265,27 @@ export function Main() {
           <section className="border border-white/10 bg-white/[0.03] p-5">
             <p className="text-xs uppercase text-slate-400">{t("main.lines.label")}</p>
             <ul className="mt-3 grid gap-3 md:grid-cols-2">
-              {world.lines.map((line) => {
-                const eligibility = eligibilityFor(world, line.id);
-                const blocker = eligibility?.blocker ?? null;
-                return (
-                  <li
-                    key={line.id}
-                    className="flex flex-wrap items-center justify-between gap-3 border border-white/10 p-3"
+              {world.lines.map((line) => (
+                <li
+                  key={line.id}
+                  id={`main-line-${line.id}`}
+                  data-testid={`main-line-${line.id}`}
+                  className="border border-white/10 p-3"
+                >
+                  <p className="font-semibold">{line.name}</p>
+                  <p className="mt-1 font-mono text-xs text-slate-400">
+                    {t("main.lines.legs", { count: line.route_ids.length })}
+                  </p>
+                  <p
+                    data-testid={`main-line-ships-${line.id}`}
+                    className="mt-1 text-xs text-slate-300"
                   >
-                    <div>
-                      <p className="font-semibold">{line.name}</p>
-                      <p className="mt-1 font-mono text-xs text-slate-400">
-                        {t("main.lines.legs", { count: line.route_ids.length })}
-                      </p>
-                      {blocker && (
-                        <p
-                          data-testid={`main-blocker-reason-${line.id}`}
-                          className="mt-1 text-xs text-slate-500"
-                        >
-                          {t(blockerReason(blocker), blockerParams(world, blocker))}
-                        </p>
-                      )}
-                    </div>
-                    <button
-                      id={`main-assign-${line.id}`}
-                      data-testid={`main-assign-${line.id}`}
-                      className="border border-accent bg-accent px-3 py-1.5 text-sm font-semibold text-deep disabled:cursor-not-allowed disabled:border-white/20 disabled:bg-transparent disabled:text-slate-500"
-                      disabled={isBusy || !eligibility?.eligible || !activeShipId}
-                      onClick={() => activeShipId && assignToLine(activeShipId, line.id)}
-                      type="button"
-                    >
-                      {t("main.lines.assign")}
-                    </button>
-                  </li>
-                );
-              })}
+                    {line.ship_names.length > 0
+                      ? t("main.lines.running", { ships: formatList(line.ship_names) })
+                      : t("main.lines.no-ship")}
+                  </p>
+                </li>
+              ))}
             </ul>
           </section>
 

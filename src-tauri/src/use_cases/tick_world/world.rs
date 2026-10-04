@@ -44,17 +44,37 @@ pub struct World {
     next_ordinal: u32,
 }
 
-/// World plus per-line eligibility for a single ship and the build catalog.
-/// Read-only projection — serialized to the FE, never deserialized.
+/// A ship as the fleet panel shows it: the resolved ship plus the lines it may
+/// be assigned to. Lives here, not in `fleet`, because it joins two contexts.
+#[derive(Debug, Clone, Serialize, PartialEq, Eq, specta::Type)]
+pub struct FleetShip {
+    #[serde(flatten)]
+    pub ship: ShipView,
+    /// For an idle ship: every line, with whether the ship may be assigned to
+    /// it and why not (LIN-016/018). Empty for a ship that runs a line.
+    pub line_options: Vec<LineEligibility>,
+}
+
+/// A line as the lines panel shows it: the line plus who runs it.
+#[derive(Debug, Clone, Serialize, PartialEq, Eq, specta::Type)]
+pub struct LineCard {
+    #[serde(flatten)]
+    pub line: Line,
+    /// Names of the ships running this line, in fleet order (LIN-019).
+    pub ship_names: Vec<String>,
+}
+
+/// World shaped for the main view: each ship with the lines it may take, each
+/// line with the ships running it, and the build catalog. Read-only projection
+/// — serialized to the FE, never deserialized.
 #[derive(Debug, Clone, Serialize, PartialEq, Eq, specta::Type)]
 pub struct WorldSnapshot {
     pub tick: u64,
     pub credits: Credits,
     pub bodies: Vec<Body>,
     pub routes: Vec<Route>,
-    pub ships: Vec<ShipView>,
-    pub lines: Vec<Line>,
-    pub line_eligibilities: Vec<LineEligibility>,
+    pub ships: Vec<FleetShip>,
+    pub lines: Vec<LineCard>,
     pub engine_catalog: Vec<EngineSpec>,
     pub payload_catalog: Vec<PayloadSpec>,
 }
@@ -421,27 +441,12 @@ impl World {
         }
     }
 
-    /// World plus per-line eligibility for the active (first) ship (LIN-016)
-    /// and the build catalog (SHB-060). Fitted blocks resolve to display
-    /// attributes. Infallible: with an empty fleet (e.g. the player scrapped
-    /// their last ship), eligibilities are empty rather than a hard error.
+    /// The world shaped for the main view: each ship with the lines it may
+    /// take (LIN-016), each line with the ships running it (LIN-019), and the
+    /// build catalog (SHB-060). Fitted blocks resolve to display attributes.
+    /// Infallible, including with an empty fleet (e.g. the player scrapped
+    /// their last ship).
     pub fn snapshot(&self) -> WorldSnapshot {
-        let line_eligibilities = match self.ships.first() {
-            Some(ship) => self
-                .lines
-                .iter()
-                .map(|line| {
-                    let blocker = self.line_blocker_for(ship, line);
-                    LineEligibility {
-                        line_id: line.id.clone(),
-                        eligible: blocker.is_none(),
-                        blocker,
-                    }
-                })
-                .collect(),
-            None => Vec::new(),
-        };
-
         WorldSnapshot {
             tick: self.tick,
             credits: self.credits,
@@ -450,13 +455,50 @@ impl World {
             ships: self
                 .ships
                 .iter()
-                .map(|ship| self.resolve_ship(ship))
+                .map(|ship| FleetShip {
+                    ship: self.resolve_ship(ship),
+                    line_options: self.line_options_for(ship),
+                })
                 .collect(),
-            lines: self.lines.clone(),
-            line_eligibilities,
+            lines: self
+                .lines
+                .iter()
+                .map(|line| LineCard {
+                    line: line.clone(),
+                    ship_names: self.ships_running(line),
+                })
+                .collect(),
             engine_catalog: self.config.engines.clone(),
             payload_catalog: self.config.payloads.clone(),
         }
+    }
+
+    /// Every line with its verdict for an idle ship (LIN-016). A ship that is
+    /// not idle reports none: it must be unassigned and come to rest first.
+    fn line_options_for(&self, ship: &Ship) -> Vec<LineEligibility> {
+        let ShipState::IdleAtBody { body_id } = &ship.state else {
+            return Vec::new();
+        };
+        self.lines
+            .iter()
+            .map(|line| {
+                let blocker = self.line_blocker_for(ship, body_id, line);
+                LineEligibility {
+                    line_id: line.id.clone(),
+                    eligible: blocker.is_none(),
+                    blocker,
+                }
+            })
+            .collect()
+    }
+
+    /// Names of the ships running `line`, in fleet order (LIN-019).
+    fn ships_running(&self, line: &Line) -> Vec<String> {
+        self.ships
+            .iter()
+            .filter(|ship| ship.line_id() == Some(line.id.as_str()))
+            .map(|ship| ship.name.clone())
+            .collect()
     }
 
     /// Resolve a ship's fitted blocks to their catalog attributes for display
@@ -482,7 +524,14 @@ impl World {
         }
     }
 
-    fn line_blocker_for(&self, ship: &Ship, line: &Line) -> Option<EligibilityBlocker> {
+    /// Why a ship idle at `body_id` cannot take `line`: tier first, then
+    /// location (LIN-012, LIN-014).
+    fn line_blocker_for(
+        &self,
+        ship: &Ship,
+        body_id: &str,
+        line: &Line,
+    ) -> Option<EligibilityBlocker> {
         let required_tier = line.required_tier(&self.routes);
         let required_rank = tier_rank_of(required_tier).expect("route tier validated at boot");
         let ship_tier = self.ship_tier(ship);
@@ -492,15 +541,11 @@ impl World {
                 required_tier: required_tier.to_string(),
             });
         }
-        let body_id = match &ship.state {
-            ShipState::IdleAtBody { body_id } => body_id,
-            _ => return Some(EligibilityBlocker::ShipBusy),
-        };
         if self.outgoing_leg(line, body_id).is_some() {
             None
         } else {
             Some(EligibilityBlocker::ShipNotAtLineStop {
-                ship_body_id: body_id.clone(),
+                ship_body_id: body_id.to_string(),
             })
         }
     }
@@ -612,8 +657,8 @@ impl World {
 
 #[cfg(test)]
 mod lin_tests {
-    use super::{ShipState, World};
-    use crate::context::logistics::LogisticsError;
+    use super::{Credits, FleetShip, ShipState, World};
+    use crate::context::logistics::{EligibilityBlocker, LineEligibility, LogisticsError};
 
     // A valid 2-leg Earth ↔ Station ferry line; ship1 = baseline build
     // (Chemical Mk I + Passenger size 1), idle at earth. Route base travel = 3.
@@ -1068,75 +1113,181 @@ mod lin_tests {
     // ---- WorldSnapshot — eligibility + catalog + resolved ships ----------------
 
     #[test]
-    fn test_snapshot_contains_line_eligibilities_for_every_line() {
-        let world = World::from_seed_json(SEED_WITH_LINE).expect("seed must load");
-        let snapshot = world.snapshot();
-        assert_eq!(snapshot.line_eligibilities.len(), world.lines.len());
-    }
-
-    #[test]
     fn test_snapshot_carries_build_catalog_and_resolved_ship() {
         let world = World::from_seed_json(SEED_WITH_LINE).expect("seed must load");
         let snapshot = world.snapshot();
         assert_eq!(snapshot.engine_catalog.len(), 3);
         assert_eq!(snapshot.payload_catalog.len(), 6);
         // Ship is resolved to display attributes (SHB-062).
-        assert_eq!(snapshot.ships[0].engine.brand, "Tsiolkovsky Dynamics");
-        assert_eq!(snapshot.ships[0].payload.size, 1);
-        assert_eq!(snapshot.ships[0].engine.age, 0);
+        assert_eq!(snapshot.ships[0].ship.engine.brand, "Tsiolkovsky Dynamics");
+        assert_eq!(snapshot.ships[0].ship.payload.size, 1);
+        assert_eq!(snapshot.ships[0].ship.engine.age, 0);
     }
 
-    #[test]
-    fn test_snapshot_line_eligibility_idle_at_stop_is_eligible() {
-        let world = World::from_seed_json(SEED_WITH_LINE).expect("seed must load");
-        let snapshot = world.snapshot();
-        let elig = snapshot
-            .line_eligibilities
-            .iter()
-            .find(|e| e.line_id == "ferry-line")
-            .expect("ferry-line eligibility present");
-        assert!(elig.eligible);
-        assert_eq!(elig.blocker, None);
-    }
-
-    #[test]
-    fn test_snapshot_line_eligibility_tier_too_low_has_tier_blocker() {
-        let world = World::from_seed_json(SEED_LOW_TIER_SHIP).expect("seed must load");
-        let snapshot = world.snapshot();
-        let elig = snapshot
-            .line_eligibilities
-            .iter()
-            .find(|e| e.line_id == "lunar-line")
-            .expect("lunar-line eligibility present");
-        assert!(!elig.eligible);
-        assert!(
-            matches!(
-                elig.blocker,
-                Some(crate::context::logistics::EligibilityBlocker::TierTooLow { ref ship_class, ref required_tier })
-                if ship_class == "ferry" && required_tier == "lunar"
-            ),
-            "got: {:?}",
-            elig.blocker
-        );
-    }
-
-    #[test]
-    fn test_snapshot_line_eligibility_ship_busy_has_ship_busy_blocker() {
+    /// Two ships idle at Earth: the seeded one and a freshly built one.
+    fn world_with_two_ships() -> World {
         let mut world = World::from_seed_json(SEED_WITH_LINE).expect("seed must load");
+        world.credits = Credits::new(10_000_000);
+        world
+            .build_ship("chemical-mk1", "passenger-1")
+            .expect("second ship builds");
+        world
+    }
+
+    fn option_for<'a>(ship: &'a FleetShip, line_id: &str) -> &'a LineEligibility {
+        ship.line_options
+            .iter()
+            .find(|option| option.line_id == line_id)
+            .expect("the ship lists that line")
+    }
+
+    // TODO-003 / LIN-016: every idle ship lists every line, each with its verdict.
+    #[test]
+    fn test_snapshot_gives_each_idle_ship_its_own_line_options() {
+        let world = world_with_two_ships();
+        let snapshot = world.snapshot();
+        assert_eq!(snapshot.ships.len(), 2);
+        for ship in &snapshot.ships {
+            assert_eq!(ship.line_options.len(), world.lines.len());
+            let option = option_for(ship, "ferry-line");
+            assert!(option.eligible);
+            assert_eq!(option.blocker, None);
+        }
+    }
+
+    // TODO-003 / LIN-016: a ship that is not idle reports no line.
+    #[test]
+    fn test_snapshot_offers_no_line_to_a_ship_already_running_one() {
+        let mut world = world_with_two_ships();
         world
             .assign_ship_to_line("ship1", "ferry-line")
             .expect("assign");
         let snapshot = world.snapshot();
-        let elig = snapshot
-            .line_eligibilities
-            .iter()
-            .find(|e| e.line_id == "ferry-line")
-            .expect("ferry-line eligibility present");
-        assert!(!elig.eligible);
-        assert!(matches!(
-            elig.blocker,
-            Some(crate::context::logistics::EligibilityBlocker::ShipBusy)
-        ));
+        assert!(snapshot.ships[0].line_options.is_empty());
+        assert!(option_for(&snapshot.ships[1], "ferry-line").eligible);
+    }
+
+    // TODO-003 / LIN-018: a line the ship cannot run carries the reason.
+    #[test]
+    fn test_snapshot_line_option_tier_too_low_has_tier_blocker() {
+        let world = World::from_seed_json(SEED_LOW_TIER_SHIP).expect("seed must load");
+        let snapshot = world.snapshot();
+        let option = option_for(&snapshot.ships[0], "lunar-line");
+        assert!(!option.eligible);
+        assert!(
+            matches!(
+                option.blocker,
+                Some(EligibilityBlocker::TierTooLow { ref ship_class, ref required_tier })
+                if ship_class == "ferry" && required_tier == "lunar"
+            ),
+            "got: {:?}",
+            option.blocker
+        );
+    }
+
+    // TODO-003: assigning names the ship — the other one is left alone.
+    #[test]
+    fn test_assign_ship_to_line_assigns_the_named_ship_only() {
+        let mut world = world_with_two_ships();
+        world
+            .assign_ship_to_line("ship2", "ferry-line")
+            .expect("assign the second ship");
+        assert!(matches!(world.ships[0].state, ShipState::IdleAtBody { .. }));
+        assert_eq!(world.ships[1].line_id(), Some("ferry-line"));
+    }
+
+    // TODO-003 / LIN-017: two ships run the same line, each at its own position.
+    #[test]
+    fn test_two_ships_run_the_same_line_each_at_its_own_position() {
+        let mut world = world_with_two_ships();
+        world
+            .assign_ship_to_line("ship1", "ferry-line")
+            .expect("assign the first ship");
+        for _ in 0..4 {
+            world.advance_tick();
+        }
+        world
+            .assign_ship_to_line("ship2", "ferry-line")
+            .expect("assign the second ship");
+        for _ in 0..3 {
+            world.advance_tick();
+        }
+        assert_eq!(world.ships[0].line_id(), Some("ferry-line"));
+        assert_eq!(world.ships[1].line_id(), Some("ferry-line"));
+        assert_ne!(
+            world.ships[0].state, world.ships[1].state,
+            "the later ship is behind the earlier one"
+        );
+    }
+
+    // TODO-003 / LIN-017: each ship on a shared line earns its own fares.
+    #[test]
+    fn test_two_ships_on_the_same_line_each_earn_their_own_fares() {
+        // The second ship carries twice the payload, so its fares differ.
+        fn credits_after(assigned: &[&str]) -> i64 {
+            let mut world = World::from_seed_json(SEED_WITH_LINE).expect("seed must load");
+            world.credits = Credits::new(10_000_000);
+            world
+                .build_ship("chemical-mk1", "passenger-2")
+                .expect("second ship builds");
+            for ship_id in assigned {
+                world
+                    .assign_ship_to_line(ship_id, "ferry-line")
+                    .expect("assign");
+            }
+            for _ in 0..40 {
+                world.advance_tick();
+            }
+            world.credits.value()
+        }
+        let nobody = credits_after(&[]);
+        let first_gain = credits_after(&["ship1"]) - nobody;
+        let second_gain = credits_after(&["ship2"]) - nobody;
+        let both_gain = credits_after(&["ship1", "ship2"]) - nobody;
+        assert!(
+            first_gain > 0 && second_gain > 0,
+            "each ship earns on its own"
+        );
+        assert_ne!(
+            first_gain, second_gain,
+            "a different payload earns differently"
+        );
+        assert_eq!(both_gain, first_gain + second_gain);
+    }
+
+    // TODO-003: on the wire a ship and a line are flat — the view reads
+    // `ship.id` and `ship.line_options` side by side.
+    #[test]
+    fn test_snapshot_ships_and_lines_serialize_flat() {
+        let snapshot = world_with_two_ships().snapshot();
+        let ship = serde_json::to_value(&snapshot.ships[0]).expect("serializes");
+        for key in ["id", "state", "line_id", "can_scrap", "line_options"] {
+            assert!(ship.get(key).is_some(), "ship has `{key}` at the top level");
+        }
+        assert!(ship.get("ship").is_none());
+
+        let line = serde_json::to_value(&snapshot.lines[0]).expect("serializes");
+        for key in ["id", "name", "route_ids", "ship_names"] {
+            assert!(line.get(key).is_some(), "line has `{key}` at the top level");
+        }
+        assert!(line.get("line").is_none());
+    }
+
+    // TODO-003: each line lists the ships running it, in fleet order.
+    #[test]
+    fn test_snapshot_lists_the_ships_running_each_line() {
+        let mut world = world_with_two_ships();
+        let none = world.snapshot();
+        assert!(none.lines[0].ship_names.is_empty());
+
+        world
+            .assign_ship_to_line("ship2", "ferry-line")
+            .expect("assign");
+        world
+            .assign_ship_to_line("ship1", "ferry-line")
+            .expect("assign");
+        let both = world.snapshot();
+        assert_eq!(both.lines[0].ship_names, vec!["Ship 1", "Ship 2"]);
     }
 
     // ---- Line validation at boot (LIN-050 / 051 / 053) ------------------------
@@ -1474,7 +1625,7 @@ mod build_tests {
     #[test]
     fn test_snapshot_says_an_idle_ship_can_be_scrapped_and_not_unassigned() {
         let mut world = world_with_credits(0);
-        let view = world.snapshot().ships.remove(0);
+        let view = world.snapshot().ships.remove(0).ship;
         assert!(view.can_scrap);
         assert!(!view.can_unassign);
         assert_eq!(view.line_id, None);
@@ -1490,7 +1641,7 @@ mod build_tests {
         world
             .assign_ship_to_line("ship1", "ferry-line")
             .expect("assign");
-        let view = world.snapshot().ships.remove(0);
+        let view = world.snapshot().ships.remove(0).ship;
         assert!(!view.can_scrap);
         assert!(view.can_unassign);
         assert_eq!(view.line_id.as_deref(), Some("ferry-line"));
@@ -1514,13 +1665,13 @@ mod build_tests {
         }
         assert!(matches!(world.ships[0].state, ShipState::InTransit { .. }));
 
-        let view = world.snapshot().ships.remove(0);
+        let view = world.snapshot().ships.remove(0).ship;
         assert!(!view.can_scrap);
         assert!(view.can_unassign);
         assert!(world.scrap_ship("ship1").is_err());
         assert!(world.unassign_ship("ship1").is_ok());
         // LIN-044/046: it stays assigned until it arrives; asking again is accepted.
-        assert!(world.snapshot().ships[0].can_unassign);
+        assert!(world.snapshot().ships[0].ship.can_unassign);
         assert!(world.unassign_ship("ship1").is_ok());
     }
 
@@ -1592,6 +1743,5 @@ mod tests {
             .expect("idle starter can be scrapped");
         let snapshot = world.snapshot();
         assert!(snapshot.ships.is_empty());
-        assert!(snapshot.line_eligibilities.is_empty());
     }
 }

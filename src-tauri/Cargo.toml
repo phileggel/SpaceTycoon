@@ -1,6 +1,6 @@
 [package]
 name = "spacetycoon"
-version = "0.2.0"
+version = "0.3.0"
 description = "SpaceTycoon — interplanetary transport tycoon"
 authors = ["phil"]
 edition = "2021"

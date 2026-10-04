@@ -5,11 +5,9 @@ import { logger } from "@/infra/logger";
 import { formatList } from "@/ui/format/list";
 import { useEffect, useState } from "react";
 import {
-  SIM_SPEEDS,
   blockerParams,
   blockerReason,
   formatCredits,
-  lineName,
   shipEngineLabel,
   shipPayloadLabel,
   shipStatus,
@@ -22,6 +20,7 @@ export function Main() {
     errorMessage,
     isBusy,
     simSpeed,
+    speeds,
     tickPeriodMs,
     refresh,
     setSpeed,
@@ -75,28 +74,30 @@ export function Main() {
             <p className="text-xs uppercase text-slate-400">{t("main.tick.label")}</p>
             <p className="text-2xl font-bold text-accent">{world?.tick ?? "-"}</p>
           </div>
-          <div
-            className="flex items-stretch overflow-hidden border border-white/20"
-            role="radiogroup"
-            aria-label={t("main.simulation.speed-label")}
-          >
-            {SIM_SPEEDS.map((option) => (
-              <button
-                key={option}
-                id={`simulation-speed-${option}`}
-                data-testid={`simulation-speed-${option}`}
-                className={`px-3 py-2 text-sm font-semibold ${
-                  simSpeed === option ? "bg-accent text-deep" : "text-slate-300 hover:bg-white/10"
-                }`}
-                role="radio"
-                aria-checked={simSpeed === option}
-                onClick={() => setSpeed(option)}
-                type="button"
-              >
-                {t(`main.simulation.${option}`)}
-              </button>
-            ))}
-          </div>
+          {speeds.length > 0 && (
+            <div
+              className="flex items-stretch overflow-hidden border border-white/20"
+              role="radiogroup"
+              aria-label={t("main.simulation.speed-label")}
+            >
+              {speeds.map((option) => (
+                <button
+                  key={option}
+                  id={`simulation-speed-${option}`}
+                  data-testid={`simulation-speed-${option}`}
+                  className={`px-3 py-2 text-sm font-semibold ${
+                    simSpeed === option ? "bg-accent text-deep" : "text-slate-300 hover:bg-white/10"
+                  }`}
+                  role="radio"
+                  aria-checked={simSpeed === option}
+                  onClick={() => setSpeed(option)}
+                  type="button"
+                >
+                  {t(`main.simulation.${option}`)}
+                </button>
+              ))}
+            </div>
+          )}
         </div>
       </header>
 
@@ -156,12 +157,10 @@ export function Main() {
                               data-testid={`main-ship-status-${ship.id}`}
                               className="text-slate-300"
                             >
-                              {ship.line_id && (
-                                <span className="text-accent">
-                                  {lineName(world, ship.line_id)} —{" "}
-                                </span>
+                              {ship.line_name && (
+                                <span className="text-accent">{ship.line_name} — </span>
                               )}
-                              {shipStatus(world, ship)}
+                              {shipStatus(ship)}
                             </dd>
                           </div>
                         </dl>
@@ -209,7 +208,7 @@ export function Main() {
                                 className="border border-accent bg-accent px-3 py-1.5 text-sm font-semibold text-deep disabled:cursor-not-allowed disabled:border-white/20 disabled:bg-transparent disabled:text-slate-500"
                                 aria-label={t("main.ship.assign-label", {
                                   shipName: ship.name,
-                                  lineName: lineName(world, option.line_id),
+                                  lineName: option.line_name,
                                 })}
                                 aria-describedby={
                                   option.blocker
@@ -220,7 +219,7 @@ export function Main() {
                                 onClick={() => assignToLine(ship.id, option.line_id)}
                                 type="button"
                               >
-                                {lineName(world, option.line_id)}
+                                {option.line_name}
                               </button>
                               {option.blocker && (
                                 <p
@@ -228,10 +227,7 @@ export function Main() {
                                   data-testid={`main-blocker-reason-${ship.id}-${option.line_id}`}
                                   className="mt-1 text-xs text-slate-500"
                                 >
-                                  {t(
-                                    blockerReason(option.blocker),
-                                    blockerParams(world, option.blocker),
-                                  )}
+                                  {t(blockerReason(option.blocker), blockerParams(option.blocker))}
                                 </p>
                               )}
                             </li>
@@ -240,12 +236,12 @@ export function Main() {
                       </div>
                     )}
 
-                    {ship.state.kind === "InTransit" && (
+                    {ship.activity.kind === "in-transit" && (
                       <div className="mt-4">
                         <div className="mb-2 flex justify-between text-sm text-slate-300">
                           <span>{t("main.ship.progress")}</span>
                           <span>
-                            {ship.state.progress_ticks} / {ship.state.duration_ticks}
+                            {ship.activity.progress_ticks} / {ship.activity.duration_ticks}
                           </span>
                         </div>
                         <div className="h-3 border border-white/10 bg-black/30">
@@ -275,7 +271,7 @@ export function Main() {
                 >
                   <p className="font-semibold">{line.name}</p>
                   <p className="mt-1 font-mono text-xs text-slate-400">
-                    {t("main.lines.legs", { count: line.route_ids.length })}
+                    {t("main.lines.legs", { count: line.leg_count })}
                   </p>
                   <p
                     data-testid={`main-line-ships-${line.id}`}

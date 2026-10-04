@@ -256,21 +256,15 @@ src/
   `children` prop and renders the page chrome (full-bleed `<main>` with
   the deep-navy background). No state. Re-targetable when a real shell
   (nav, status bar) lands.
-- **`features/main/Main.tsx`** — the manual-tick page. Calls
-  `useMainState()`, runs `refresh()` in a mount `useEffect`, renders
-  bodies / ship cycle status / **lines** / progress, wires button
-  handlers to `tick()` / `assignToLine(...)` / `unassign(...)`. Reads
-  line eligibility via `eligibilityFor(world, line.id)` — no FE-side
-  rule mirroring.
-- **`features/main/useMainState.ts`** — `useMainState` hook. Owns
-  `useState` for `world` / `errorMessage` / `isBusy`; exposes `refresh()`,
-  `tick()`, `assignToLine()`, `unassign()` actions over the gateway. Pure
-  display presenters (`bodyName`, `routeName`, `lineName`, `shipStatus`,
-  `blockerReason` (pure code→key presenter, F27), `blockerParams`)
-  are standalone functions in the same module — they
-  do lookups + i18n only. **No tier ladder, no `canAssign`, no rule
-  predicates** — all such checks live BE-side and surface via the
-  `line_options` of each ship on every snapshot.
+- **`features/main/Main.tsx`** — the main page. Calls `useMainState()`,
+  runs `refresh()` in a mount `useEffect`, and renders what the snapshot
+  carries: the speed control, the map, each ship's card (activity, line,
+  the lines it may take, progress) and the lines panel.
+- **`features/main/useMainState.ts`** — `useMainState` hook. Holds the
+  latest `world`, the latest speed answer, `errorMessage` and `isBusy`;
+  exposes the intents over the gateway. Its pure presenters (`shipStatus`,
+  `blockerReason`, `blockerParams`, the block labels) map what the backend
+  sent to an i18n key and its parameters — no lookup, no rule.
 - **`infra/gateway/world.ts`** — thin façade over `@/bindings`. Imports
   the `commands` object and types, unwraps `Result<T, string>` into a
   `Promise<T>` that throws on error, preserves a stable surface for the

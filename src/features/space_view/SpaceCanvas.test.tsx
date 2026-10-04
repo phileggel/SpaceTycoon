@@ -53,6 +53,8 @@ function ship(id: string, state: FleetShip["state"], position: [number, number])
     payload: { id: "passenger-1", payload_type: "passenger", size: 1, capacity: 10, age: 0 },
     state,
     line_id: state.kind === "IdleAtBody" ? null : state.line_id,
+    line_name: null,
+    activity: { kind: "idle", body_name: "Earth" },
     can_scrap: state.kind === "IdleAtBody",
     can_unassign: state.kind !== "IdleAtBody",
     leg_progress_percent: 0,

@@ -1,6 +1,5 @@
 {
   "decision_sites": {
-    "src/features/main/useMainState.ts": 3,
     "src/features/shipyard/BlockSlot.tsx": 1
   },
   "drawing": [

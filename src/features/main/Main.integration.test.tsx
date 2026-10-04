@@ -38,11 +38,47 @@ import type {
 import * as gateway from "@/infra/gateway/world";
 import { Main } from "./Main";
 
+// Names as the backend resolves them for the fixture world below.
+const NAMES: Record<string, string> = {
+  earth: "Earth",
+  "earth-station": "Earth Space Station",
+  r1: "Earth → Station",
+  "line-alpha": "Alpha Loop",
+  "line-beta": "Beta Circuit",
+};
+const named = (id: string): string => NAMES[id] ?? id;
+
+// What the backend reports a ship in `state` is doing (LIN-027).
+function activityOf(state: FleetShip["state"]): FleetShip["activity"] {
+  switch (state.kind) {
+    case "IdleAtBody":
+      return { kind: "idle", body_name: named(state.body_id) };
+    case "Loading":
+      return {
+        kind: "loading",
+        body_name: named(state.body_id),
+        route_name: named(state.route_id),
+      };
+    case "InTransit":
+      return {
+        kind: "in-transit",
+        from_name: named(state.from_body_id),
+        to_name: named(state.to_body_id),
+        progress_ticks: state.progress_ticks,
+        duration_ticks: state.duration_ticks,
+      };
+  }
+}
+
 const TICK_PERIOD_MS = { pause: null, slow: 1000, medium: 500, fast: 250 } as const;
 
 // A speed answer as the backend sends it (ENG-032): the speed with its tick period.
 function cadence(speed: SimSpeed): Cadence {
-  return { speed, tick_period_ms: TICK_PERIOD_MS[speed] };
+  return {
+    speed,
+    tick_period_ms: TICK_PERIOD_MS[speed],
+    speeds: ["pause", "slow", "medium", "fast"],
+  };
 }
 
 // A resolved fleet ship (ShipView) carrying the baseline engine + payload.
@@ -52,6 +88,8 @@ function makeShip(state: FleetShip["state"], flags: Partial<FleetShip> = {}): Fl
   const lineId = state.kind === "IdleAtBody" ? null : state.line_id;
   return {
     line_id: lineId,
+    line_name: lineId === null ? null : named(lineId),
+    activity: activityOf(state),
     can_scrap: lineId === null,
     can_unassign: lineId !== null,
     leg_progress_percent: 0,
@@ -96,8 +134,8 @@ function makeSnapshot(overrides: Partial<WorldSnapshot> = {}): WorldSnapshot {
     engine_catalog: [],
     payload_catalog: [],
     lines: [
-      { id: "line-alpha", name: "Alpha Loop", route_ids: ["r1"], ship_names: [] },
-      { id: "line-beta", name: "Beta Circuit", route_ids: ["r1"], ship_names: [] },
+      { id: "line-alpha", name: "Alpha Loop", route_ids: ["r1"], leg_count: 1, ship_names: [] },
+      { id: "line-beta", name: "Beta Circuit", route_ids: ["r1"], leg_count: 1, ship_names: [] },
     ],
     ...overrides,
   };
@@ -139,9 +177,10 @@ describe("Main component", () => {
 
   // What the backend sends an idle ship: one line it may take, one it may not.
   const OPTIONS: LineEligibility[] = [
-    { line_id: "line-alpha", eligible: true, blocker: null },
+    { line_id: "line-alpha", line_name: "Alpha Loop", eligible: true, blocker: null },
     {
       line_id: "line-beta",
+      line_name: "Beta Circuit",
       eligible: false,
       blocker: { kind: "tier-too-low", ship_class: "ferry", required_tier: "lunar" },
     },
@@ -224,9 +263,10 @@ describe("Main component", () => {
           id: "line-alpha",
           name: "Alpha Loop",
           route_ids: ["r1"],
+          leg_count: 1,
           ship_names: ["Pioneer", "Voyager"],
         },
-        { id: "line-beta", name: "Beta Circuit", route_ids: ["r1"], ship_names: [] },
+        { id: "line-beta", name: "Beta Circuit", route_ids: ["r1"], leg_count: 1, ship_names: [] },
       ],
     });
     vi.mocked(gateway.getWorldSnapshot).mockResolvedValue(snapshot);
@@ -470,14 +510,14 @@ describe("Main component", () => {
 
   it("DEBT-019: names the line the backend says the ship runs", async () => {
     const snapshot = makeSnapshot({
-      ships: [makeShip({ kind: "IdleAtBody", body_id: "earth" }, { line_id: "line-beta" })],
+      ships: [makeShip({ kind: "IdleAtBody", body_id: "earth" }, { line_name: "Gamma Run" })],
     });
     vi.mocked(gateway.getWorldSnapshot).mockResolvedValue(snapshot);
 
     render(<Main />);
 
     const status = await screen.findByTestId("main-ship-status-ship1");
-    expect(status.textContent).toContain("Beta Circuit");
+    expect(status.textContent).toContain("Gamma Run");
   });
 
   // ── LIN-061: the progress shown is the backend's figure ──────────────────
@@ -558,6 +598,144 @@ describe("Main component", () => {
 
     fireEvent.click(screen.getByTestId("simulation-speed-pause"));
     await vi.waitFor(() => expect(canvas).toHaveAttribute("data-tick-period", "none"));
+  });
+
+  it("ENG-035: offers no speed control before the backend has answered", async () => {
+    vi.mocked(gateway.getWorldSnapshot).mockResolvedValue(makeSnapshot());
+    vi.mocked(gateway.endBuild).mockReturnValue(new Promise(() => {}));
+
+    render(<Main />);
+
+    await screen.findByTestId("main-ship-ship1");
+    expect(screen.queryByRole("radiogroup")).not.toBeInTheDocument();
+  });
+
+  it("LIN-018: an assign button carries the line name the backend sent", async () => {
+    const snapshot = makeSnapshot({
+      ships: [
+        makeShip(
+          { kind: "IdleAtBody", body_id: "earth" },
+          {
+            line_options: [
+              { line_id: "line-alpha", line_name: "Gamma Run", eligible: true, blocker: null },
+            ],
+          },
+        ),
+      ],
+    });
+    vi.mocked(gateway.getWorldSnapshot).mockResolvedValue(snapshot);
+
+    render(<Main />);
+
+    const assign = await screen.findByTestId("main-assign-ship1-line-alpha");
+    expect(assign).toHaveTextContent("Gamma Run");
+    expect(assign).toHaveAccessibleName("Assign Pioneer to Gamma Run");
+  });
+
+  it("LIN-061: the card shows the activity and tick counts the backend sent, not the state's", async () => {
+    const snapshot = makeSnapshot({
+      ships: [
+        makeShip(
+          { kind: "IdleAtBody", body_id: "earth" },
+          {
+            activity: {
+              kind: "in-transit",
+              from_name: "Ceres",
+              to_name: "Vesta",
+              progress_ticks: 4,
+              duration_ticks: 9,
+            },
+          },
+        ),
+      ],
+    });
+    vi.mocked(gateway.getWorldSnapshot).mockResolvedValue(snapshot);
+
+    render(<Main />);
+
+    const card = await screen.findByTestId("main-ship-ship1");
+    expect(screen.getByTestId("main-ship-status-ship1")).toHaveTextContent(
+      "In transit Ceres → Vesta",
+    );
+    expect(card).toHaveTextContent("4 / 9");
+  });
+
+  it("LIN-063: an idle ship shows the body name the backend sent", async () => {
+    const snapshot = makeSnapshot({
+      ships: [
+        makeShip(
+          { kind: "IdleAtBody", body_id: "earth" },
+          { activity: { kind: "idle", body_name: "Ceres" } },
+        ),
+      ],
+    });
+    vi.mocked(gateway.getWorldSnapshot).mockResolvedValue(snapshot);
+
+    render(<Main />);
+
+    expect(await screen.findByTestId("main-ship-status-ship1")).toHaveTextContent("Idle at Ceres");
+  });
+
+  it("LIN-018: the wrong-location reason names the body the backend sent", async () => {
+    const snapshot = makeSnapshot({
+      ships: [
+        makeShip(
+          { kind: "IdleAtBody", body_id: "earth" },
+          {
+            line_options: [
+              {
+                line_id: "line-alpha",
+                line_name: "Alpha Loop",
+                eligible: false,
+                blocker: {
+                  kind: "ship-not-at-line-stop",
+                  ship_body_id: "earth",
+                  ship_body_name: "Ceres",
+                },
+              },
+            ],
+          },
+        ),
+      ],
+    });
+    vi.mocked(gateway.getWorldSnapshot).mockResolvedValue(snapshot);
+
+    render(<Main />);
+
+    expect(await screen.findByTestId("main-blocker-reason-ship1-line-alpha")).toHaveTextContent(
+      /Ceres/,
+    );
+  });
+
+  it("ENG-035: lists the speeds the backend sends, in its order", async () => {
+    vi.mocked(gateway.getWorldSnapshot).mockResolvedValue(makeSnapshot());
+    vi.mocked(gateway.endBuild).mockResolvedValue({
+      speed: "fast",
+      tick_period_ms: 250,
+      speeds: ["fast", "pause"],
+    });
+
+    render(<Main />);
+
+    const fast = await screen.findByTestId("simulation-speed-fast");
+    const listed = within(fast.parentElement as HTMLElement).getAllByRole("radio");
+    expect(listed.map((button) => button.id)).toEqual([
+      "simulation-speed-fast",
+      "simulation-speed-pause",
+    ]);
+  });
+
+  it("LIN-060: shows the leg count the backend sends, not the routes it could count", async () => {
+    const snapshot = makeSnapshot({
+      lines: [
+        { id: "line-alpha", name: "Alpha Loop", route_ids: ["r1"], leg_count: 7, ship_names: [] },
+      ],
+    });
+    vi.mocked(gateway.getWorldSnapshot).mockResolvedValue(snapshot);
+
+    render(<Main />);
+
+    expect(await screen.findByTestId("main-line-line-alpha")).toHaveTextContent("7 legs");
   });
 
   // ── Build view (SHB-066): the view says when it opens and closes ─────────

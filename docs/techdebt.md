@@ -116,18 +116,6 @@ the pull request that resolves it.
 
 ---
 
-## 2026-10-03 — DEBT-022 — the snapshot is not shaped like the screen, so the view joins and counts
-
-**Found by:** manual (logic-in-Rust audit, branch `chore/logic-in-rust`)
-
-**Where:** `src/features/main/useMainState.ts` (`bodyName`, `routeName`, `lineName`, `eligibilityFor`), `src/features/main/Main.tsx` (`line.route_ids.length`), `src/features/main/useMainState.ts` (`SIM_SPEEDS`)
-
-**Severity:** 🔵
-
-**Observation:** A ship's state carries ids, and the view looks each one up in `world.bodies` / `world.routes` / `world.lines` to print a name, pairs each line with its eligibility by id, and counts a line's legs itself. The list of selectable speeds and its order are a constant in the interface, while their rates come from `balance.json`. None of these is a decision, but each is a figure or a pairing the backend already has and the interface rebuilds.
-
----
-
 ## 2026-06-28 — DEBT-017 — pixi.js inflates the main bundle (no code-split)
 
 **Found by:** reviewer-infra (branch `feat/v0.2.0` @ space-view canvas)

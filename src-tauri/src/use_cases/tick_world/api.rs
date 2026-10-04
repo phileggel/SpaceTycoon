@@ -213,14 +213,16 @@ mod tests {
         let medium = Cadence {
             speed: SimSpeed::Medium,
             tick_period_ms: Some(500),
+            speeds: SimSpeed::ALL.to_vec(),
         };
         let paused = Cadence {
             speed: SimSpeed::Pause,
             tick_period_ms: None,
+            speeds: SimSpeed::ALL.to_vec(),
         };
         assert_eq!(
             state.change_cadence(|control| control.select(SimSpeed::Medium)),
-            Some(medium)
+            Some(medium.clone())
         );
         assert_eq!(
             state.change_cadence(SpeedControl::begin_build),

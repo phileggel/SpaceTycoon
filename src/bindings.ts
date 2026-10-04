@@ -139,7 +139,11 @@ blocker: BuildBlocker | null }
  * The speed the world runs at and the time between two of its ticks, `None`
  * when it emits none (ENG-032). Wire-out only.
  */
-export type Cadence = { speed: SimSpeed; tick_period_ms: number | null }
+export type Cadence = { speed: SimSpeed; tick_period_ms: number | null; 
+/**
+ * Every speed the player can select, in display order (ENG-034).
+ */
+speeds: SimSpeed[] }
 /**
  * Monetary value the player accumulates. V0 newtype over `i64` —
  * negative values are not produced today (no spending surface) but
@@ -161,7 +165,7 @@ export type EligibilityBlocker =
 /**
  * Ship's current body is not one of the line's stops (LIN-014).
  */
-{ kind: "ship-not-at-line-stop"; ship_body_id: string }
+{ kind: "ship-not-at-line-stop"; ship_body_id: string; ship_body_name: string }
 /**
  * A catalog engine — fixed reference data loaded from configuration
  * (SHB-014). Doubles as the wire catalog entry the builder lists (SHB-060).
@@ -234,6 +238,14 @@ leg_progress_percent: number }) & {
  */
 position: [number, number]; 
 /**
+ * What the ship is doing, with the names to show (LIN-027).
+ */
+activity: ShipActivity; 
+/**
+ * The name of the line the ship runs, if any (LIN-044).
+ */
+line_name: string | null; 
+/**
  * For an idle ship: every line, with whether the ship may be assigned to
  * it and why not (LIN-016/018). Empty for a ship that runs a line.
  */
@@ -259,13 +271,21 @@ export type LineCard = ({ id: string; name: string;
  */
 route_ids: string[] }) & { 
 /**
+ * How many legs the line's cycle has (LIN-054).
+ */
+leg_count: number; 
+/**
  * Names of the ships running this line, in fleet order (LIN-019).
  */
 ship_names: string[] }
 /**
  * One line as offered to one idle ship: may it be assigned, and why not (LIN-016).
  */
-export type LineEligibility = { line_id: string; eligible: boolean; 
+export type LineEligibility = { line_id: string; 
+/**
+ * The line's display name, so the option can be shown as sent.
+ */
+line_name: string; eligible: boolean; 
 /**
  * Present iff `eligible` is `false`.
  */
@@ -318,6 +338,11 @@ export type Route = { id: string; name: string; from_body_id: string; to_body_id
  */
 export type Ship = { id: string; name: string; engine: FittedEngine; payload: FittedPayload; state: ShipState }
 /**
+ * What a ship is doing, as the fleet panel words it: the ship's state with
+ * every id resolved to the name to show (LIN-027). Wire-out only.
+ */
+export type ShipActivity = { kind: "idle"; body_name: string } | { kind: "loading"; body_name: string; route_name: string } | { kind: "in-transit"; from_name: string; to_name: string; progress_ticks: number; duration_ticks: number }
+/**
  * A fitted engine resolved for display (SHB-062): catalog attributes + age.
  * Wire-out only.
  */
@@ -327,8 +352,8 @@ export type ShipEngine = { id: string; brand: string; model: string; mark: strin
  */
 export type ShipPayload = { id: string; payload_type: PayloadType; size: number; capacity: number; age: number }
 /**
- * A ship's activity. `Loading` is the turnaround dwell (SHB-051); `InTransit`
- * carries its assigned line so the FE can render position-in-cycle (LIN-061).
+ * A ship's activity. `Loading` is the turnaround dwell (SHB-051); `Loading`
+ * and `InTransit` carry the line the ship runs.
  */
 export type ShipState = { kind: "IdleAtBody"; body_id: string } | { kind: "Loading"; line_id: string; route_id: string; body_id: string; dwell_ticks: number } | { kind: "InTransit"; line_id: string; route_id: string; from_body_id: string; to_body_id: string; progress_ticks: number; duration_ticks: number }
 /**

@@ -1,6 +1,7 @@
 import {
   type Cadence,
   type EligibilityBlocker,
+  type FleetShip,
   type ShipView,
   type SimSpeed,
   type WorldSnapshot,
@@ -17,42 +18,27 @@ import { t } from "@/infra/i18n";
 import { logger } from "@/infra/logger";
 import { useCallback, useEffect, useRef, useState } from "react";
 
-/** Selectable sim speeds, in display order (pause first). */
-export const SIM_SPEEDS: readonly SimSpeed[] = ["pause", "slow", "medium", "fast"];
-
 // Shared money formatter (F26: presentational util lives in `ui/`).
 export { formatCredits } from "@/ui/format/credits";
 
 // ── Pure presenters ──────────────────────────────────────────────────────
-// World-derived display lookups. All rules (tier ladder, line eligibility,
-// state machine) live in the BE — these never mirror them. Display
-// formatting is limited to lookups + i18n.
+// Every rule and every name comes from the backend (F29): these only map what
+// it sent to an i18n key and its parameters.
 
-export function bodyName(world: WorldSnapshot | null, bodyId: string): string {
-  return world?.bodies.find((body) => body.id === bodyId)?.name ?? bodyId;
-}
-
-function routeName(world: WorldSnapshot | null, routeId: string): string {
-  return world?.routes.find((route) => route.id === routeId)?.name ?? routeId;
-}
-
-export function lineName(world: WorldSnapshot | null, lineId: string): string {
-  return world?.lines.find((line) => line.id === lineId)?.name ?? lineId;
-}
-
-export function shipStatus(world: WorldSnapshot | null, ship: ShipView): string {
-  switch (ship.state.kind) {
-    case "IdleAtBody":
-      return t("main.ship.idle-at", { bodyName: bodyName(world, ship.state.body_id) });
-    case "Loading":
+/** What a ship is doing, in words: the backend's activity, names included (LIN-027). */
+export function shipStatus(ship: FleetShip): string {
+  switch (ship.activity.kind) {
+    case "idle":
+      return t("main.ship.idle-at", { bodyName: ship.activity.body_name });
+    case "loading":
       return t("main.ship.loading-at", {
-        bodyName: bodyName(world, ship.state.body_id),
-        routeName: routeName(world, ship.state.route_id),
+        bodyName: ship.activity.body_name,
+        routeName: ship.activity.route_name,
       });
-    case "InTransit":
+    case "in-transit":
       return t("main.ship.in-transit", {
-        fromName: bodyName(world, ship.state.from_body_id),
-        toName: bodyName(world, ship.state.to_body_id),
+        fromName: ship.activity.from_name,
+        toName: ship.activity.to_name,
       });
   }
 }
@@ -82,17 +68,17 @@ export function blockerReason(blocker: EligibilityBlocker): string {
 }
 
 /** i18n interpolation params for a blocker's reason key. */
-export function blockerParams(
-  world: WorldSnapshot | null,
-  blocker: EligibilityBlocker,
-): Record<string, string | number> {
+export function blockerParams(blocker: EligibilityBlocker): Record<string, string | number> {
   switch (blocker.kind) {
     case "ship-not-at-line-stop":
-      return { bodyName: bodyName(world, blocker.ship_body_id) };
+      return { bodyName: blocker.ship_body_name };
     case "tier-too-low":
       return { tier: blocker.required_tier };
   }
 }
+
+/** Shown until the backend has answered once. */
+const NO_SPEEDS: readonly SimSpeed[] = [];
 
 // ── Hook ─────────────────────────────────────────────────────────────────
 
@@ -105,6 +91,8 @@ export interface MainState {
    * `null` until it has answered once: no speed is assumed.
    */
   simSpeed: SimSpeed | null;
+  /** The speeds the player can select, in the backend's order; none before it answered. */
+  speeds: readonly SimSpeed[];
   /** The time between two ticks the backend last reported; `null` at pause or before it answered. */
   tickPeriodMs: number | null;
   /** `isAlive` lets a mount effect cancel state writes after unmount (F20). */
@@ -226,6 +214,7 @@ export function useMainState(): MainState {
     errorMessage,
     isBusy,
     simSpeed: cadence?.speed ?? null,
+    speeds: cadence?.speeds ?? NO_SPEEDS,
     tickPeriodMs: cadence?.tick_period_ms ?? null,
     refresh,
     setSpeed,

@@ -632,6 +632,81 @@ describe("Main component", () => {
     expect(assign).toHaveAccessibleName("Assign Pioneer to Gamma Run");
   });
 
+  it("LIN-061: the card shows the activity and tick counts the backend sent, not the state's", async () => {
+    const snapshot = makeSnapshot({
+      ships: [
+        makeShip(
+          { kind: "IdleAtBody", body_id: "earth" },
+          {
+            activity: {
+              kind: "in-transit",
+              from_name: "Ceres",
+              to_name: "Vesta",
+              progress_ticks: 4,
+              duration_ticks: 9,
+            },
+          },
+        ),
+      ],
+    });
+    vi.mocked(gateway.getWorldSnapshot).mockResolvedValue(snapshot);
+
+    render(<Main />);
+
+    const card = await screen.findByTestId("main-ship-ship1");
+    expect(screen.getByTestId("main-ship-status-ship1")).toHaveTextContent(
+      "In transit Ceres → Vesta",
+    );
+    expect(card).toHaveTextContent("4 / 9");
+  });
+
+  it("LIN-063: an idle ship shows the body name the backend sent", async () => {
+    const snapshot = makeSnapshot({
+      ships: [
+        makeShip(
+          { kind: "IdleAtBody", body_id: "earth" },
+          { activity: { kind: "idle", body_name: "Ceres" } },
+        ),
+      ],
+    });
+    vi.mocked(gateway.getWorldSnapshot).mockResolvedValue(snapshot);
+
+    render(<Main />);
+
+    expect(await screen.findByTestId("main-ship-status-ship1")).toHaveTextContent("Idle at Ceres");
+  });
+
+  it("LIN-018: the wrong-location reason names the body the backend sent", async () => {
+    const snapshot = makeSnapshot({
+      ships: [
+        makeShip(
+          { kind: "IdleAtBody", body_id: "earth" },
+          {
+            line_options: [
+              {
+                line_id: "line-alpha",
+                line_name: "Alpha Loop",
+                eligible: false,
+                blocker: {
+                  kind: "ship-not-at-line-stop",
+                  ship_body_id: "earth",
+                  ship_body_name: "Ceres",
+                },
+              },
+            ],
+          },
+        ),
+      ],
+    });
+    vi.mocked(gateway.getWorldSnapshot).mockResolvedValue(snapshot);
+
+    render(<Main />);
+
+    expect(await screen.findByTestId("main-blocker-reason-ship1-line-alpha")).toHaveTextContent(
+      /Ceres/,
+    );
+  });
+
   it("ENG-035: lists the speeds the backend sends, in its order", async () => {
     vi.mocked(gateway.getWorldSnapshot).mockResolvedValue(makeSnapshot());
     vi.mocked(gateway.endBuild).mockResolvedValue({

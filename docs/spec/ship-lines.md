@@ -94,17 +94,21 @@ not author Lines.
 
 **LIN-040 — Unassign a ship (frontend + backend)**: A player removes a ship from its Line with a single action; the ship stops shuttling.
 
-**LIN-041 — Unassign in transit finishes the current leg (backend)**: A ship unassigned while in transit completes its current leg, arrives (earning the arrival reward per LIN-030, as amended by SHB-023), and then parks idle at the arrival stop instead of continuing to the next leg.
+**LIN-041 — Unassign in transit finishes the current leg (backend)**: A ship unassigned while in transit completes its current leg, arrives (earning the arrival reward per LIN-030, as amended by SHB-023), and then parks idle at the arrival stop instead of continuing to the next leg. Until it parks it stays assigned to its Line.
 
 **LIN-042 — Unassign while dwelling parks immediately (backend)**: A ship unassigned while in its embarkation dwell (loading, not yet departed) parks idle at that stop without departing.
 
 **LIN-043 — Reject unassigning a free ship (backend)**: Unassigning a ship that is not currently assigned to any Line is rejected with a specific error.
 
-**LIN-044 — Each ship reports its Line and whether it can be unassigned (backend)**: Each ship reports the Line it runs, if any, with its display name, and whether it can be unassigned right now: exactly while it runs a Line, by the same rule that rejects unassigning a free ship (LIN-043). A ship unassigned in transit (LIN-041) stays assigned to its Line until it arrives and parks: until then it still reports that Line and can be unassigned.
+**LIN-044 — Each ship reports the Line it runs (backend)**: Each ship reports the Line it runs, if any, with its display name. A ship that is to park on arrival still runs its Line (LIN-041) and reports it.
 
-**LIN-045 — Unassign is offered only for a ship that can be unassigned (frontend)**: A ship reported as able to be unassigned (LIN-044) offers the unassign control; any other ship does not. The frontend shows that verdict and does not judge it from the ship's activity. An unassign the view allowed can still be rejected when it is applied (LIN-043); the rejection reason is then shown to the player.
+**LIN-045 — Unassign is offered only for a ship that can be unassigned (frontend)**: A ship reported as able to be unassigned (LIN-048) offers the unassign control; any other ship does not. The frontend shows that verdict and does not judge it from the ship's activity. An unassign the view allowed can still be rejected when it is applied (LIN-043); the rejection reason is then shown to the player.
 
-**LIN-046 — Unassigning a ship already finishing its leg changes nothing (backend)**: Unassigning again a ship that was unassigned in transit and has not yet arrived (LIN-041) is accepted and has no further effect.
+**LIN-046 — Unassigning a ship that is already to park on arrival changes nothing (backend)**: Unassigning again a ship that was unassigned in transit and has not yet arrived (LIN-041) is accepted and has no further effect.
+
+**LIN-047 — A ship unassigned in transit reports that it is to park on arrival (backend)**: A ship in transit whose unassign was accepted (LIN-041) reports that it is to park on arrival, from that moment until it parks. A ship that is not in transit reports that it is not.
+
+**LIN-048 — Each ship reports whether it can be unassigned (backend)**: A ship reports that it can be unassigned exactly while it runs a Line and is not to park on arrival (LIN-047). The report is narrower than what is accepted: unassigning a ship that is to park on arrival is still accepted (LIN-046).
 
 ### Line definition and integrity (050–059)
 
@@ -129,6 +133,8 @@ not author Lines.
 **LIN-062 — The map draws each body and each ship where the backend reports it (frontend)**: The map places every body at its place, and brings every ship's marker, idle or not, to rest at the place the ship reports (LIN-025), one step after it is reported (ENG-026), all framed to fit the canvas. Apart from that glide, it works out no place of its own.
 
 **LIN-063 — An idle ship shows where it is (frontend)**: An idle ship shows the display name of the body it reports being at (LIN-027).
+
+**LIN-064 — A ship that is to park on arrival says so (frontend)**: A ship reported as to park on arrival (LIN-047) shows that notice where its unassign control was. The frontend shows that report and does not work it out from the ship's activity.
 
 ---
 
@@ -161,7 +167,7 @@ not author Lines.
 
 The existing main view. Each idle ship offers every Line, those it cannot
 take disabled with a reason; a ship running a Line shows an unassign
-control.
+control, or a notice that it is to park on arrival.
 
 ### Main Component
 
@@ -169,13 +175,15 @@ The fleet panel, where each ship is a card. An idle ship's card carries
 an "Assign to a line" row: one button per Line, named after the Line,
 disabled with its reason underneath when the ship cannot take it. A ship
 running a Line shows that Line, its live status (current leg, dwell vs
-transit) and an unassign button. The lines panel lists each Line with its
+transit) and an unassign button; once unassigned in transit, a notice that
+it is to park on arrival takes the button's place (LIN-064). The lines panel lists each Line with its
 number of legs and the ships running it.
 
 ### States
 
 - **Empty**: a ship idle and unassigned — every Line it may take offers an enabled assign button; the others are disabled with a reason.
 - **Loading / running**: a ship assigned — its card shows its position in the cycle and offers no Line; the Line lists it among its ships.
+- **To park**: a ship unassigned in transit — its card keeps its Line and its progress, and shows that it is to park on arrival where the unassign control was.
 - **Error**: a rejected assign or unassign surfaces the specific reason (wrong location, insufficient tier, ship busy, or not assigned).
 - **Success**: assignment starts the shuttle visibly; each arrival ticks the credits up by the journey reward.
 
@@ -184,7 +192,7 @@ number of legs and the ships running it.
 1. Player sees the ships idle at their stops and, on each, every Line — enabled when the ship may take it.
 2. Player clicks a Line on the ship that should run it.
 3. That ship begins shuttling automatically; credits rise on each arrival.
-4. Player clicks unassign on a ship; it finishes its current leg and parks.
+4. Player clicks unassign on a ship; it finishes its current leg, showing meanwhile that it is to park on arrival, and parks.
 
 ---
 

@@ -54,6 +54,7 @@ function ship(id: string, state: FleetShip["state"], position: [number, number])
     state,
     line_id: state.kind === "IdleAtBody" ? null : state.line_id,
     line_name: null,
+    parks_on_arrival: false,
     cargo_units: null,
     activity: { kind: "idle", body_name: "Earth" },
     can_scrap: state.kind === "IdleAtBody",

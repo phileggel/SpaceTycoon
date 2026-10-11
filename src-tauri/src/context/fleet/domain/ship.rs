@@ -80,8 +80,9 @@ impl Ship {
         })
     }
 
-    /// A ship can be unassigned exactly while it runs a line (LIN-044).
-    pub fn can_unassign(&self) -> bool {
+    /// Whether the ship runs a line: exactly then is an unassign accepted
+    /// (LIN-043, LIN-046).
+    pub fn runs_a_line(&self) -> bool {
         self.line_id().is_some()
     }
 }
@@ -125,7 +126,7 @@ pub struct ShipView {
     pub line_id: Option<String>,
     /// Whether the ship may be scrapped right now (SHB-041).
     pub can_scrap: bool,
-    /// Whether the ship may be unassigned right now (LIN-044).
+    /// Whether the ship may be unassigned right now (LIN-048).
     pub can_unassign: bool,
     /// The share of its current leg the ship has travelled, in whole percent
     /// (LIN-026).
@@ -265,15 +266,15 @@ mod tests {
         assert!(!ship_in(in_transit()).can_scrap());
     }
 
-    // LIN-044: a ship can be unassigned exactly while it runs a line.
+    // LIN-043: unassigning is accepted exactly while a ship runs a line.
     #[test]
-    fn test_can_unassign_only_while_running_a_line() {
+    fn test_runs_a_line_while_loading_or_in_transit() {
         let idle = ShipState::IdleAtBody {
             body_id: "earth".into(),
         };
-        assert!(!ship_in(idle).can_unassign());
-        assert!(ship_in(loading()).can_unassign());
-        assert!(ship_in(in_transit()).can_unassign());
+        assert!(!ship_in(idle).runs_a_line());
+        assert!(ship_in(loading()).runs_a_line());
+        assert!(ship_in(in_transit()).runs_a_line());
     }
 
     // LIN-026: the share is whole percent, rounded down, 0 unless in transit.
@@ -326,7 +327,7 @@ mod tests {
         };
         for state in [idle, loading(), in_transit()] {
             let ship = ship_in(state);
-            assert!(!(ship.can_scrap() && ship.can_unassign()));
+            assert!(!(ship.can_scrap() && ship.runs_a_line()));
         }
     }
 

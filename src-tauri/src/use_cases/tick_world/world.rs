@@ -115,6 +115,8 @@ pub struct FleetShip {
     pub activity: ShipActivity,
     /// The name of the line the ship runs, if any (LIN-044).
     pub line_name: Option<String>,
+    /// Whether the ship, unassigned in transit, is to park on arrival (LIN-047).
+    pub parks_on_arrival: bool,
     /// How many units of the resource the ship holds, when it holds any (MKT-042).
     pub cargo_units: Option<u32>,
     /// For an idle ship: every line, with whether the ship may be assigned to
@@ -323,7 +325,7 @@ impl World {
                 ship_id: ship_id.to_string(),
             })?;
 
-        if !self.ships[index].can_unassign() {
+        if !self.ships[index].runs_a_line() {
             return Err(LogisticsError::ShipNotAssigned {
                 ship_id: ship_id.to_string(),
             });
@@ -596,6 +598,7 @@ impl World {
                     position: self.ship_position(ship),
                     activity: self.ship_activity(ship),
                     line_name: ship.line_id().map(|line_id| self.line_name(line_id)),
+                    parks_on_arrival: self.parks_on_arrival(ship),
                     cargo_units: self.cargo.get(&ship.id).map(|cargo| cargo.units),
                     line_options: self.line_options_for(ship),
                 })
@@ -883,9 +886,16 @@ impl World {
             state: ship.state.clone(),
             line_id: ship.line_id().map(str::to_string),
             can_scrap: ship.can_scrap(),
-            can_unassign: ship.can_unassign(),
+            can_unassign: ship.runs_a_line() && !self.parks_on_arrival(ship),
             leg_progress_percent: ship.leg_progress_percent(),
         }
+    }
+
+    /// Whether `ship`, unassigned in transit, is to park when it arrives
+    /// (LIN-047). Only a ship in transit is.
+    fn parks_on_arrival(&self, ship: &Ship) -> bool {
+        matches!(ship.state, ShipState::InTransit { .. })
+            && self.unassign_pending.contains(&ship.id)
     }
 
     /// Why a ship idle at `body_id` cannot take `line`: tier first, then
@@ -2114,8 +2124,90 @@ mod build_tests {
         assert!(world.scrap_ship("ship1").is_err());
         assert!(world.unassign_ship("ship1").is_ok());
         // LIN-044/046: it stays assigned until it arrives; asking again is accepted.
-        assert!(world.snapshot().ships[0].ship.can_unassign);
+        assert_eq!(
+            world.snapshot().ships[0].ship.line_id.as_deref(),
+            Some("ferry-line")
+        );
         assert!(world.unassign_ship("ship1").is_ok());
+    }
+
+    /// `ship1` on its line and under way.
+    fn world_with_a_ship_in_transit() -> World {
+        let mut world = world_with_credits(0);
+        world
+            .assign_ship_to_line("ship1", "ferry-line")
+            .expect("assign");
+        for _ in 0..20 {
+            if matches!(world.ships[0].state, ShipState::InTransit { .. }) {
+                break;
+            }
+            world.advance_tick();
+        }
+        assert!(matches!(world.ships[0].state, ShipState::InTransit { .. }));
+        world
+    }
+
+    // LIN-047 / LIN-048: once unassigned in transit a ship says it is to park
+    // on arrival and no longer offers the unassign, until it parks.
+    #[test]
+    fn test_a_ship_unassigned_in_transit_reports_it_is_to_park_until_it_parks() {
+        let mut world = world_with_a_ship_in_transit();
+        let before = world.snapshot().ships.remove(0);
+        assert!(!before.parks_on_arrival);
+        assert!(before.ship.can_unassign);
+
+        world.unassign_ship("ship1").expect("unassign in transit");
+        let pending = world.snapshot().ships.remove(0);
+        assert!(pending.parks_on_arrival);
+        assert!(!pending.ship.can_unassign);
+        assert_eq!(pending.line_name.as_deref(), Some("Ferry Line"));
+
+        // LIN-046: asking again is accepted and changes nothing.
+        world.unassign_ship("ship1").expect("repeat is accepted");
+        assert_eq!(world.snapshot().ships.remove(0), pending);
+
+        for _ in 0..20 {
+            if matches!(world.ships[0].state, ShipState::IdleAtBody { .. }) {
+                break;
+            }
+            world.advance_tick();
+        }
+        let parked = world.snapshot().ships.remove(0);
+        assert!(matches!(parked.ship.state, ShipState::IdleAtBody { .. }));
+        assert!(!parked.parks_on_arrival);
+        assert!(!parked.ship.can_unassign);
+    }
+
+    // LIN-047: a ship unassigned while loading parks at once and never reports
+    // a park to come.
+    #[test]
+    fn test_a_ship_unassigned_while_loading_does_not_report_a_park_to_come() {
+        let mut world = world_with_credits(0);
+        world
+            .assign_ship_to_line("ship1", "ferry-line")
+            .expect("assign");
+        assert!(matches!(world.ships[0].state, ShipState::Loading { .. }));
+        world
+            .unassign_ship("ship1")
+            .expect("unassign while loading");
+        let ship = world.snapshot().ships.remove(0);
+        assert!(matches!(ship.ship.state, ShipState::IdleAtBody { .. }));
+        assert!(!ship.parks_on_arrival);
+    }
+
+    // LIN-047: a ship that is not in transit reports no park to come, even
+    // marked as still to park (DEBT-046: a saved game may mark one).
+    #[test]
+    fn test_a_ship_not_in_transit_reports_no_park_to_come() {
+        let mut world = world_with_credits(0);
+        world.unassign_pending.insert("ship1".into());
+        assert!(!world.snapshot().ships[0].parks_on_arrival);
+
+        world
+            .assign_ship_to_line("ship1", "ferry-line")
+            .expect("assign");
+        assert!(matches!(world.ships[0].state, ShipState::Loading { .. }));
+        assert!(!world.snapshot().ships[0].parks_on_arrival);
     }
 
     #[test]

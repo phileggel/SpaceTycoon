@@ -254,7 +254,7 @@ line_id: string | null;
  */
 can_scrap: boolean; 
 /**
- * Whether the ship may be unassigned right now (LIN-044).
+ * Whether the ship may be unassigned right now (LIN-048).
  */
 can_unassign: boolean; 
 /**
@@ -274,6 +274,10 @@ activity: ShipActivity;
  * The name of the line the ship runs, if any (LIN-044).
  */
 line_name: string | null; 
+/**
+ * Whether the ship, unassigned in transit, is to park on arrival (LIN-047).
+ */
+parks_on_arrival: boolean; 
 /**
  * How many units of the resource the ship holds, when it holds any (MKT-042).
  */
@@ -467,7 +471,7 @@ line_id: string | null;
  */
 can_scrap: boolean; 
 /**
- * Whether the ship may be unassigned right now (LIN-044).
+ * Whether the ship may be unassigned right now (LIN-048).
  */
 can_unassign: boolean; 
 /**

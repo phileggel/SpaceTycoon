@@ -52,6 +52,7 @@
   "main.lines.running": "Running: {ships}",
   "main.lines.no-ship": "No ship on this line",
   "main.lines.unassign": "Unassign",
+  "main.lines.parking": "Parking on arrival",
   "main.blocker.ship-not-at-line-stop": "Ship is at {bodyName}",
   "main.blocker.tier-too-low": "Requires {tier} class",
   "main.build.open": "Build ship",

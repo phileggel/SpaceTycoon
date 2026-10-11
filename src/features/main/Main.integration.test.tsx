@@ -93,6 +93,7 @@ function makeShip(state: FleetShip["state"], flags: Partial<FleetShip> = {}): Fl
   return {
     line_id: lineId,
     line_name: lineId === null ? null : named(lineId),
+    parks_on_arrival: false,
     cargo_units: null,
     activity: activityOf(state),
     can_scrap: lineId === null,
@@ -527,6 +528,81 @@ describe("Main component", () => {
 
     await screen.findByTestId("main-ship-ship1");
     expect(screen.queryByTestId("main-unassign-ship1")).not.toBeInTheDocument();
+  });
+
+  it("LIN-045: an unassign the view allowed and the backend refuses says why", async () => {
+    const snapshot = makeSnapshot({
+      ships: [
+        makeShip({
+          kind: "Loading",
+          line_id: "line-alpha",
+          route_id: "r1",
+          body_id: "earth",
+          dwell_ticks: 0,
+        }),
+      ],
+    });
+    vi.mocked(gateway.getWorldSnapshot).mockResolvedValue(snapshot);
+    vi.mocked(gateway.unassignShip).mockRejectedValue(
+      new CommandRefused({ code: "ShipNotAssigned", ship_id: "ship1" }),
+    );
+
+    render(<Main />);
+    fireEvent.click(await screen.findByTestId("main-unassign-ship1"));
+
+    expect(await screen.findByRole("alert")).toHaveTextContent("This ship runs no line.");
+  });
+
+  it("LIN-064: a ship reported as to park on arrival says so where its unassign control was", async () => {
+    const snapshot = makeSnapshot({
+      ships: [
+        makeShip(
+          {
+            kind: "InTransit",
+            line_id: "line-alpha",
+            route_id: "r1",
+            from_body_id: "earth",
+            to_body_id: "earth-station",
+            progress_ticks: 1,
+            duration_ticks: 3,
+          },
+          { can_unassign: false, parks_on_arrival: true },
+        ),
+      ],
+    });
+    vi.mocked(gateway.getWorldSnapshot).mockResolvedValue(snapshot);
+
+    render(<Main />);
+
+    expect(await screen.findByTestId("main-parking-ship1")).toHaveTextContent("Parking on arrival");
+    expect(screen.queryByTestId("main-unassign-ship1")).not.toBeInTheDocument();
+  });
+
+  it("LIN-064: the notice follows the report, not the ship's activity", async () => {
+    const snapshot = makeSnapshot({
+      ships: [
+        makeShip({ kind: "IdleAtBody", body_id: "earth" }, { parks_on_arrival: true }),
+        makeShip(
+          {
+            kind: "InTransit",
+            line_id: "line-alpha",
+            route_id: "r1",
+            from_body_id: "earth",
+            to_body_id: "earth-station",
+            progress_ticks: 1,
+            duration_ticks: 3,
+          },
+          { id: "ship2", name: "Voyager" },
+        ),
+      ],
+    });
+    vi.mocked(gateway.getWorldSnapshot).mockResolvedValue(snapshot);
+
+    render(<Main />);
+
+    expect(await screen.findByTestId("main-parking-ship1")).toBeInTheDocument();
+    expect(screen.queryByTestId("main-parking-ship2")).not.toBeInTheDocument();
+    expect(screen.getByTestId("main-unassign-ship2")).toBeInTheDocument();
   });
 
   it("DEBT-019: offers unassign and no scrap for an idle ship when the flags say so", async () => {

@@ -70,6 +70,7 @@ function ship(number: number, rest: Partial<FleetShip>): FleetShip {
     state: { kind: "IdleAtBody", body_id: "earth" },
     line_id: null,
     line_name: null,
+    parks_on_arrival: false,
     can_scrap: true,
     can_unassign: false,
     leg_progress_percent: 0,
@@ -278,4 +279,18 @@ export const STATES: Record<string, PreviewState> = {
     clicks: ["main-load", "main-load-confirm"],
   },
   build: { world: MIXED, slot: EMPTY_SLOT, clicks: ["build-fab"] },
+  // Ship 1 was asked to unassign in transit and is finishing its leg (LIN-047).
+  parking: {
+    world: world([
+      inTransit(1, {
+        payload: FREIGHT,
+        cargo_units: 10,
+        can_unassign: false,
+        parks_on_arrival: true,
+      }),
+      idle(2),
+      loading(3),
+    ]),
+    slot: EMPTY_SLOT,
+  },
 };

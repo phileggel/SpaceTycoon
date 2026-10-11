@@ -227,6 +227,16 @@ export function Main() {
                             {t("main.lines.unassign")}
                           </button>
                         )}
+                        {ship.parks_on_arrival && (
+                          <p
+                            id={`main-parking-${ship.id}`}
+                            data-testid={`main-parking-${ship.id}`}
+                            role="status"
+                            className="px-4 py-2 text-sm text-slate-400"
+                          >
+                            {t("main.lines.parking")}
+                          </p>
+                        )}
                         {ship.can_scrap && (
                           <ScrapControl shipId={ship.id} isBusy={isBusy} onScrap={scrap} />
                         )}

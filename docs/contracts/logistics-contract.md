@@ -1,7 +1,7 @@
 # Contract — Logistics
 
 > Domain: logistics
-> Last updated by: market (MKT)
+> Last updated by: ship-lines (LIN)
 
 ## Commands
 
@@ -82,6 +82,7 @@ struct FleetShip {
     position: [f64; 2],                 // where the ship is, in world units (LIN-025)
     activity: ShipActivity,             // what it is doing, by name (LIN-027)
     line_name: Option<String>,          // the line it runs, by name (LIN-044)
+    parks_on_arrival: bool,             // unassigned in transit, to park when it arrives (LIN-047)
     cargo_units: Option<u32>,           // units in the hold; null when empty (MKT-042)
     line_options: Vec<LineEligibility>,
 }
@@ -178,3 +179,4 @@ struct WorldSnapshot {
 - 2026-10-04 — The `ShipNotAtLineStop` error of `assign_ship_to_line` carries `ship_body_name` beside `ship_body_id`, so the refusal is worded without a lookup.
 - 2026-10-04 — Added by `market` (MKT): `WorldSnapshot` gains `market` (`MarketView`, `MarketRow`, `Flow`, `Trend`, `Delivery`) and `FleetShip` gains `cargo_units` (MKT-040 to MKT-042). The market takes no command: it advances with the tick and a delivery is reported as snapshot state.
 - 2026-10-11 — `TierTooLow` carries `ship_class` and `required_tier` as `Tier`, in the blocker and in the `assign_ship_to_line` error; the wire strings are unchanged (`"ferry"`, `"lunar"`, …).
+- 2026-10-11 — `FleetShip` gains `parks_on_arrival` (LIN-047): the view says a ship unassigned in transit is to park, where its unassign control was (LIN-064). No command changes.

@@ -95,6 +95,7 @@ function makeShip(state: FleetShip["state"], flags: Partial<FleetShip> = {}): Fl
   return {
     line_id: lineId,
     line_name: lineId === null ? null : named(lineId),
+    parks_on_arrival: false,
     cargo_units: null,
     activity: activityOf(state),
     can_scrap: lineId === null,
@@ -697,6 +698,7 @@ describe("ship block presenters", () => {
     state: { kind: "IdleAtBody", body_id: "earth" },
     line_id: null,
     line_name: null,
+    parks_on_arrival: false,
     cargo_units: null,
     activity: { kind: "idle", body_name: "Earth" },
     can_scrap: true,

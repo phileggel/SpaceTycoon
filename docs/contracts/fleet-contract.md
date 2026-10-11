@@ -1,7 +1,7 @@
 # Contract — Fleet
 
 > Domain: fleet
-> Last updated by: ship-builder (SHB)
+> Last updated by: ship-lines (LIN)
 
 ## Commands
 
@@ -72,7 +72,7 @@ struct ShipView {
     state: ShipState,
     line_id: Option<LineId>, // the line the ship runs, null when idle (LIN-044)
     can_scrap: bool,         // idle and unassigned (SHB-041)
-    can_unassign: bool,      // running a line (LIN-044)
+    can_unassign: bool,      // running a line and not to park on arrival (LIN-048)
     leg_progress_percent: u8, // share of the current leg travelled, rounded down; 0 when not in transit (LIN-026)
 }
 
@@ -185,3 +185,4 @@ struct WorldSnapshot {
 - 2026-10-04 — `begin_build` and `end_build` answer a `Cadence` — the speed with its tick period (ENG-032) — so the map paces ship markers on the backend's figure (ENG-027).
 - 2026-10-04 — `Cadence` gains `speeds` (ENG-034): the speed control lists what the backend sends.
 - 2026-10-11 — `Tier` is a shared-kernel type: `Route.min_tier` and the logistics `TierTooLow` carry it too. No command and no wire string changes.
+- 2026-10-11 — `can_unassign` is false for a ship that is to park on arrival (LIN-048); `unassign_ship` still accepts it (LIN-046).

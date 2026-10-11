@@ -1,5 +1,5 @@
 #!/usr/bin/env python3
-"""The state of the work queue, for the /whats-next skill and `just queue`.
+"""The state of the work queue, for the /plan-queue skill and `just queue`.
 
 Reads the entries of docs/work/ (one file each), the queue and the open pull
 requests and prints what is queued (in order), what is ready to queue, what is

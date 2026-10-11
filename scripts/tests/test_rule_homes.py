@@ -80,7 +80,7 @@ class AgenticSetup(unittest.TestCase):
     SETUP = "\n".join([
         "## Generic",
         "- `scripts/merge.py` — merges a green branch. Never: merges a red one.",
-        "- `.claude/skills/whats-next/` — shows the state of the entries.",
+        "- `.claude/skills/plan-queue/` — shows the state of the entries.",
         "  It names `scripts/work-queue.py` in its prose: not a listed piece.",
         "- `docs/workflow.md` — how work moves.",
         "## This project",
@@ -90,19 +90,19 @@ class AgenticSetup(unittest.TestCase):
     def test_a_piece_is_listed_where_its_path_opens_a_list_item(self):
         self.assertEqual(
             homes.listed_pieces(self.SETUP),
-            ["scripts/merge.py", ".claude/skills/whats-next/", "docs/workflow.md", ".githooks/pre-push"],
+            ["scripts/merge.py", ".claude/skills/plan-queue/", "docs/workflow.md", ".githooks/pre-push"],
         )
 
     def test_the_pieces_are_the_scripts_skills_agent_prompts_and_hooks(self):
         files = [
             "scripts/merge.py", "scripts/tests/test_merge.py", "scripts/branch.sh",
-            ".claude/skills/whats-next/SKILL.md", ".claude/skills/whats-next/template.md",
+            ".claude/skills/plan-queue/SKILL.md", ".claude/skills/plan-queue/template.md",
             ".claude/agents/reviewer-infra.md", ".claude/visual-proof.json",
             ".githooks/pre-push", ".githooks/README.md", "docs/workflow.md", "src/main.ts",
         ]
         self.assertEqual(
             homes.setup_pieces(files),
-            [".claude/agents/reviewer-infra.md", ".claude/skills/whats-next/", ".githooks/pre-push",
+            [".claude/agents/reviewer-infra.md", ".claude/skills/plan-queue/", ".githooks/pre-push",
              "scripts/branch.sh", "scripts/merge.py"],
         )
 

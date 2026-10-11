@@ -32,7 +32,7 @@ For Codex, a skill means:
    - `TaskCreate`, `TaskUpdate` -> Codex task plan
    - `AskUserQuestion` -> ask the user directly
 
-Codex cannot invoke Claude slash commands such as `/whats-next`,
+Codex cannot invoke Claude slash commands such as `/plan-queue`,
 `/spec-writer`, `/contract` or `/review-triage` directly.
 Instead, read the matching skill file and execute the described workflow
 manually.

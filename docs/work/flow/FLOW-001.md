@@ -2,7 +2,7 @@
 
 - Kind: quality + speed
 - Observed: no skill was invoked in the batch. Four were followed by hand from their
-  text (`whats-next`, `design-proposal`, `visual-proof`, `dep-audit`). `/review-triage`
+  text (`plan-queue`, `design-proposal`, `visual-proof`, `dep-audit`). `/review-triage`
   is what every reviewer report ends on ("run /review-triage before applying"); it was
   never run — findings were graded straight into the pull request's table, which is what
   `docs/workflow.md` § 7 asks for. `techdebt`, `spec-writer`, `contract`, `adr-writer`,

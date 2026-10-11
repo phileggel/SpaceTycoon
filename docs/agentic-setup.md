@@ -35,7 +35,7 @@ Written to read the same in every repository that works this way.
 
 ### Skills
 
-- `.claude/skills/whats-next/` — shows the state of the entries and proposes the next
+- `.claude/skills/plan-queue/` — shows the state of the entries and proposes the next
   queue. Never: queues anything the owner has not validated.
 - `.claude/skills/design-proposal/` — renders the target state before anything a user
   sees changes. Never: builds what it shows.

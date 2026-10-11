@@ -1,9 +1,9 @@
 ---
-name: whats-next
+name: plan-queue
 description: Shows the state of the work queue (queued, ready, blocked, debt, flow, open pull requests) and proposes the next queue (docs/work/queue.md) for the owner to validate in chat. Chat only. Use when the queue is empty or short, after a release, or when returning to the project.
 ---
 
-# Skill — `whats-next`
+# Skill — `plan-queue`
 
 The owner sets the queue (`docs/workflow.md` § 2). This skill prepares that decision:
 it shows where every entry stands and proposes an order. It never decides.

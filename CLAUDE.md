@@ -17,7 +17,7 @@ a push (`.githooks/README.md`).
 
 ## Who decides what
 
-- The **owner** validates the queue (`docs/work/queue.md`, proposed by `/whats-next`),
+- The **owner** validates the queue (`docs/work/queue.md`, proposed by `/plan-queue`),
   confirms a **screenshot** before anything the player sees changes, and cuts
   **releases**.
 - The **agent** does everything else end to end and merges on green, and owns

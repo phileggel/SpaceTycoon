@@ -5,7 +5,7 @@ skills rely on. This document is the rule set; git history records how it was bu
 
 ## 1. Who owns what
 
-- **Owner** — the **queue**: validates the order `/whats-next` proposes, or edits
+- **Owner** — the **queue**: validates the order `/plan-queue` proposes, or edits
   `docs/work/queue.md` by hand.
 - **Owner** — confirming a **screenshot** before anything the player sees changes (§ 4).
 - **Owner** — cutting a **release**; several merged entries may wait for one.
@@ -47,7 +47,7 @@ job or a machine gate.
 ### The queue — `docs/work/queue.md`, the owner's
 
 - The references of one batch (`TODO-NNN`, `DEBT-NNN`, `FLOW-NNN`) in the order to work
-  them, one per line. Written once per batch, in `/whats-next`, as the owner validated
+  them, one per line. Written once per batch, in `/plan-queue`, as the owner validated
   it; the owner may also edit it by hand.
 - No pull request that ships an entry touches it: a queued reference whose file is gone
   has shipped, and `just queue remaining` lists what is left. The agent takes the first
@@ -61,7 +61,7 @@ job or a machine gate.
 - **Ready** means: queued, a User value and a Done when are written,
   `Open questions: none`, and `Design` is `none` or `validated`.
 - The agent writes to a todo entry in three places only: it sets `Design` to
-  `proposed (…)` or `validated`, it adds open questions, and in `/whats-next` it writes
+  `proposed (…)` or `validated`, it adds open questions, and in `/plan-queue` it writes
   the User value and Done when the owner validated. It deletes the entry in the pull
   request that ships it. A new entry is the owner's: dictated in chat or written by hand.
 
@@ -83,7 +83,7 @@ job or a machine gate.
 - The agent files here: reviewer findings it did not fix, smells met on the way,
   proposals for new work, coverage holes.
 - Entries are observations, not commitments. The owner promotes one by queuing its
-  `DEBT-NNN`; `/whats-next` proposes debt entries beside todo entries.
+  `DEBT-NNN`; `/plan-queue` proposes debt entries beside todo entries.
 
 ## 3. The loop — one entry, one commit, one pull request
 

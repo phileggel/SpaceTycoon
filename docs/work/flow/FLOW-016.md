@@ -12,7 +12,7 @@
     `docs/README.md` (the map), `docs/lessons.md`, `.claude/rules/`,
     `.claude/settings.json`, `coverage-gates.json`.
   - A line that reads differently: `pre-push` runs the full suite here and the fast
-    checks there; the planning skill is `whats-next` here and `plan-queue` there;
+    checks there; `plan-queue` proposes no size and asks its questions together;
     `work-queue.py` reads no entry size, no GitHub issue and no Dependabot pull request,
     and a flow entry needs no decision line to be workable; `rule-homes.py` has no doc
     map to check; `ARCHITECTURE.md` holds the locked decisions, where the sibling keeps

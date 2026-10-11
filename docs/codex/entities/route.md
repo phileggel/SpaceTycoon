@@ -1,7 +1,7 @@
 # Route
 
-A directed traversal from one body to another. Ships that meet the
-route's tier requirement may use it. V0 has 4 routes (Earth ↔ station,
+A directed traversal from one body to another. Ships that have every
+capability the route requires may use it. V0 has 4 routes (Earth ↔ station,
 station ↔ Moon — both directions each).
 
 [← Entities](README.md) · [← Codex](../README.md)
@@ -21,25 +21,25 @@ station ↔ Moon — both directions each).
 
 ## Fields
 
-| Field            | JSON type | Description                                                                                                                       | V0 example           |
-| ---------------- | --------- | --------------------------------------------------------------------------------------------------------------------------------- | -------------------- |
-| `id`             | string    | Stable identifier                                                                                                                 | `"earth-to-station"` |
-| `name`           | string    | Display name                                                                                                                      | `"Earth -> Station"` |
-| `from_body_id`   | string    | Origin [`BodyId`](../identifiers/body-id.md)                                                                                      | `"earth"`            |
-| `to_body_id`     | string    | Destination [`BodyId`](../identifiers/body-id.md)                                                                                 | `"earth-station"`    |
-| `duration_ticks` | number    | Transit-only time (excludes 1-tick loading at origin)                                                                             | `5`                  |
-| `min_tier`       | `Tier`    | Minimum ship-class tier required to use this route (see [glossary § Ship capability tiers](../glossary.md#ship-capability-tiers)) | `"ferry"`            |
+| Field            | JSON type      | Description                                                                                       | V0 example           |
+| ---------------- | -------------- | ------------------------------------------------------------------------------------------------- | -------------------- |
+| `id`             | string         | Stable identifier                                                                                 | `"earth-to-station"` |
+| `name`           | string         | Display name                                                                                      | `"Earth -> Station"` |
+| `from_body_id`   | string         | Origin [`BodyId`](../identifiers/body-id.md)                                                      | `"earth"`            |
+| `to_body_id`     | string         | Destination [`BodyId`](../identifiers/body-id.md)                                                 | `"earth-station"`    |
+| `duration_ticks` | number         | Transit-only time (excludes 1-tick loading at origin)                                             | `5`                  |
+| `requires`       | `Capability[]` | The capabilities a ship needs to fly this route; may be empty (see [`Capability`](capability.md)) | `["atmospheric"]`    |
 
 ---
 
 ## V0 route set
 
-| ID                 | From → To       | Duration | min_tier |
-| ------------------ | --------------- | -------- | -------- |
-| `earth-to-station` | Earth → Station | 5        | ferry    |
-| `station-to-earth` | Station → Earth | 5        | ferry    |
-| `station-to-moon`  | Station → Moon  | 15       | lunar    |
-| `moon-to-station`  | Moon → Station  | 15       | lunar    |
+| ID                 | From → To       | Duration | requires    |
+| ------------------ | --------------- | -------- | ----------- |
+| `earth-to-station` | Earth → Station | 5        | atmospheric |
+| `station-to-earth` | Station → Earth | 5        | atmospheric |
+| `station-to-moon`  | Station → Moon  | 15       | lunar       |
+| `moon-to-station`  | Moon → Station  | 15       | lunar       |
 
 No direct Earth ↔ Moon route by design — atmospheric chemical craft
 can't economically reach Moon orbit, and high-thrust ferries can't
@@ -51,5 +51,5 @@ land on Earth's surface. The station is the obligatory transfer node.
 
 - [`Body`](body.md)
 - [`Ship`](../runtime/ship.md)
-- [`ShipClass`](ship-class.md)
-- [Glossary § Ship capability tiers](../glossary.md#ship-capability-tiers)
+- [`Capability`](capability.md)
+- [Glossary § Ship capabilities](../glossary.md#ship-capabilities)

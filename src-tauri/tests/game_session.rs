@@ -123,6 +123,19 @@ async fn test_a_whole_game_session_plays_through() {
     assert_eq!(tick(&start), 0);
     assert_eq!(start["ships"].as_array().expect("ships").len(), 1);
     assert_eq!(ship(&start, "ship1")["activity"]["kind"], "idle");
+    // It says what it can do, its line what it needs, and the two agree.
+    assert_eq!(
+        ship(&start, "ship1")["capabilities"],
+        serde_json::json!(["atmospheric"])
+    );
+    assert_eq!(
+        start["lines"][0]["requires"],
+        serde_json::json!(["atmospheric"])
+    );
+    assert_eq!(
+        start["engine_catalog"][0]["capabilities"],
+        serde_json::json!(["atmospheric"])
+    );
     let opened = end_build(app.state()).expect("the view learns the speed");
     assert_eq!(opened.tick_period_ms, None);
     let slot = get_save_slot(app.state()).await.expect("the slot answers");

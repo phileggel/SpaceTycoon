@@ -81,6 +81,9 @@ describe("a game session in the real window", () => {
     });
     await $("#main-load").waitForExist({ timeout: 5000 });
     expect(await $("#main-load").isEnabled()).toBe(false);
+    // The ship says what it can do and its line what it needs.
+    await $(`#main-ship-capability-${SHIP}-atmospheric`).waitForExist({ timeout: 5000 });
+    await $(`#main-line-requires-${LINE}`).waitForExist({ timeout: 5000 });
     const startingCredits = await $("#main-credits").getText();
 
     // The ship takes the line it is offered and the clock is started.

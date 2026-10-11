@@ -8,19 +8,27 @@ needs a single agreed meaning.
 
 ---
 
-## Ship capability tiers
+## Ship capabilities
 
-Ships have a **class** that maps to a **tier**. Routes have a
-**`min_tier`**. A ship can use a route iff its class tier rank ≥ the
-route's `min_tier` rank. Tier order (low → high):
+A ship has **capabilities** — what it can do — and a route says the ones it
+**needs**. A ship can fly a route only if it has them all. They are not a
+ladder: each is had or not.
 
-| Tier            | Operating envelope                              | Setting flavor                              |
-| --------------- | ----------------------------------------------- | ------------------------------------------- |
-| `ferry`         | Atmospheric ↔ low-Earth orbit                   | Chemical rockets, atmosphere-capable        |
-| `lunar`         | Earth orbit ↔ Moon orbit                        | High-thrust vacuum-only craft               |
-| `planetar`      | Inner / outer solar-system transfers            | Long-range interplanetary, weeks of transit |
-| `system`        | Inter-stellar (within a galactic neighbourhood) | Late-game speculative tech                  |
-| `intergalactic` | Inter-galaxy                                    | Endgame                                     |
+| Capability    | Operating envelope                 | Setting flavor                       |
+| ------------- | ---------------------------------- | ------------------------------------ |
+| `atmospheric` | A body's surface ↔ its orbit       | Chemical rockets, atmosphere-capable |
+| `deep-space`  | Between bodies, beyond their orbit | High-thrust vacuum-only craft        |
+
+An atmospheric shuttle cannot reach the Moon, and a deep-space ship cannot land
+on Earth: the station is where the two meet. See
+[`entities/capability.md`](entities/capability.md).
+
+--------------- | ----------------------------------------------- | ------------------------------------------- |
+| `ferry` | Atmospheric ↔ low-Earth orbit | Chemical rockets, atmosphere-capable |
+| `lunar` | Earth orbit ↔ Moon orbit | High-thrust vacuum-only craft |
+| `planetar` | Inner / outer solar-system transfers | Long-range interplanetary, weeks of transit |
+| `system` | Inter-stellar (within a galactic neighbourhood) | Late-game speculative tech |
+| `intergalactic` | Inter-galaxy | Endgame |
 
 Lower tiers cannot use higher-tier routes — that's the V0 progression
 hook (you need a `lunar` ferry to reach the Moon from the station).
@@ -35,7 +43,7 @@ hook (you need a `lunar` ferry to reach the Moon from the station).
 - **Body** — a static place in the world. V0: Earth, Earth Space
   Station, Moon. See [`entities/body.md`](entities/body.md).
 - **Route** — a directed `from_body → to_body` traversal with a
-  `duration_ticks` and a `min_tier` capability requirement.
+  `duration_ticks` and the capabilities it `requires`.
   See [`entities/route.md`](entities/route.md).
 - **Line** — a fixed, cyclic itinerary of stops joined by routes; the
   unit a ship is assigned to. A ship on a Line shuttles its loop
@@ -46,7 +54,7 @@ hook (you need a `lunar` ferry to reach the Moon from the station).
   term). The V0 Earth↔Station Line has two legs.
 - **Stop** — a **body** in its role as a waypoint on a Line.
 - **Ship** — a runtime aggregate that moves along routes. Has a
-  `class` (tier) that gates which routes it can use. See
+  set of capabilities that says which routes it can use. See
   [`runtime/ship.md`](runtime/ship.md).
 - **Loading** — 1-tick dwell at the origin body after assignment,
   before transit begins. Represents passenger / cargo embarkation.

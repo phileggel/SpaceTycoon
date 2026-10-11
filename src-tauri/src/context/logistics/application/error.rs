@@ -1,4 +1,4 @@
-use crate::shared::domain::Tier;
+use crate::shared::domain::Capabilities;
 
 /// Typed error enum for the `logistics` bounded context (error-model.md).
 /// Every variant the BC can raise — aggregate-invariant violations and
@@ -26,12 +26,9 @@ pub enum LogisticsError {
         ship_body_name: String,
     },
 
-    /// Ship's class tier is below the line's required tier (LIN-012).
-    #[error("ship class {ship_class} is below the required tier {required_tier}")]
-    TierTooLow {
-        ship_class: Tier,
-        required_tier: Tier,
-    },
+    /// The ship lacks capabilities the line needs (LIN-012).
+    #[error("the ship lacks capabilities the line needs: {missing:?}")]
+    MissingCapabilities { missing: Capabilities },
 
     /// Attempt to unassign a ship that is not assigned to any line (LIN-043).
     #[error("ship {ship_id} is not assigned to a line")]
@@ -41,6 +38,7 @@ pub enum LogisticsError {
 #[cfg(test)]
 mod tests {
     use super::*;
+    use crate::shared::domain::Capability;
 
     // Verify every LogisticsError variant serializes with a `code` field so
     // the FE can narrow on `error.code` (error-model.md wire-shape contract).
@@ -79,12 +77,11 @@ mod tests {
         );
 
         assert_eq!(
-            to_value(LogisticsError::TierTooLow {
-                ship_class: Tier::Ferry,
-                required_tier: Tier::Lunar
+            to_value(LogisticsError::MissingCapabilities {
+                missing: [Capability::DeepSpace, Capability::Atmospheric].into()
             })
             .unwrap(),
-            json!({ "code": "TierTooLow", "ship_class": "ferry", "required_tier": "lunar" })
+            json!({ "code": "MissingCapabilities", "missing": ["atmospheric", "deep-space"] })
         );
 
         assert_eq!(

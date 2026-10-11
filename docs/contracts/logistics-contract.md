@@ -5,10 +5,10 @@
 
 ## Commands
 
-| Command               | Args                                        | Return          | Errors (wire `code`)                                                          |
-| --------------------- | ------------------------------------------- | --------------- | ----------------------------------------------------------------------------- |
-| `assign_ship_to_line` | `AssignShipToLineArgs { ship_id, line_id }` | `WorldSnapshot` | `ShipNotFound`, `LineNotFound`, `ShipBusy`, `ShipNotAtLineStop`, `TierTooLow` |
-| `unassign_ship`       | `UnassignShipArgs { ship_id }`              | `WorldSnapshot` | `ShipNotFound`, `ShipNotAssigned`                                             |
+| Command               | Args                                        | Return          | Errors (wire `code`)                                                                   |
+| --------------------- | ------------------------------------------- | --------------- | -------------------------------------------------------------------------------------- |
+| `assign_ship_to_line` | `AssignShipToLineArgs { ship_id, line_id }` | `WorldSnapshot` | `ShipNotFound`, `LineNotFound`, `ShipBusy`, `ShipNotAtLineStop`, `MissingCapabilities` |
+| `unassign_ship`       | `UnassignShipArgs { ship_id }`              | `WorldSnapshot` | `ShipNotFound`, `ShipNotAssigned`                                                      |
 
 > `get_world_snapshot` and `advance_tick` keep their existing no-arg →
 > `WorldSnapshot` signatures (tick*world surface). Their \_behavior* changes
@@ -48,8 +48,9 @@ struct LineEligibility {
 // that is not idle is offered no line at all, so "ship busy" is only ever a
 // rejection of the command (`LogisticsError::ShipBusy`, LIN-013), never a blocker.
 enum EligibilityBlocker {
-    // both are `Tier`, declared in the fleet contract; on the wire, its lowercase label
-    TierTooLow { ship_class: Tier, required_tier: Tier },
+    // the capabilities the line needs and the ship lacks, in the declared order
+    // (`Capability`, fleet contract); never empty (LIN-012)
+    MissingCapabilities { missing: Vec<Capability> },
     // ship's body is not a stop on the line; named for display (LIN-028)
     ShipNotAtLineStop { ship_body_id: BodyId, ship_body_name: String },
 }
@@ -101,6 +102,7 @@ enum ShipActivity {
 struct LineCard {
     ..Line,
     leg_count: u32,            // legs in the cycle (LIN-054)
+    requires: Vec<Capability>, // what the line needs: what any of its legs needs (LIN-055, LIN-056)
     ship_names: Vec<String>,
 }
 
@@ -157,10 +159,11 @@ struct WorldSnapshot {
 }
 ```
 
-> `TierTooLow.required_tier` is the line's **derived** required tier — the
-> highest `min_tier` across its legs (LIN-012 / LIN-051) — not a single
-> route's `min_tier`. The `TierTooLow` error of `assign_ship_to_line` carries
-> the same two `Tier` fields as the blocker.
+> `MissingCapabilities.missing` is measured against what the **line** needs —
+> every capability any of its legs needs (LIN-055) — not a single route. The
+> `MissingCapabilities` error of `assign_ship_to_line` carries the same field
+> as the blocker. A `Route` (declared in no contract yet, DEBT-031) carries
+> `requires: Vec<Capability>`, what a ship needs to fly it (LIN-057).
 
 ## Events
 
@@ -180,3 +183,4 @@ struct WorldSnapshot {
 - 2026-10-04 — Added by `market` (MKT): `WorldSnapshot` gains `market` (`MarketView`, `MarketRow`, `Flow`, `Trend`, `Delivery`) and `FleetShip` gains `cargo_units` (MKT-040 to MKT-042). The market takes no command: it advances with the tick and a delivery is reported as snapshot state.
 - 2026-10-11 — `TierTooLow` carries `ship_class` and `required_tier` as `Tier`, in the blocker and in the `assign_ship_to_line` error; the wire strings are unchanged (`"ferry"`, `"lunar"`, …).
 - 2026-10-11 — `FleetShip` gains `parks_on_arrival` (LIN-047): the view says a ship unassigned in transit is to park, where its unassign control was (LIN-064). No command changes.
+- 2026-10-11 — Capabilities replace tiers (TODO-007): the `TierTooLow` blocker and error become `MissingCapabilities { missing }` (LIN-012); `LineCard` gains `requires` (LIN-056); a route carries `requires` in place of `min_tier` (LIN-057). `assign_ship_to_line` keeps its arguments.

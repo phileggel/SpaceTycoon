@@ -1,5 +1,5 @@
 //! Fleet bounded context — ships, their engine + payload composition, the
-//! engine-derived tier, and the build/scrap surface (SHB). Owns the `Ship`
+//! capabilities its engine gives, and the build/scrap surface (SHB). Owns the `Ship`
 //! aggregate and the `BalanceConfig` catalog; the per-tick operating economy
 //! is applied by the `tick_world` use case via this BC's pure formulas.
 

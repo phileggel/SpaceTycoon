@@ -9,8 +9,9 @@ reward at each arrival, until the player removes it. This replaces the
 prototype's one-shot per-route assignment with a continuous transport
 service, and populates the `logistics` bounded context.
 
-`Body` (a stop) and `Route` (a directed leg, with `duration_ticks` and
-`min_tier`) are owned by `cartography`; this spec changes neither. A Line is a
+`Body` (a stop) and `Route` (a directed leg, with `duration_ticks` and the
+capabilities it needs) are owned by `cartography`; this spec states what a route needs
+(LIN-057) and changes nothing else of either. A Line is a
 new `logistics` aggregate that sequences existing routes into a loop.
 
 Each body has a fixed place in the world, in world units
@@ -34,9 +35,12 @@ not author Lines.
 | `name`      | Display name shown to the player.                                                                                                           |
 | `route_ids` | Ordered list of the routes (legs) the Line traverses; the legs chain end-to-start and the last returns to the first, forming a closed loop. |
 
-> A Line's **stops** are the origin bodies of its legs; its **required
-> tier** is the highest `min_tier` among its legs. Both are derived from
-> `route_ids`, not stored.
+> A Line's **stops** are the origin bodies of its legs; the **capabilities
+> it needs** are those any of its legs needs (LIN-055). Both are derived
+> from `route_ids`, not stored.
+>
+> A route's own persisted fields are cartography's; the one this spec gives a
+> meaning to is `requires`, the capabilities the route needs (LIN-057).
 
 ---
 
@@ -48,7 +52,7 @@ not author Lines.
 
 **LIN-011 — Assignment requires an idle ship located at a line stop (backend)**: Assignment is accepted only when the ship is idle and currently at one of the Line's stops; the ship joins the cycle starting from that stop's outgoing leg. A ship parked idle by unassignment is immediately eligible for re-assignment (no waiting tick).
 
-**LIN-012 — Tier eligibility spans every leg (backend)**: Assignment is rejected with a specific error when the ship's class tier rank is below the Line's required tier (the highest `min_tier` among its legs) — a ship must be able to fly every leg of the Line.
+**LIN-012 — A ship takes a Line only with every capability it needs (backend)**: Assignment is rejected with a specific error when the ship (SHB-013) does not have every capability the Line needs (LIN-055). The error names the capabilities the ship lacks, in the order of the Capability table (ship-builder spec). A Line that needs none is refused to no ship on this ground.
 
 **LIN-013 — Reject assigning a ship already in motion (backend)**: Assignment is rejected with a specific error when the ship is not idle (already loading or in transit).
 
@@ -56,11 +60,11 @@ not author Lines.
 
 **LIN-015 — Lines are the only way to set a ship in motion (frontend + backend)**: A ship can be put into motion only by assigning it to a Line; single-leg route assignment is no longer offered.
 
-**LIN-016 — Each idle ship reports its eligibility for every Line (backend)**: Each idle ship reports, for every Line, whether it may be assigned to it and, if not, the reason — by the rules that reject the assignment (LIN-012, LIN-014). When both apply, insufficient tier is reported. A ship that is not idle reports no Line: it must be unassigned and come to rest first (LIN-013).
+**LIN-016 — Each idle ship reports its eligibility for every Line (backend)**: Each idle ship reports, for every Line, whether it may be assigned to it and, if not, the reason — by the rules that reject the assignment (LIN-012, LIN-014). When both apply, the missing capabilities are reported, as LIN-012 names them. A ship that is not idle reports no Line: it must be unassigned and come to rest first (LIN-013).
 
 **LIN-017 — A line places no limit on concurrent ships (backend)**: Any number of eligible ships may run the same Line at once, each tracking its own position in the cycle independently; there is no per-line capacity limit.
 
-**LIN-018 — A ship offers each Line it reports, with the reason when it cannot take it (frontend)**: Each ship offers every Line it reports (LIN-016) as an assign control named after the Line; using it assigns that ship. The control of a Line the ship may not take is disabled and shows the reason — wrong location or insufficient tier. The frontend shows that verdict and judges neither eligibility nor the ship's activity. An assignment the view allowed can still be rejected when it is applied (LIN-012, LIN-013, LIN-014); the rejection reason is then shown to the player. The Line's name on the control and the body named in the wrong-location reason are the display names reported (LIN-028); the frontend looks up none.
+**LIN-018 — A ship offers each Line it reports, with the reason when it cannot take it (frontend)**: Each ship offers every Line it reports (LIN-016) as an assign control named after the Line; using it assigns that ship. The control of a Line the ship may not take is disabled and shows the reason — wrong location, or the capabilities the ship lacks, by their display names. The frontend shows that verdict and judges neither eligibility nor the ship's activity. An assignment the view allowed can still be rejected when it is applied (LIN-012, LIN-013, LIN-014); the rejection reason is then shown to the player. The Line's name on the control and the body named in the wrong-location reason are the display names reported (LIN-028); the frontend looks up none. A capability is the exception: it is reported by its identifier and named from the interface's translations (ship-builder spec, Capability).
 
 **LIN-019 — Each Line reports the ships running it (backend)**: Each Line reports the names of the ships that run it, in the order the ships joined the fleet.
 
@@ -122,6 +126,14 @@ not author Lines.
 
 **LIN-054 — Each Line reports how many legs it has (backend)**: Each Line reports the number of legs in its cycle.
 
+**LIN-055 — A Line needs what its legs need (backend)**: A Line needs every capability that any of its legs needs: a ship must be able to fly them all.
+
+**LIN-056 — Each Line reports the capabilities it needs (backend)**: Each Line reports the capabilities it needs (LIN-055), in the order of the Capability table (ship-builder spec).
+
+**LIN-057 — A route says the capabilities it needs (backend)**: Each route declares the capabilities a ship needs to fly it — any of them, or none. Both routes of the V0 world need `atmospheric`.
+
+**LIN-058 — A game does not start on a capability outside the set (backend)**: A game does not start when a route needs, or a catalog engine gives, a capability that is not in the Capability table (ship-builder spec). A saved game is covered by SAV-023.
+
 ---
 
 ### UX behavior (060–069)
@@ -136,12 +148,14 @@ not author Lines.
 
 **LIN-064 — A ship that is to park on arrival says so (frontend)**: A ship reported as to park on arrival (LIN-047) shows that notice where its unassign control was. The frontend shows that report and does not work it out from the ship's activity.
 
+**LIN-065 — A Line shows what it needs (frontend)**: A Line shows the capabilities it reports needing (LIN-056), named from the interface's translations; a Line that needs none shows none. The frontend shows that report and works out none of it from the Line's legs.
+
 ---
 
 ## Workflow
 
 ```
-            assign  (idle ship at a stop, tier satisfies every leg)
+            assign  (idle ship at a stop, with every capability the Line needs)
                          │
                          ▼
    ┌────────────►  loading  (1-tick embarkation dwell at current stop)
@@ -177,14 +191,14 @@ disabled with its reason underneath when the ship cannot take it. A ship
 running a Line shows that Line, its live status (current leg, dwell vs
 transit) and an unassign button; once unassigned in transit, a notice that
 it is to park on arrival takes the button's place (LIN-064). The lines panel lists each Line with its
-number of legs and the ships running it.
+number of legs, the capabilities it needs (LIN-065) and the ships running it.
 
 ### States
 
 - **Empty**: a ship idle and unassigned — every Line it may take offers an enabled assign button; the others are disabled with a reason.
 - **Loading / running**: a ship assigned — its card shows its position in the cycle and offers no Line; the Line lists it among its ships.
 - **To park**: a ship unassigned in transit — its card keeps its Line and its progress, and shows that it is to park on arrival where the unassign control was.
-- **Error**: a rejected assign or unassign surfaces the specific reason (wrong location, insufficient tier, ship busy, or not assigned).
+- **Error**: a rejected assign or unassign surfaces the specific reason (wrong location, missing capabilities, ship busy, or not assigned).
 - **Success**: assignment starts the shuttle visibly; each arrival ticks the credits up by the journey reward.
 
 ### User Flow

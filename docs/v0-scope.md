@@ -10,9 +10,9 @@ V0 is out of scope until V0 ships and is judged.
 **Setting**: near-future. Chemical shuttles handle the gravity well (surface ↔ low
 orbit). High-thrust ferries handle deep-space legs (orbit ↔ Moon ↔ planets …). The
 **Earth Space Station** is the transfer node between the two regimes — atmospheric craft
-can't reach the Moon, vacuum-only ferries can't land on Earth. Ship **classes** are
-tiered: `ferry < lunar < planetar < system < intergalactic`; progression = unlocking the
-next tier.
+can't reach the Moon, vacuum-only ferries can't land on Earth. A ship has
+**capabilities** — atmospheric, deep space, later others — and a route says the ones it
+needs; progression = ships that can do more.
 
 | In V0                               | Out (after V0)                    |
 | ----------------------------------- | --------------------------------- |

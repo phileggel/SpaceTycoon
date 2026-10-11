@@ -385,7 +385,7 @@ pub(crate) mod tests {
         let game = game();
         for text in [
             "{ not json".to_string(),
-            r#"{ "version": 1, "world": { "tick": 3 } }"#.to_string(),
+            format!(r#"{{ "version": {SAVE_VERSION}, "world": {{ "tick": 3 }} }}"#),
             " ".repeat(MAX_SAVE_BYTES as usize + 1),
         ] {
             game.plant(&text);
@@ -416,11 +416,34 @@ pub(crate) mod tests {
         assert_eq!(game.saves.slot().state, SaveSlotState::Unreadable);
     }
 
+    // SAV-021 / TODO-007: a game saved before capabilities replaced tiers is of
+    // an earlier format, and is refused as such rather than converted.
+    #[tokio::test]
+    async fn test_load_of_a_game_saved_with_tiers_is_refused_as_another_version() {
+        let game = game();
+        game.tamper(|json| json["version"] = 1.into()).await;
+        let refused = game.saves.load(&game.world).await;
+        assert_eq!(
+            refused,
+            Err(SaveError::SaveVersionUnknown { version: 1 }.into())
+        );
+    }
+
     // SAV-023: a save that parses but does not hold a valid world is refused.
     #[tokio::test]
     async fn test_load_of_an_invalid_world_is_refused() {
         let game = game();
         game.tamper(|json| json["world"]["next_ordinal"] = 1.into())
+            .await;
+        let refused = game.saves.load(&game.world).await;
+        assert_eq!(refused, Err(SaveError::SaveUnreadable.into()));
+    }
+
+    // SAV-023: a saved route that needs a capability outside the set is refused.
+    #[tokio::test]
+    async fn test_load_of_a_route_needing_an_unknown_capability_is_refused() {
+        let game = game();
+        game.tamper(|json| json["world"]["routes"][0]["requires"] = serde_json::json!(["warp"]))
             .await;
         let refused = game.saves.load(&game.world).await;
         assert_eq!(refused, Err(SaveError::SaveUnreadable.into()));

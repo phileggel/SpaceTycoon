@@ -1,7 +1,7 @@
 # Ship
 
 A runtime aggregate representing a single ship moving between bodies.
-V0 has one: `ship1`, a ferry-class shuttle.
+V0 has one: `ship1`, an atmospheric shuttle.
 
 [← Runtime state](README.md) · [← Codex](../README.md)
 
@@ -19,12 +19,12 @@ V0 has one: `ship1`, a ferry-class shuttle.
 
 ## Fields
 
-| Field   | Type                       | Description                                                   |
-| ------- | -------------------------- | ------------------------------------------------------------- |
-| `id`    | `ShipId` (string)          | Stable identifier                                             |
-| `name`  | string                     | Display name                                                  |
-| `class` | string (tier)              | Capability tier; see [`ShipClass`](../entities/ship-class.md) |
-| `state` | `ShipState` (tagged union) | See state machine below                                       |
+| Field          | Type                       | Description                                                                              |
+| -------------- | -------------------------- | ---------------------------------------------------------------------------------------- |
+| `id`           | `ShipId` (string)          | Stable identifier                                                                        |
+| `name`         | string                     | Display name                                                                             |
+| `capabilities` | `Capability[]` (derived)   | What the ship can do: those of its engine; see [`Capability`](../entities/capability.md) |
+| `state`        | `ShipState` (tagged union) | See state machine below                                                                  |
 
 ---
 
@@ -37,7 +37,7 @@ it then shuttles the line's cycle automatically (LIN, see
 
 ```
 IdleAtBody { body_id }
-    │ assign_ship_to_line  (tier ≥ line.required_tier, body_id is a line stop)
+    │ assign_ship_to_line  (every capability the line needs, body_id is a line stop)
     ▼
 Loading { line_id, route_id, body_id }          ← 1-tick embarkation dwell
     │ advance_tick (× 1)
@@ -62,14 +62,14 @@ assigned ship immediately re-enters `Loading` on the line's next leg
 ## Assignment rejection rules
 
 `assign_ship_to_line` returns a typed [`LogisticsError`](../../error-model.md)
-when any of (precedence tier → busy → location):
+when any of (precedence capabilities → busy → location):
 
-| Condition                                         | `LogisticsError` code           |
-| ------------------------------------------------- | ------------------------------- |
-| Ship's `class` tier rank < line's `required_tier` | `TierTooLow`                    |
-| Ship is already `Loading` / `InTransit`           | `ShipBusy`                      |
-| Ship's `body_id` is not a stop on the line        | `ShipNotAtLineStop`             |
-| Unknown ship / line id                            | `ShipNotFound` / `LineNotFound` |
+| Condition                                  | `LogisticsError` code           |
+| ------------------------------------------ | ------------------------------- |
+| Ship lacks a capability the line needs     | `MissingCapabilities`           |
+| Ship is already `Loading` / `InTransit`    | `ShipBusy`                      |
+| Ship's `body_id` is not a stop on the line | `ShipNotAtLineStop`             |
+| Unknown ship / line id                     | `ShipNotFound` / `LineNotFound` |
 
 `unassign_ship` returns `ShipNotAssigned` for an idle ship. All checks
 run before any state mutation.
@@ -79,7 +79,7 @@ run before any state mutation.
 ## Related
 
 - [`ShipState`](#state-machine) (above)
-- [`ShipClass`](../entities/ship-class.md)
-- [`Route`](../entities/route.md) — `min_tier` gate
+- [`Capability`](../entities/capability.md)
+- [`Route`](../entities/route.md) — `requires`
 - [`Body`](../entities/body.md)
-- [Glossary § Ship capability tiers](../glossary.md#ship-capability-tiers)
+- [Glossary § Ship capabilities](../glossary.md#ship-capabilities)

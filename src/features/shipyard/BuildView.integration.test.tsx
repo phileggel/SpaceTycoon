@@ -20,7 +20,7 @@ const ENGINE: EngineSpec = {
   model: "TD-1 Pioneer",
   mark: "Mk I",
   power: 1,
-  tier: "ferry",
+  capabilities: ["atmospheric"],
   build_cost: 400000,
 };
 
@@ -52,6 +52,28 @@ function renderView(credits: number, onClose = vi.fn()) {
   );
   return onClose;
 }
+
+// SHB-070: an engine is offered with what it gives, or without any.
+describe("the builder's engine list", () => {
+  it("says what each engine gives, and nothing for an engine that gives none", () => {
+    render(
+      <BuildView
+        engineCatalog={[ENGINE, { ...ENGINE, id: "inert", capabilities: [] }]}
+        payloadCatalog={[PAYLOAD]}
+        credits={0}
+        onClose={vi.fn()}
+      />,
+    );
+    fireEvent.click(screen.getByTestId("build-slot-engine"));
+
+    expect(screen.getByTestId("build-option-chemical-mk1")).toHaveTextContent(
+      "Tsiolkovsky Dynamics TD-1 Pioneer Mk I · power 1 · Atmospheric",
+    );
+    expect(screen.getByTestId("build-option-inert").textContent).toBe(
+      "Tsiolkovsky Dynamics TD-1 Pioneer Mk I · power 1",
+    );
+  });
+});
 
 // Open each slot's picker and choose its single option; the preview fires once
 // both blocks are filled.

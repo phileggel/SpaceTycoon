@@ -2,6 +2,7 @@ use serde::{Deserialize, Serialize};
 
 use super::engine::{FittedEngine, ShipEngine};
 use super::payload::{FittedPayload, ShipPayload};
+use crate::shared::domain::Capabilities;
 
 /// A vessel assembled from one engine and one payload (SHB-010). The fitted
 /// blocks are catalog references carrying their own age; static attributes
@@ -122,6 +123,8 @@ pub struct ShipView {
     pub engine: ShipEngine,
     pub payload: ShipPayload,
     pub state: ShipState,
+    /// What the ship can do: the capabilities its engine gives (SHB-018).
+    pub capabilities: Capabilities,
     /// The line the ship runs, if any (LIN-044).
     pub line_id: Option<String>,
     /// Whether the ship may be scrapped right now (SHB-041).

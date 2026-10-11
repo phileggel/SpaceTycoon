@@ -37,7 +37,7 @@
       "model": "TD-1 Pioneer",
       "mark": "Mk I",
       "power": 1,
-      "tier": "ferry",
+      "capabilities": ["atmospheric"],
       "build_cost": 400000
     },
     {
@@ -46,7 +46,7 @@
       "model": "OA-2 Nerva",
       "mark": "Mk I",
       "power": 2,
-      "tier": "ferry",
+      "capabilities": ["atmospheric"],
       "build_cost": 600000
     },
     {
@@ -55,7 +55,7 @@
       "model": "AX-3 Helios",
       "mark": "Mk I",
       "power": 3,
-      "tier": "ferry",
+      "capabilities": ["atmospheric"],
       "build_cost": 800000
     }
   ],

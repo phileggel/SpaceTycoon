@@ -37,6 +37,7 @@ function makeSnapshot(overrides: Partial<WorldSnapshot> = {}): WorldSnapshot {
         name: "Alpha Loop",
         route_ids: ["r1", "r2"],
         leg_count: 2,
+        requires: ["atmospheric"],
         ship_names: [],
       },
     ],
@@ -141,10 +142,10 @@ describe("world gateway", () => {
     await expect(gateway.assignShipToLine("ship1", "line-alpha")).rejects.toThrow();
   });
 
-  it("assignShipToLine throws on TierTooLow error result", async () => {
+  it("assignShipToLine throws on a MissingCapabilities error result", async () => {
     vi.mocked(commands.assignShipToLine).mockResolvedValue({
       status: "error",
-      error: { code: "TierTooLow", ship_class: "ferry", required_tier: "lunar" },
+      error: { code: "MissingCapabilities", missing: ["deep-space"] },
     });
 
     await expect(gateway.assignShipToLine("ship1", "line-alpha")).rejects.toThrow();

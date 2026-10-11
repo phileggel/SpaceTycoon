@@ -181,6 +181,23 @@ export type Cadence = { speed: SimSpeed; tick_period_ms: number | null;
  */
 speeds: SimSpeed[] }
 /**
+ * What a ship can do (SHB-013). The set is closed, and ordered as declared:
+ * every report of capabilities follows this order.
+ * 
+ * Serializes kebab-case (`"deep-space"`), which is what the seed, the balance
+ * file and a saved game hold. A capability outside the set does not
+ * deserialize (LIN-058).
+ */
+export type Capability = 
+/**
+ * Flies between a body's surface and its orbit.
+ */
+"atmospheric" | 
+/**
+ * Flies between bodies, beyond the orbit of one.
+ */
+"deep-space"
+/**
  * Monetary value the player accumulates: whole credits over an `i64`. The
  * balance may go below zero — operating costs can leave the player in debt
  * (SHB-036).
@@ -195,13 +212,13 @@ export type Delivery = { ship_name: string; body_name: string; units: number; bo
  * Why a ship cannot be assigned to a line. `None`-as-eligible is
  * expressed by `LineEligibility.blocker == None` (no sentinel variant).
  * Serialized with a `kind` tag in kebab-case so the FE narrows on
- * `blocker.kind` (`tier-too-low`, `ship-not-at-line-stop`).
+ * `blocker.kind` (`missing-capabilities`, `ship-not-at-line-stop`).
  */
 export type EligibilityBlocker = 
 /**
- * Ship's class tier is below the line's required tier (LIN-012).
+ * The ship lacks capabilities the line needs (LIN-012).
  */
-{ kind: "tier-too-low"; ship_class: Tier; required_tier: Tier } | 
+{ kind: "missing-capabilities"; missing: Capability[] } | 
 /**
  * Ship's current body is not one of the line's stops (LIN-014).
  */
@@ -210,7 +227,11 @@ export type EligibilityBlocker =
  * A catalog engine — fixed reference data loaded from configuration
  * (SHB-014). Doubles as the wire catalog entry the builder lists (SHB-060).
  */
-export type EngineSpec = { id: string; brand: string; model: string; mark: string; power: number; tier: Tier; build_cost: number }
+export type EngineSpec = { id: string; brand: string; model: string; mark: string; power: number; 
+/**
+ * What the engine lets a ship do (SHB-013, SHB-019).
+ */
+capabilities: Capability[]; build_cost: number }
 /**
  * Typed error enum for the `fleet` bounded context (error-model.md).
  * Every build/scrap failure the BC can raise lives flat here.
@@ -245,6 +266,10 @@ export type FleetError =
  * be assigned to. Lives here, not in `fleet`, because it joins two contexts.
  */
 export type FleetShip = ({ id: string; name: string; engine: ShipEngine; payload: ShipPayload; state: ShipState; 
+/**
+ * What the ship can do: the capabilities its engine gives (SHB-018).
+ */
+capabilities: Capability[]; 
 /**
  * The line the ship runs, if any (LIN-044).
  */
@@ -316,6 +341,10 @@ route_ids: string[] }) & {
  */
 leg_count: number; 
 /**
+ * The capabilities the line needs: those of all its legs (LIN-056).
+ */
+requires: Capability[]; 
+/**
  * Names of the ships running this line, in fleet order (LIN-019).
  */
 ship_names: string[] }
@@ -348,9 +377,9 @@ export type LogisticsError = { code: "ShipNotFound"; ship_id: string } | { code:
  */
 { code: "ShipNotAtLineStop"; ship_body_id: string; ship_body_name: string } | 
 /**
- * Ship's class tier is below the line's required tier (LIN-012).
+ * The ship lacks capabilities the line needs (LIN-012).
  */
-{ code: "TierTooLow"; ship_class: Tier; required_tier: Tier } | 
+{ code: "MissingCapabilities"; missing: Capability[] } | 
 /**
  * Attempt to unassign a ship that is not assigned to any line (LIN-043).
  */
@@ -382,11 +411,15 @@ export type PayloadSpec = { id: string; payload_type: PayloadType; size: number;
  */
 export type PayloadType = "passenger" | "freight"
 /**
- * A directed traversal between two bodies, with a transit duration
- * and a minimum capability tier the ship's class must meet or
- * exceed. A tier outside the ladder does not deserialize.
+ * A directed traversal between two bodies, with a transit duration and the
+ * capabilities a ship needs to fly it. A capability outside the set does not
+ * deserialize (LIN-058).
  */
-export type Route = { id: string; name: string; from_body_id: string; to_body_id: string; duration_ticks: number; min_tier: Tier }
+export type Route = { id: string; name: string; from_body_id: string; to_body_id: string; duration_ticks: number; 
+/**
+ * The capabilities a ship needs to fly this route (LIN-057).
+ */
+requires: Capability[] }
 /**
  * Why a save or a load was refused.
  */
@@ -447,7 +480,7 @@ export type ShipActivity = { kind: "idle"; body_name: string } | { kind: "loadin
  * A fitted engine resolved for display (SHB-062): catalog attributes + age.
  * Wire-out only.
  */
-export type ShipEngine = { id: string; brand: string; model: string; mark: string; power: number; tier: Tier; age: number }
+export type ShipEngine = { id: string; brand: string; model: string; mark: string; power: number; age: number }
 /**
  * A fitted payload resolved for display (SHB-062). Wire-out only.
  */
@@ -462,6 +495,10 @@ export type ShipState = { kind: "IdleAtBody"; body_id: string } | { kind: "Loadi
  * catalog attributes + age, with what the player may do with it. Wire-out only.
  */
 export type ShipView = { id: string; name: string; engine: ShipEngine; payload: ShipPayload; state: ShipState; 
+/**
+ * What the ship can do: the capabilities its engine gives (SHB-018).
+ */
+capabilities: Capability[]; 
 /**
  * The line the ship runs, if any (LIN-044).
  */
@@ -500,15 +537,6 @@ export type TickWorldTask =
  * opaque internal error.
  */
 { code: "UnknownError" }
-/**
- * Capability tiers, ordered low → high. A ship of tier N may fly any route
- * whose required tier is N or lower (SHB-013, consumed by LIN-012). V1
- * populates only `Ferry`; the higher rungs await later route/engine content.
- * 
- * Serializes lowercase (`"ferry"`), which is what the seed, the balance file
- * and a saved game hold.
- */
-export type Tier = "ferry" | "lunar" | "planetar" | "system" | "intergalactic"
 /**
  * The direction a price moved over the last tick. Wire: lowercase.
  */

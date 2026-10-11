@@ -22,6 +22,7 @@ import {
   unassignShip,
 } from "@/infra/gateway/world";
 import { t } from "@/infra/i18n";
+import { capabilityNames } from "@/infra/i18n/capabilities";
 import { logger } from "@/infra/logger";
 import { useCallback, useEffect, useRef, useState } from "react";
 
@@ -135,8 +136,8 @@ export function blockerReason(blocker: EligibilityBlocker): string {
   switch (blocker.kind) {
     case "ship-not-at-line-stop":
       return "main.blocker.ship-not-at-line-stop";
-    case "tier-too-low":
-      return "main.blocker.tier-too-low";
+    case "missing-capabilities":
+      return "main.blocker.missing-capabilities";
   }
 }
 
@@ -145,8 +146,8 @@ export function blockerParams(blocker: EligibilityBlocker): Record<string, strin
   switch (blocker.kind) {
     case "ship-not-at-line-stop":
       return { bodyName: blocker.ship_body_name };
-    case "tier-too-low":
-      return { tier: blocker.required_tier };
+    case "missing-capabilities":
+      return { capabilities: capabilityNames(blocker.missing) };
   }
 }
 

@@ -96,6 +96,7 @@ function makeShip(state: FleetShip["state"], flags: Partial<FleetShip> = {}): Fl
     line_id: lineId,
     line_name: lineId === null ? null : named(lineId),
     parks_on_arrival: false,
+    capabilities: ["atmospheric"],
     cargo_units: null,
     activity: activityOf(state),
     can_scrap: lineId === null,
@@ -111,7 +112,6 @@ function makeShip(state: FleetShip["state"], flags: Partial<FleetShip> = {}): Fl
       model: "TD-1 Pioneer",
       mark: "Mk I",
       power: 1,
-      tier: "ferry",
       age: 0,
     },
     payload: { id: "passenger-1", payload_type: "passenger", size: 1, capacity: 10, age: 0 },
@@ -135,7 +135,7 @@ function makeSnapshot(overrides: Partial<WorldSnapshot> = {}): WorldSnapshot {
         from_body_id: "earth",
         to_body_id: "earth-station",
         duration_ticks: 3,
-        min_tier: "ferry",
+        requires: ["atmospheric"],
       },
       {
         id: "r2",
@@ -143,7 +143,7 @@ function makeSnapshot(overrides: Partial<WorldSnapshot> = {}): WorldSnapshot {
         from_body_id: "earth-station",
         to_body_id: "earth",
         duration_ticks: 3,
-        min_tier: "ferry",
+        requires: ["atmospheric"],
       },
     ],
     ships: [makeShip({ kind: "IdleAtBody", body_id: "earth" })],
@@ -160,6 +160,7 @@ function makeSnapshot(overrides: Partial<WorldSnapshot> = {}): WorldSnapshot {
         name: "Alpha Loop",
         route_ids: ["r1", "r2"],
         leg_count: 2,
+        requires: ["atmospheric"],
         ship_names: [],
       },
       {
@@ -167,6 +168,7 @@ function makeSnapshot(overrides: Partial<WorldSnapshot> = {}): WorldSnapshot {
         name: "Beta Circuit",
         route_ids: ["r1", "r2"],
         leg_count: 2,
+        requires: ["atmospheric"],
         ship_names: [],
       },
     ],
@@ -342,13 +344,13 @@ describe("blockerReason", () => {
     expect(blockerParams(blocker)).toEqual({ bodyName: "Earth Space Station" });
   });
 
-  it("maps tier-too-low blocker to its i18n key", () => {
+  it("LIN-018: maps a missing-capabilities blocker to its key and names what is missing", () => {
     const blocker: EligibilityBlocker = {
-      kind: "tier-too-low",
-      ship_class: "ferry",
-      required_tier: "lunar",
+      kind: "missing-capabilities",
+      missing: ["atmospheric", "deep-space"],
     };
-    expect(blockerReason(blocker)).toBe("main.blocker.tier-too-low");
+    expect(blockerReason(blocker)).toBe("main.blocker.missing-capabilities");
+    expect(blockerParams(blocker)).toEqual({ capabilities: "Atmospheric, Deep space" });
   });
 });
 
@@ -691,7 +693,6 @@ describe("ship block presenters", () => {
       model: "TD-1 Pioneer",
       mark: "Mk I",
       power: 1,
-      tier: "ferry",
       age: 12,
     },
     payload: { id: "passenger-1", payload_type: "passenger", size: 1, capacity: 10, age: 12 },
@@ -699,6 +700,7 @@ describe("ship block presenters", () => {
     line_id: null,
     line_name: null,
     parks_on_arrival: false,
+    capabilities: ["atmospheric"],
     cargo_units: null,
     activity: { kind: "idle", body_name: "Earth" },
     can_scrap: true,

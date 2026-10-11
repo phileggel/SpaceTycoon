@@ -17,21 +17,31 @@ pub fn load_balance() -> Result<BalanceConfig> {
 #[cfg(test)]
 mod tests {
     use super::*;
-    use crate::shared::domain::Tier;
+    use crate::shared::domain::Capability;
 
-    // The wire form of `Tier` must be its lowercase label (consumed by the FE
-    // and the route/config strings). Asserted here in infrastructure because
-    // `serde_json` is barred from the pure `domain/` subtree (T1).
+    // The wire form of a capability is its kebab-case identifier (read by the
+    // interface, written in the seed and the balance file). Asserted here in
+    // infrastructure because `serde_json` is barred from the pure `domain/`
+    // subtree (T1).
     #[test]
-    fn test_tier_serializes_to_lowercase_label() {
+    fn test_capability_serializes_to_its_kebab_case_identifier() {
         assert_eq!(
-            serde_json::to_value(Tier::Ferry).unwrap(),
-            serde_json::json!("ferry")
+            serde_json::to_value(Capability::Atmospheric).unwrap(),
+            serde_json::json!("atmospheric")
         );
         assert_eq!(
-            serde_json::to_value(Tier::Lunar).unwrap(),
-            serde_json::json!("lunar")
+            serde_json::to_value(Capability::DeepSpace).unwrap(),
+            serde_json::json!("deep-space")
         );
+    }
+
+    // LIN-058: a catalog engine that gives a capability outside the set does
+    // not load.
+    #[test]
+    fn test_an_engine_with_an_unknown_capability_does_not_load() {
+        let unknown = BALANCE_JSON.replacen(r#""atmospheric""#, r#""warp""#, 1);
+        assert_ne!(unknown, BALANCE_JSON);
+        assert!(serde_json::from_str::<BalanceConfig>(&unknown).is_err());
     }
 
     // Guards `assets/data/balance.json` against malformed reference data and
@@ -47,6 +57,11 @@ mod tests {
 
         let baseline = cfg.engine("chemical-mk1").expect("baseline engine present");
         assert_eq!(baseline.power, 1);
+        // SHB-013: every catalog engine is atmospheric in V1.
+        assert!(cfg
+            .engines
+            .iter()
+            .all(|engine| engine.capabilities == [Capability::Atmospheric].into()));
         let pod = cfg
             .payload("passenger-1")
             .expect("baseline payload present");

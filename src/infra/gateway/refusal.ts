@@ -1,4 +1,5 @@
 import type { SaveGameError, TickWorldError } from "@/bindings";
+import { capabilityNames } from "@/infra/i18n/capabilities";
 import { formatCredits } from "@/ui/format/credits";
 
 /** Every typed error a command can be refused with. */
@@ -49,8 +50,11 @@ export function refusalFailure(refusal: Refusal): Failure {
       return { key: "error.ship-busy" };
     case "ShipNotAtLineStop":
       return { key: "error.ship-not-at-line-stop", params: { bodyName: refusal.ship_body_name } };
-    case "TierTooLow":
-      return { key: "error.tier-too-low", params: { tier: refusal.required_tier } };
+    case "MissingCapabilities":
+      return {
+        key: "error.missing-capabilities",
+        params: { capabilities: capabilityNames(refusal.missing) },
+      };
     case "ShipNotAssigned":
       return { key: "error.ship-not-assigned" };
     case "NoSavedGame":

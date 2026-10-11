@@ -25,10 +25,7 @@ describe("refusalFailure", () => {
       { code: "ShipNotAtLineStop", ship_body_id: "moon", ship_body_name: "Moon" },
       "The ship is at Moon, which is not a stop on this line.",
     ],
-    [
-      { code: "TierTooLow", ship_class: "ferry", required_tier: "lunar" },
-      "This line requires lunar class.",
-    ],
+    [{ code: "MissingCapabilities", missing: ["deep-space"] }, "This line needs Deep space."],
     [{ code: "ShipNotAssigned", ship_id: "ship1" }, "This ship runs no line."],
     [{ code: "NoSavedGame" }, "There is no saved game. The current game is unchanged."],
     [{ code: "SaveUnreadable" }, "This saved game cannot be read. The current game is unchanged."],

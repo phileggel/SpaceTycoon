@@ -1,5 +1,6 @@
 import type { EngineSpec, PayloadSpec } from "@/infra/gateway/world";
 import { t } from "@/infra/i18n";
+import { withCapabilities } from "@/infra/i18n/capabilities";
 import { formatCredits } from "@/ui/format/credits";
 import { useEffect, useRef } from "react";
 import { type BlockOption, BlockSlot } from "./BlockSlot";
@@ -13,16 +14,15 @@ interface BuildViewProps {
   onClose: () => void;
 }
 
+/** An engine as the builder offers it, with the capabilities it gives (SHB-070). */
 function engineOption(engine: EngineSpec): BlockOption {
-  return {
-    id: engine.id,
-    label: t("shipyard.builder.engine-option", {
-      brand: engine.brand,
-      model: engine.model,
-      mark: engine.mark,
-      power: engine.power,
-    }),
-  };
+  const label = t("shipyard.builder.engine-option", {
+    brand: engine.brand,
+    model: engine.model,
+    mark: engine.mark,
+    power: engine.power,
+  });
+  return { id: engine.id, label: withCapabilities(label, engine.capabilities) };
 }
 
 function payloadOption(payload: PayloadSpec): BlockOption {

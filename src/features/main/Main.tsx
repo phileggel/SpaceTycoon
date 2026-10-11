@@ -2,6 +2,7 @@ import { BuildView } from "@/features/shipyard";
 import { SpaceCanvas } from "@/features/space_view";
 import type { MarketView } from "@/infra/gateway/world";
 import { t } from "@/infra/i18n";
+import { capabilityNames } from "@/infra/i18n/capabilities";
 import { logger } from "@/infra/logger";
 import { formatCount } from "@/ui/format/count";
 import { formatList } from "@/ui/format/list";
@@ -168,12 +169,16 @@ export function Main() {
                       <div>
                         <h3 className="text-xl font-semibold">
                           {ship.name}
-                          <span
-                            aria-label={ship.engine.tier}
-                            className="ml-2 border border-accent/40 px-2 py-0.5 text-xs font-mono uppercase text-accent"
-                          >
-                            {ship.engine.tier}
-                          </span>
+                          {ship.capabilities.map((capability) => (
+                            <span
+                              key={capability}
+                              id={`main-ship-capability-${ship.id}-${capability}`}
+                              data-testid={`main-ship-capability-${ship.id}-${capability}`}
+                              className="ml-2 border border-accent/40 px-2 py-0.5 text-xs font-mono uppercase text-accent"
+                            >
+                              {capabilityNames([capability])}
+                            </span>
+                          ))}
                         </h3>
                         <dl className="mt-2 grid gap-x-6 gap-y-1 text-sm text-slate-300 sm:grid-cols-3">
                           <div>
@@ -334,6 +339,15 @@ export function Main() {
                   <p className="mt-1 font-mono text-xs text-slate-400">
                     {t("main.lines.legs", { count: line.leg_count })}
                   </p>
+                  {line.requires.length > 0 && (
+                    <p
+                      id={`main-line-requires-${line.id}`}
+                      data-testid={`main-line-requires-${line.id}`}
+                      className="mt-1 text-xs text-slate-300"
+                    >
+                      {t("main.lines.requires", { capabilities: capabilityNames(line.requires) })}
+                    </p>
+                  )}
                   <p
                     data-testid={`main-line-ships-${line.id}`}
                     className="mt-1 text-xs text-slate-300"

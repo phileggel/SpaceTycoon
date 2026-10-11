@@ -33,7 +33,7 @@ What the slot's file holds.
 
 | Field     | Business meaning                                                                                      |
 | --------- | ----------------------------------------------------------------------------------------------------- |
-| `version` | The format the file was written in. This build writes and reads version 1.                            |
+| `version` | The format the file was written in. This build writes and reads version 2.                            |
 | `world`   | The world as it was: tick, credits, bodies, routes, ships, lines, and what SAV-011 lists beside them. |
 
 The catalogs and the balance are not saved: they are the build's.
@@ -73,7 +73,7 @@ What the view is told about the slot.
 
 **SAV-022 — A file that is not a saved game is rejected (backend)**: A load is rejected when the file has no readable version, or, though of this build's version (SAV-021), cannot be read as a saved game.
 
-**SAV-023 — A saved game that does not hold a valid world is rejected (backend)**: A load is rejected, with the one reason SAV-022 gives, when the saved world has two bodies, routes, lines or ships with the same id; a route whose duration is zero, whose tier is unknown or that names an unknown body; a line that breaks LIN-050, LIN-051 or LIN-053; a ship whose engine or payload is not in the catalog, that names an unknown body, route or line, or whose progress on a leg exceeds the leg; a ship still to park that is not in the world; a next-ship number that is not above the number of every ship in the world, or that has no successor; or a market or a hold that MKT-013 rejects. Nothing else about the saved world is checked.
+**SAV-023 — A saved game that does not hold a valid world is rejected (backend)**: A load is rejected, with the one reason SAV-022 gives, when the saved world has two bodies, routes, lines or ships with the same id; a route whose duration is zero, that needs an unknown capability or that names an unknown body; a line that breaks LIN-050, LIN-051 or LIN-053; a ship whose engine or payload is not in the catalog, that names an unknown body, route or line, or whose progress on a leg exceeds the leg; a ship still to park that is not in the world; a next-ship number that is not above the number of every ship in the world, or that has no successor; or a market or a hold that MKT-013 rejects. Nothing else about the saved world is checked.
 
 **SAV-024 — With nothing saved, a load is rejected (backend)**: A load is rejected when the slot is empty.
 

@@ -4,13 +4,13 @@
 
 A **Ship** is assembled from exactly one **Engine** block and one
 **Payload** block. The engine provides drive power (which determines
-speed and the route tier the ship may fly); the payload carries
+speed) and the capabilities that say which lines the ship may take; the payload carries
 passengers or freight (which determines capacity, mass, and per-transit
 revenue). Building a ship debits credits up front, and once built a ship
 incurs an ongoing operating economy — per-tick maintenance that rises as
 its blocks age, plus per-leg fuel that scales with engine power. This is
 the first feature to populate the `fleet` bounded context (ship
-composition + the engine-derived tier) and it extends the `economy`
+composition + the capabilities its engine gives) and it extends the `economy`
 context with operating costs alongside the existing journey reward.
 
 This feature **amends rules of the `logistics` and `engine` specs** to absorb the richer
@@ -29,26 +29,39 @@ player across lines. Extends the existing prototype ship.
 
 | Field     | Business meaning                                                            |
 | --------- | --------------------------------------------------------------------------- |
-| `engine`  | The engine block fitted to the ship; sets its power and tier.               |
+| `engine`  | The engine block fitted to the ship; sets its power and capabilities.       |
 | `payload` | The payload block fitted to the ship; sets its capacity, mass, and revenue. |
 
-> The ship's **tier** (route eligibility) is derived from its engine, not
-> stored separately. Existing fields (`id`, `name`, `state`) are unchanged.
+> The ship's **capabilities** (which lines it may take) are those of its
+> engine, not stored separately. Existing fields (`id`, `name`, `state`) are unchanged.
 
 ### Engine
 
 A propulsion block chosen from a fixed catalog. All current engines are
-ferry-tier and first-generation (`Mk I`).
+atmospheric and first-generation (`Mk I`).
 
-| Field        | Business meaning                                                      |
-| ------------ | --------------------------------------------------------------------- |
-| `brand`      | Manufacturer name shown to the player (flavor).                       |
-| `model`      | Model designation shown to the player (flavor).                       |
-| `mark`       | Generation of the engine; every engine is `Mk I` today.               |
-| `power`      | Drive rating; higher power moves the ship faster and burns more fuel. |
-| `tier`       | The route tier this engine qualifies the ship to fly.                 |
-| `build_cost` | Credits charged to fit this engine when a ship is built.              |
-| `age`        | Time in service since the ship was built; drives rising maintenance.  |
+| Field          | Business meaning                                                                   |
+| -------------- | ---------------------------------------------------------------------------------- |
+| `brand`        | Manufacturer name shown to the player (flavor).                                    |
+| `model`        | Model designation shown to the player (flavor).                                    |
+| `mark`         | Generation of the engine; every engine is `Mk I` today.                            |
+| `power`        | Drive rating; higher power moves the ship faster and burns more fuel.              |
+| `capabilities` | What the engine lets a ship do: any of the capabilities, or none (see Capability). |
+| `build_cost`   | Credits charged to fit this engine when a ship is built.                           |
+| `age`          | Time in service since the ship was built; drives rising maintenance.               |
+
+### Capability
+
+What a ship can do. The set is closed and ordered as listed here; that order
+is the one every report of capabilities follows.
+
+| Capability    | Shown as    | Meaning                                            |
+| ------------- | ----------- | -------------------------------------------------- |
+| `atmospheric` | Atmospheric | Flies between a body's surface and its orbit.      |
+| `deep-space`  | Deep space  | Flies between bodies, beyond the orbit of the one. |
+
+> A capability is reported by its identifier; the interface names it from its
+> own translations (the "Shown as" column), as it does a payload's type.
 
 ### Payload
 
@@ -58,7 +71,7 @@ freight.
 | Field          | Business meaning                                                       |
 | -------------- | ---------------------------------------------------------------------- |
 | `payload_type` | Whether the bay carries passengers or freight.                         |
-| `size`         | Capacity/mass tier (1–3); larger carries more but is heavier (slower). |
+| `size`         | Capacity/mass step (1–3); larger carries more but is heavier (slower). |
 | `capacity`     | How much the bay can carry: a freighter's hold, in units (MKT-031).    |
 | `mass`         | The bay's contribution to ship mass (equals `size`); slows the ship.   |
 | `build_cost`   | Credits charged to fit this payload when a ship is built.              |
@@ -70,7 +83,7 @@ freight.
 > what it delivers (MKT-034).
 >
 > A ship's fitted engine and payload are identified by their catalog
-> entry; their static attributes (power, tier, size, capacity, mass,
+> entry; their static attributes (power, capabilities, size, capacity, mass,
 > build cost…) are resolved from that catalog, while each fitted block
 > carries its own `age` as in-service state. The catalog remains the
 > single source of truth for static attributes — a fitted block is a
@@ -88,7 +101,7 @@ freight.
 
 **SHB-012 — A build is rejected when credits are insufficient (backend)**: When current credits are below the combined build cost, the build is rejected with a specific error and no ship is created. (The preview reports the same condition before the build is attempted — SHB-017; showing it to the player is SHB-061.)
 
-**SHB-013 — The engine sets the ship's tier (backend)**: The built ship's tier equals its engine's tier, and that tier governs the ship's line eligibility (consumed by LIN-012). Every catalog engine is ferry-tier in V1.
+**SHB-013 — A ship has the capabilities its engine gives (backend)**: A ship has exactly the capabilities of its engine — any of them, or none — and they govern the lines it may take (LIN-012). Every catalog engine is atmospheric in V1.
 
 **SHB-014 — The block catalog is fixed reference data in V1 (backend)**: The set of available engines and payloads is fixed world reference data; the player chooses among them but cannot create, edit, or remove catalog entries.
 
@@ -97,6 +110,10 @@ freight.
 **SHB-016 — The player starts with a pre-built baseline ship (backend)**: At world load the player owns one ship pre-assembled from the baseline engine (the power-1 Chemical Mk I) and a passenger payload of size 1; its blocks begin at age zero. It is granted directly at world load — not built via SHB-010 — and is therefore exempt from the up-front build debit (SHB-011), which is why the economy can bootstrap from zero credits.
 
 **SHB-017 — Preview a candidate build (backend)**: Given a candidate engine and payload, the system reports the resulting ship's derived speed, payload capacity, combined build cost, and operating costs (per-tick maintenance and per-leg fuel) without creating a ship or charging credits, together with whether the candidate can be built right now and, if not, why. In V1 the only reason is insufficient credits, by the same rule that rejects the build (SHB-012): current credits are below the combined build cost. The builder preview (SHB-060) consumes this; the frontend mirrors no derivation of its own.
+
+**SHB-018 — Each ship reports its capabilities (backend)**: Each ship reports the capabilities it has (SHB-013), in the order of the Capability table.
+
+**SHB-019 — Each catalog engine reports the capabilities it gives (backend)**: Each catalog engine reports the capabilities it gives, in the order of the Capability table.
 
 ### Composition and performance (020–029)
 
@@ -140,9 +157,9 @@ freight.
 
 **SHB-051 — Turnaround dwell at each stop is the configured duration (backend)**: The dwell a ship spends at a stop before departing — covering loading, maintenance, refuelling, and scheduling — is the configured turnaround length. _(Amends LIN-020, which fixed this dwell at a single tick.)_
 
-**SHB-052 — Route base travel time is the configured per-route value (backend)**: Each leg's base travel time (before the speed divisor of SHB-021) is taken from route configuration; the Earth↔Station ferry legs are retuned accordingly.
+**SHB-052 — Route base travel time is the configured per-route value (backend)**: Each leg's base travel time (before the speed divisor of SHB-021) is taken from route configuration; the Earth↔Station legs are retuned accordingly.
 
-### UX behavior (060–069)
+### UX behavior (060–079)
 
 **SHB-060 — A dedicated build view presents the ship with a live preview (frontend)**: A build action opens a dedicated build view showing the ship as two blocks — a payload block and an engine block — each empty until chosen. Choosing a block fills it in draft, and the resulting ship's derived speed, payload capacity, total build cost, and operating costs — as computed by the backend preview (SHB-017) — are shown before committing. The view offers a validate (build) action and a cancel action. Both ways out — cancelling, and a successful build — return to the main view.
 
@@ -161,6 +178,10 @@ freight.
 **SHB-067 — Composing is a single state (backend)**: Beginning to compose while already composing, or ending it when nothing is being composed, changes nothing and is never rejected.
 
 **SHB-068 — The world is never held paused by a build the player cannot see (frontend)**: When the main view appears with no build view open, the frontend ends any composing still in effect, so the selected speed resumes (SHB-065); with none in effect this changes nothing (SHB-067). This is also where the speed control gets its first value (ENG-033).
+
+**SHB-069 — A ship shows what it can do (frontend)**: A ship shows each capability it reports (SHB-018), named from the interface's translations; a ship that reports none shows none.
+
+**SHB-070 — The builder says what each engine gives (frontend)**: In the build view each engine is offered with the capabilities it reports giving (SHB-019), named from the interface's translations; an engine that gives none is offered without any.
 
 ---
 
@@ -222,12 +243,13 @@ the fleet listing carries a scrap control when it is idle.
 ### Main Component
 
 A builder panel. The player picks one engine (from the catalog) and one
-payload (type + size). The panel shows a live preview: derived speed,
+payload (type + size); each engine says the capabilities it gives
+(SHB-070). The panel shows a live preview: derived speed,
 payload capacity, total build cost, per-tick maintenance, and per-leg
 fuel. A **Build** button commits; it is disabled with a reason when the
 player cannot afford the combined cost. The fleet listing shows each
-ship's engine (brand/model/mark), payload (type/size), and age, with a
-scrap control on idle ships.
+ship's capabilities (SHB-069), engine (brand/model/mark), payload
+(type/size), and age, with a scrap control on idle ships.
 
 ### States
 

@@ -11,7 +11,7 @@ use crate::context::fleet::{
     PayloadType, Ship, ShipEngine, ShipPayload, ShipState, ShipView,
 };
 use crate::context::logistics::{EligibilityBlocker, Line, LineEligibility, LogisticsError};
-use crate::shared::domain::Tier;
+use crate::shared::domain::{missing, Capabilities};
 
 /// The body a freshly built ship is placed at (SHB-015).
 const HOME_BODY_ID: &str = "earth";
@@ -52,7 +52,7 @@ pub struct World {
 }
 
 /// The version of the save format this build writes and reads (SAV-021).
-pub const SAVE_VERSION: u32 = 1;
+pub const SAVE_VERSION: u32 = 2;
 
 /// A saved game (SAV-010): the world and the format it was written in.
 #[derive(Debug, Clone, Deserialize, Serialize, PartialEq)]
@@ -152,6 +152,8 @@ pub struct LineCard {
     pub line: Line,
     /// How many legs the line's cycle has (LIN-054).
     pub leg_count: u32,
+    /// The capabilities the line needs: those of all its legs (LIN-056).
+    pub requires: Capabilities,
     /// Names of the ships running this line, in fleet order (LIN-019).
     pub ship_names: Vec<String>,
 }
@@ -226,12 +228,22 @@ impl World {
         Ok(world)
     }
 
-    /// The tier a ship's engine qualifies it for (SHB-013).
-    fn ship_tier(&self, ship: &Ship) -> Tier {
-        self.config
+    /// What a ship can do: the capabilities its engine gives (SHB-013).
+    fn ship_capabilities(&self, ship: &Ship) -> &Capabilities {
+        &self
+            .config
             .engine(&ship.engine.engine_id)
             .expect("ship engine validated at boot")
-            .tier
+            .capabilities
+    }
+
+    /// The capabilities `line` needs that `ship` lacks (LIN-012); none when
+    /// the ship may fly every leg.
+    fn missing_capabilities(&self, ship: &Ship, line: &Line) -> Capabilities {
+        missing(
+            &line.required_capabilities(&self.routes),
+            self.ship_capabilities(ship),
+        )
     }
 
     /// `(power, size)` of the ship at `index` — the inputs to speed and the
@@ -251,7 +263,7 @@ impl World {
         (power, size)
     }
 
-    /// Assign a ship to a line (LIN-010/011). Rejection precedence: tier
+    /// Assign a ship to a line (LIN-010/011). Rejection precedence: capabilities
     /// (LIN-012) → busy (LIN-013) → not-at-a-stop (LIN-014), plus unknown ids.
     pub fn assign_ship_to_line(
         &mut self,
@@ -275,14 +287,10 @@ impl World {
                 ship_id: ship_id.to_string(),
             })?;
 
-        // Tier (LIN-012): the ship's engine tier must satisfy the line.
-        let required_tier = line.required_tier(&self.routes);
-        let ship_tier = self.ship_tier(ship);
-        if ship_tier < required_tier {
-            return Err(LogisticsError::TierTooLow {
-                ship_class: ship_tier,
-                required_tier,
-            });
+        // Capabilities (LIN-012): the ship must have every one the line needs.
+        let missing = self.missing_capabilities(ship, &line);
+        if !missing.is_empty() {
+            return Err(LogisticsError::MissingCapabilities { missing });
         }
 
         // Busy (LIN-013): only an idle ship can be assigned.
@@ -609,6 +617,7 @@ impl World {
                 .map(|line| LineCard {
                     line: line.clone(),
                     leg_count: u32::try_from(line.route_ids.len()).unwrap_or(u32::MAX),
+                    requires: line.required_capabilities(&self.routes),
                     ship_names: self.ships_running(line),
                 })
                 .collect(),
@@ -884,6 +893,7 @@ impl World {
             engine: ShipEngine::resolve(engine, ship.engine.age),
             payload: ShipPayload::resolve(payload, ship.payload.age),
             state: ship.state.clone(),
+            capabilities: self.ship_capabilities(ship).clone(),
             line_id: ship.line_id().map(str::to_string),
             can_scrap: ship.can_scrap(),
             can_unassign: ship.runs_a_line() && !self.parks_on_arrival(ship),
@@ -898,7 +908,7 @@ impl World {
             && self.unassign_pending.contains(&ship.id)
     }
 
-    /// Why a ship idle at `body_id` cannot take `line`: tier first, then
+    /// Why a ship idle at `body_id` cannot take `line`: capabilities first, then
     /// location (LIN-012, LIN-014).
     fn line_blocker_for(
         &self,
@@ -906,13 +916,9 @@ impl World {
         body_id: &str,
         line: &Line,
     ) -> Option<EligibilityBlocker> {
-        let required_tier = line.required_tier(&self.routes);
-        let ship_tier = self.ship_tier(ship);
-        if ship_tier < required_tier {
-            return Some(EligibilityBlocker::TierTooLow {
-                ship_class: ship_tier,
-                required_tier,
-            });
+        let missing = self.missing_capabilities(ship, line);
+        if !missing.is_empty() {
+            return Some(EligibilityBlocker::MissingCapabilities { missing });
         }
         if self.outgoing_leg(line, body_id).is_some() {
             None
@@ -1087,8 +1093,9 @@ impl World {
 
 #[cfg(test)]
 mod lin_tests {
-    use super::{Credits, FleetShip, ShipState, Tier, World};
+    use super::{Credits, FleetShip, ShipState, World};
     use crate::context::logistics::{EligibilityBlocker, LineEligibility, LogisticsError};
+    use crate::shared::domain::Capability;
 
     // A valid 2-leg Earth ↔ Station ferry line; ship1 = baseline build
     // (Chemical Mk I + Passenger size 1), idle at earth. Route base travel = 3.
@@ -1100,8 +1107,8 @@ mod lin_tests {
         { "id": "earth-station", "name": "Earth Space Station", "position": [40, 0] }
       ],
       "routes": [
-        { "id": "earth-to-station", "name": "Earth -> Station", "from_body_id": "earth",         "to_body_id": "earth-station", "duration_ticks": 3, "min_tier": "ferry" },
-        { "id": "station-to-earth", "name": "Station -> Earth", "from_body_id": "earth-station", "to_body_id": "earth",         "duration_ticks": 3, "min_tier": "ferry" }
+        { "id": "earth-to-station", "name": "Earth -> Station", "from_body_id": "earth",         "to_body_id": "earth-station", "duration_ticks": 3, "requires": ["atmospheric"] },
+        { "id": "station-to-earth", "name": "Station -> Earth", "from_body_id": "earth-station", "to_body_id": "earth",         "duration_ticks": 3, "requires": ["atmospheric"] }
       ],
       "ships": [
         { "id": "ship1", "name": "Ship 1", "engine": { "engine_id": "chemical-mk1", "age": 0 }, "payload": { "payload_id": "passenger-1", "age": 0 }, "state": { "kind": "IdleAtBody", "body_id": "earth" } }
@@ -1120,8 +1127,8 @@ mod lin_tests {
         { "id": "earth-station", "name": "Earth Space Station", "position": [40, 0] }
       ],
       "routes": [
-        { "id": "earth-to-station", "name": "Earth -> Station", "from_body_id": "earth",         "to_body_id": "earth-station", "duration_ticks": 3, "min_tier": "ferry" },
-        { "id": "station-to-earth", "name": "Station -> Earth", "from_body_id": "earth-station", "to_body_id": "earth",         "duration_ticks": 3, "min_tier": "ferry" }
+        { "id": "earth-to-station", "name": "Earth -> Station", "from_body_id": "earth",         "to_body_id": "earth-station", "duration_ticks": 3, "requires": ["atmospheric"] },
+        { "id": "station-to-earth", "name": "Station -> Earth", "from_body_id": "earth-station", "to_body_id": "earth",         "duration_ticks": 3, "requires": ["atmospheric"] }
       ],
       "ships": [
         { "id": "ship1", "name": "Ship 1", "engine": { "engine_id": "chemical-mk1", "age": 0 }, "payload": { "payload_id": "passenger-1", "age": 0 }, "state": { "kind": "IdleAtBody", "body_id": "earth-station" } }
@@ -1131,8 +1138,8 @@ mod lin_tests {
       ]
     }"#;
 
-    // A lunar-tier line: the ferry-tier baseline engine cannot fly it (LIN-012).
-    const SEED_LOW_TIER_SHIP: &str = r#"{
+    // A deep-space line: the atmospheric baseline engine cannot fly it (LIN-012).
+    const SEED_DEEP_SPACE_LINE: &str = r#"{
       "tick": 0,
       "credits": 0,
       "bodies": [
@@ -1140,14 +1147,14 @@ mod lin_tests {
         { "id": "earth-station", "name": "Earth Space Station", "position": [40, 0] }
       ],
       "routes": [
-        { "id": "earth-to-station", "name": "Earth -> Station", "from_body_id": "earth",         "to_body_id": "earth-station", "duration_ticks": 3, "min_tier": "lunar" },
-        { "id": "station-to-earth", "name": "Station -> Earth", "from_body_id": "earth-station", "to_body_id": "earth",         "duration_ticks": 3, "min_tier": "lunar" }
+        { "id": "earth-to-station", "name": "Earth -> Station", "from_body_id": "earth",         "to_body_id": "earth-station", "duration_ticks": 3, "requires": ["deep-space"] },
+        { "id": "station-to-earth", "name": "Station -> Earth", "from_body_id": "earth-station", "to_body_id": "earth",         "duration_ticks": 3, "requires": ["deep-space"] }
       ],
       "ships": [
         { "id": "ship1", "name": "Ship 1", "engine": { "engine_id": "chemical-mk1", "age": 0 }, "payload": { "payload_id": "passenger-1", "age": 0 }, "state": { "kind": "IdleAtBody", "body_id": "earth" } }
       ],
       "lines": [
-        { "id": "lunar-line", "name": "Lunar Line", "route_ids": ["earth-to-station", "station-to-earth"] }
+        { "id": "moon-line", "name": "Lunar Line", "route_ids": ["earth-to-station", "station-to-earth"] }
       ]
     }"#;
 
@@ -1205,20 +1212,18 @@ mod lin_tests {
     // ---- assign_ship_to_line — error paths ------------------------------------
 
     #[test]
-    fn test_assign_ship_to_line_tier_too_low_is_rejected() {
-        let mut world = World::from_seed_json(SEED_LOW_TIER_SHIP).expect("seed must load");
+    fn test_assign_ship_to_a_line_it_lacks_a_capability_for_is_rejected() {
+        let mut world = World::from_seed_json(SEED_DEEP_SPACE_LINE).expect("seed must load");
         let err = world
-            .assign_ship_to_line("ship1", "lunar-line")
-            .expect_err("ferry engine cannot fly a lunar-tier line");
+            .assign_ship_to_line("ship1", "moon-line")
+            .expect_err("an atmospheric engine cannot fly a deep-space line");
         assert!(
             matches!(
-                err,
-                LogisticsError::TierTooLow {
-                    ship_class: Tier::Ferry,
-                    required_tier: Tier::Lunar
-                }
+                &err,
+                LogisticsError::MissingCapabilities { missing }
+                    if *missing == [Capability::DeepSpace].into()
             ),
-            "expected TierTooLow{{ferry, lunar}}, got: {err:?}"
+            "expected the missing deep space, got: {err:?}"
         );
     }
 
@@ -1261,8 +1266,8 @@ mod lin_tests {
             { "id": "moon", "name": "Moon", "position": [100, 0] }
           ],
           "routes": [
-            { "id": "earth-to-station", "name": "Earth -> Station", "from_body_id": "earth",         "to_body_id": "earth-station", "duration_ticks": 3, "min_tier": "ferry" },
-            { "id": "station-to-earth", "name": "Station -> Earth", "from_body_id": "earth-station", "to_body_id": "earth",         "duration_ticks": 3, "min_tier": "ferry" }
+            { "id": "earth-to-station", "name": "Earth -> Station", "from_body_id": "earth",         "to_body_id": "earth-station", "duration_ticks": 3, "requires": ["atmospheric"] },
+            { "id": "station-to-earth", "name": "Station -> Earth", "from_body_id": "earth-station", "to_body_id": "earth",         "duration_ticks": 3, "requires": ["atmospheric"] }
           ],
           "ships": [
             { "id": "ship1", "name": "Ship 1", "engine": { "engine_id": "chemical-mk1", "age": 0 }, "payload": { "payload_id": "passenger-1", "age": 0 }, "state": { "kind": "IdleAtBody", "body_id": "moon" } }
@@ -1611,18 +1616,16 @@ mod lin_tests {
 
     // TODO-003 / LIN-018: a line the ship cannot run carries the reason.
     #[test]
-    fn test_snapshot_line_option_tier_too_low_has_tier_blocker() {
-        let world = World::from_seed_json(SEED_LOW_TIER_SHIP).expect("seed must load");
+    fn test_snapshot_line_option_names_the_capabilities_the_ship_lacks() {
+        let world = World::from_seed_json(SEED_DEEP_SPACE_LINE).expect("seed must load");
         let snapshot = world.snapshot();
-        let option = option_for(&snapshot.ships[0], "lunar-line");
+        let option = option_for(&snapshot.ships[0], "moon-line");
         assert!(!option.eligible);
         assert!(
             matches!(
-                option.blocker,
-                Some(EligibilityBlocker::TierTooLow {
-                    ship_class: Tier::Ferry,
-                    required_tier: Tier::Lunar
-                })
+                &option.blocker,
+                Some(EligibilityBlocker::MissingCapabilities { missing })
+                    if *missing == [Capability::DeepSpace].into()
             ),
             "got: {:?}",
             option.blocker
@@ -1745,7 +1748,7 @@ mod lin_tests {
             { "id": "earth-station", "name": "Earth Space Station", "position": [40, 0] }
           ],
           "routes": [
-            { "id": "earth-to-station", "name": "Earth -> Station", "from_body_id": "earth", "to_body_id": "earth-station", "duration_ticks": 3, "min_tier": "ferry" }
+            { "id": "earth-to-station", "name": "Earth -> Station", "from_body_id": "earth", "to_body_id": "earth-station", "duration_ticks": 3, "requires": ["atmospheric"] }
           ],
           "ships": [
             { "id": "ship1", "name": "Ship 1", "engine": { "engine_id": "chemical-mk1", "age": 0 }, "payload": { "payload_id": "passenger-1", "age": 0 }, "state": { "kind": "IdleAtBody", "body_id": "earth" } }
@@ -1768,7 +1771,7 @@ mod lin_tests {
             { "id": "earth-station", "name": "Earth Space Station", "position": [40, 0] }
           ],
           "routes": [
-            { "id": "earth-to-station", "name": "Earth -> Station", "from_body_id": "earth", "to_body_id": "earth-station", "duration_ticks": 3, "min_tier": "ferry" }
+            { "id": "earth-to-station", "name": "Earth -> Station", "from_body_id": "earth", "to_body_id": "earth-station", "duration_ticks": 3, "requires": ["atmospheric"] }
           ],
           "ships": [
             { "id": "ship1", "name": "Ship 1", "engine": { "engine_id": "chemical-mk1", "age": 0 }, "payload": { "payload_id": "passenger-1", "age": 0 }, "state": { "kind": "IdleAtBody", "body_id": "earth" } }
@@ -1791,8 +1794,8 @@ mod lin_tests {
             { "id": "earth-station", "name": "Earth Space Station", "position": [40, 0] }
           ],
           "routes": [
-            { "id": "earth-to-station", "name": "Earth -> Station", "from_body_id": "earth",         "to_body_id": "earth-station", "duration_ticks": 3, "min_tier": "ferry" },
-            { "id": "station-to-earth", "name": "Station -> Earth", "from_body_id": "earth-station", "to_body_id": "earth",         "duration_ticks": 3, "min_tier": "ferry" }
+            { "id": "earth-to-station", "name": "Earth -> Station", "from_body_id": "earth",         "to_body_id": "earth-station", "duration_ticks": 3, "requires": ["atmospheric"] },
+            { "id": "station-to-earth", "name": "Station -> Earth", "from_body_id": "earth-station", "to_body_id": "earth",         "duration_ticks": 3, "requires": ["atmospheric"] }
           ],
           "ships": [
             { "id": "ship1", "name": "Ship 1", "engine": { "engine_id": "warp-core", "age": 0 }, "payload": { "payload_id": "passenger-1", "age": 0 }, "state": { "kind": "IdleAtBody", "body_id": "earth" } }
@@ -1806,13 +1809,126 @@ mod lin_tests {
         assert!(err.to_string().contains("warp-core"), "got: {err}");
     }
 
-    // DEBT-003: a route's tier is typed, so one outside the ladder never loads.
+    // LIN-058: a route that needs a capability outside the set never loads.
     #[test]
-    fn test_from_seed_json_rejects_unknown_route_tier() {
-        let seed = SEED_WITH_LINE.replacen(r#""min_tier": "ferry""#, r#""min_tier": "warp""#, 1);
+    fn test_from_seed_json_rejects_a_route_needing_an_unknown_capability() {
+        let seed = SEED_WITH_LINE.replacen(
+            r#""requires": ["atmospheric"]"#,
+            r#""requires": ["warp"]"#,
+            1,
+        );
         assert_ne!(seed, SEED_WITH_LINE);
-        let err = World::from_seed_json(&seed).expect_err("unknown tier must be rejected at load");
+        let err = World::from_seed_json(&seed).expect_err("an unknown capability is rejected");
         assert!(format!("{err:#}").contains("warp"), "got: {err:#}");
+    }
+
+    // SHB-018 / LIN-056: a ship says what it can do and a line what it needs.
+    #[test]
+    fn test_snapshot_reports_the_capabilities_of_ships_and_lines() {
+        let snapshot = World::from_seed_json(SEED_DEEP_SPACE_LINE)
+            .expect("seed must load")
+            .snapshot();
+        assert_eq!(
+            snapshot.ships[0].ship.capabilities,
+            [Capability::Atmospheric].into()
+        );
+        let moon_line = snapshot
+            .lines
+            .iter()
+            .find(|line| line.line.id == "moon-line")
+            .expect("the deep-space line");
+        assert_eq!(moon_line.requires, [Capability::DeepSpace].into());
+    }
+
+    // LIN-016: when a ship is at no stop of a line and lacks a capability it
+    // needs, the missing capability is the reason reported.
+    #[test]
+    fn test_missing_capabilities_are_reported_before_the_wrong_location() {
+        let mut world = World::from_seed_json(SEED_DEEP_SPACE_LINE).expect("seed must load");
+        world.bodies.push(crate::context::cartography::Body {
+            id: "moon".into(),
+            name: "Moon".into(),
+            position: [70.0, 20.0],
+        });
+        world.ships[0].state = ShipState::IdleAtBody {
+            body_id: "moon".into(),
+        };
+        let snapshot = world.snapshot();
+        let option = option_for(&snapshot.ships[0], "moon-line");
+        assert!(
+            matches!(
+                &option.blocker,
+                Some(EligibilityBlocker::MissingCapabilities { .. })
+            ),
+            "got: {:?}",
+            option.blocker
+        );
+        let err = world
+            .assign_ship_to_line("ship1", "moon-line")
+            .expect_err("refused");
+        assert!(
+            matches!(err, LogisticsError::MissingCapabilities { .. }),
+            "got: {err:?}"
+        );
+    }
+
+    // SHB-013 / LIN-012: a ship whose engine gives no capability lacks every
+    // one a line needs, and still takes a line that needs none.
+    #[test]
+    fn test_a_ship_with_no_capability_takes_only_a_line_that_needs_none() {
+        let mut world = World::from_seed_json(SEED_WITH_LINE).expect("seed must load");
+        for engine in &mut world.config.engines {
+            engine.capabilities.clear();
+        }
+        assert!(world.snapshot().ships[0].ship.capabilities.is_empty());
+        let err = world
+            .assign_ship_to_line("ship1", "ferry-line")
+            .expect_err("the line needs what the ship lacks");
+        assert!(
+            matches!(
+                &err,
+                LogisticsError::MissingCapabilities { missing }
+                    if *missing == [Capability::Atmospheric].into()
+            ),
+            "got: {err:?}"
+        );
+
+        for route in &mut world.routes {
+            route.requires.clear();
+        }
+        world
+            .assign_ship_to_line("ship1", "ferry-line")
+            .expect("a line that needs nothing takes it");
+    }
+
+    // LIN-057 / LIN-012: a line that needs nothing is refused to no ship on
+    // that ground.
+    #[test]
+    fn test_a_line_that_needs_nothing_takes_any_ship() {
+        let seed =
+            SEED_DEEP_SPACE_LINE.replace(r#""requires": ["deep-space"]"#, r#""requires": []"#);
+        assert_ne!(seed, SEED_DEEP_SPACE_LINE);
+        let world = World::from_seed_json(&seed).expect("seed must load");
+        let snapshot = world.snapshot();
+        let moon_line = snapshot
+            .lines
+            .iter()
+            .find(|line| line.line.id == "moon-line")
+            .expect("the line");
+        assert!(moon_line.requires.is_empty());
+        let option = snapshot.ships[0]
+            .line_options
+            .iter()
+            .find(|option| option.line_id == "moon-line")
+            .expect("the option");
+        assert!(
+            !matches!(
+                option.blocker,
+                Some(EligibilityBlocker::MissingCapabilities { .. })
+            ),
+            "got: {:?}",
+            option.blocker
+        );
     }
 
     #[test]
@@ -1826,8 +1942,8 @@ mod lin_tests {
             { "id": "moon", "name": "Moon", "position": [100, 0] }
           ],
           "routes": [
-            { "id": "earth-to-station", "name": "Earth -> Station", "from_body_id": "earth", "to_body_id": "earth-station", "duration_ticks": 3, "min_tier": "ferry" },
-            { "id": "moon-to-earth",     "name": "Moon -> Earth",    "from_body_id": "moon",  "to_body_id": "earth",         "duration_ticks": 3, "min_tier": "ferry" }
+            { "id": "earth-to-station", "name": "Earth -> Station", "from_body_id": "earth", "to_body_id": "earth-station", "duration_ticks": 3, "requires": ["atmospheric"] },
+            { "id": "moon-to-earth",     "name": "Moon -> Earth",    "from_body_id": "moon",  "to_body_id": "earth",         "duration_ticks": 3, "requires": ["atmospheric"] }
           ],
           "ships": [
             { "id": "ship1", "name": "Ship 1", "engine": { "engine_id": "chemical-mk1", "age": 0 }, "payload": { "payload_id": "passenger-1", "age": 0 }, "state": { "kind": "IdleAtBody", "body_id": "earth" } }
@@ -1854,8 +1970,8 @@ mod build_tests {
         { "id": "earth-station", "name": "Earth Space Station", "position": [40, 0] }
       ],
       "routes": [
-        { "id": "earth-to-station", "name": "Earth -> Station", "from_body_id": "earth",         "to_body_id": "earth-station", "duration_ticks": 3, "min_tier": "ferry" },
-        { "id": "station-to-earth", "name": "Station -> Earth", "from_body_id": "earth-station", "to_body_id": "earth",         "duration_ticks": 3, "min_tier": "ferry" }
+        { "id": "earth-to-station", "name": "Earth -> Station", "from_body_id": "earth",         "to_body_id": "earth-station", "duration_ticks": 3, "requires": ["atmospheric"] },
+        { "id": "station-to-earth", "name": "Station -> Earth", "from_body_id": "earth-station", "to_body_id": "earth",         "duration_ticks": 3, "requires": ["atmospheric"] }
       ],
       "ships": [
         { "id": "ship1", "name": "Ship 1", "engine": { "engine_id": "chemical-mk1", "age": 0 }, "payload": { "payload_id": "passenger-1", "age": 0 }, "state": { "kind": "IdleAtBody", "body_id": "earth" } }
@@ -2253,6 +2369,26 @@ mod tests {
         assert_eq!(world.routes.len(), 2);
         assert_eq!(world.ships.len(), 1);
         assert_eq!(world.lines.len(), 1);
+        // LIN-057: both routes of the V0 world need `atmospheric`.
+        for route in &world.routes {
+            assert_eq!(
+                route.requires,
+                [crate::shared::domain::Capability::Atmospheric].into(),
+                "{}",
+                route.id
+            );
+        }
+        // SHB-019: each catalog engine reports what it gives.
+        let catalog = world.snapshot().engine_catalog;
+        assert!(!catalog.is_empty());
+        for engine in &catalog {
+            assert_eq!(
+                engine.capabilities,
+                [crate::shared::domain::Capability::Atmospheric].into(),
+                "{}",
+                engine.id
+            );
+        }
     }
 
     // LIN-025 reads each body's place: the shipped world gives one to every

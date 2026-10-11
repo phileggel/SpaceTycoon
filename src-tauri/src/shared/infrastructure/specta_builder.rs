@@ -5,7 +5,7 @@ use crate::context::fleet::{
     ShipPayload, ShipState, ShipView,
 };
 use crate::context::logistics::{EligibilityBlocker, Line, LineEligibility, LogisticsError};
-use crate::shared::domain::Tier;
+use crate::shared::domain::Capability;
 use crate::use_cases::shared::{SaveGameError, SaveSlot};
 use crate::use_cases::tick_world::{
     self, FleetShip, LineCard, SimSpeed, TickWorldError, WorldSnapshot,
@@ -25,7 +25,7 @@ pub fn create_specta_builder() -> tauri_specta::Builder<tauri::Wry> {
         .typ::<ShipEngine>()
         .typ::<ShipPayload>()
         .typ::<PayloadType>()
-        .typ::<Tier>()
+        .typ::<Capability>()
         .typ::<EngineSpec>()
         .typ::<PayloadSpec>()
         .typ::<BuildBlocker>()

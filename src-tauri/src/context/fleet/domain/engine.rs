@@ -1,7 +1,7 @@
 use serde::{Deserialize, Serialize};
 
 use super::config::EconomyConfig;
-use crate::shared::domain::Tier;
+use crate::shared::domain::Capabilities;
 
 /// A catalog engine — fixed reference data loaded from configuration
 /// (SHB-014). Doubles as the wire catalog entry the builder lists (SHB-060).
@@ -12,7 +12,8 @@ pub struct EngineSpec {
     pub model: String,
     pub mark: String,
     pub power: u32,
-    pub tier: Tier,
+    /// What the engine lets a ship do (SHB-013, SHB-019).
+    pub capabilities: Capabilities,
     pub build_cost: i64,
 }
 
@@ -34,7 +35,6 @@ pub struct ShipEngine {
     pub model: String,
     pub mark: String,
     pub power: u32,
-    pub tier: Tier,
     pub age: u32,
 }
 
@@ -46,7 +46,6 @@ impl ShipEngine {
             model: spec.model.clone(),
             mark: spec.mark.clone(),
             power: spec.power,
-            tier: spec.tier,
             age,
         }
     }

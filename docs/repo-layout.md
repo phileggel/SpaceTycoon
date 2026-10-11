@@ -43,7 +43,7 @@ src-tauri/src/
 ├── shared/                                # cross-cutting (B42)
 │   ├── application/
 │   │   └── error.rs                       # shared InfrastructureError catch-all
-│   ├── domain/                            # Shared Kernel — `Tier`
+│   ├── domain/                            # Shared Kernel — `Capability`
 │   └── infrastructure/
 │       ├── event_bus/
 │       │   ├── bus.rs
@@ -100,7 +100,7 @@ src-tauri/src/
    aggregate they back. Nest only if count grows enough to warrant it.
 5. **`shared/` not `core/`** — `core` overpromises; `shared` is direct.
 6. **Layer folders kept even when empty/small** — `shared/domain/` holds
-   one type, `Tier`; the folder documents the layering and is the spot
+   `Capability` and its sets; the folder documents the layering and is the spot
    for Shared Kernel content (`ddd-reference.md` § Shared Kernel).
 
 ### Project-specific tightenings

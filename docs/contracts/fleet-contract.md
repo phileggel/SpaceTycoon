@@ -70,6 +70,7 @@ struct ShipView {
     engine: ShipEngine,
     payload: ShipPayload,
     state: ShipState,
+    capabilities: Vec<Capability>, // what the ship can do: those of its engine, in the declared order (SHB-018)
     line_id: Option<LineId>, // the line the ship runs, null when idle (LIN-044)
     can_scrap: bool,         // idle and unassigned (SHB-041)
     can_unassign: bool,      // running a line and not to park on arrival (LIN-048)
@@ -77,15 +78,13 @@ struct ShipView {
 }
 
 // Fitted engine as the view renders it (SHB-062): catalog display fields +
-// in-service age. `tier` is the route tier the engine qualifies the ship for
-// (SHB-013).
+// in-service age. What it lets the ship do is on the ship (`capabilities`).
 struct ShipEngine {
     id: EngineId,
     brand: String,
     model: String,
     mark: String,       // engine generation, e.g. "Mk I"
     power: u32,
-    tier: Tier,
     age: Tick,
 }
 
@@ -103,16 +102,14 @@ enum PayloadType {
     Freight,
 }
 
-// Route tier an engine qualifies a ship for (SHB-013), ordered low → high.
-// A shared-kernel type (`shared/domain`): cartography asks it of a route and
-// logistics reports it in `TierTooLow`. V1 populates only `Ferry`.
-// Wire: lowercase (`"ferry"`, `"lunar"`, `"planetar"`, `"system"`, `"intergalactic"`).
-enum Tier {
-    Ferry,
-    Lunar,
-    Planetar,
-    System,
-    Intergalactic,
+// What a ship can do (SHB-013). A closed set, in this order; every list of
+// capabilities on the wire follows it. A shared-kernel type (`shared/domain`):
+// an engine gives them, a route needs them, logistics reports the missing ones.
+// Wire: kebab-case (`"atmospheric"`, `"deep-space"`). The interface names them
+// from its translations ("Atmospheric", "Deep space").
+enum Capability {
+    Atmospheric, // flies between a body's surface and its orbit
+    DeepSpace,   // flies between bodies, beyond the orbit of one
 }
 
 // Catalog entries the builder lists (SHB-060). Fixed reference data (SHB-014),
@@ -124,7 +121,7 @@ struct EngineSpec {
     model: String,
     mark: String,
     power: u32,
-    tier: Tier,
+    capabilities: Vec<Capability>, // what it gives a ship; may be empty (SHB-019)
     build_cost: Credits,
 }
 
@@ -186,3 +183,4 @@ struct WorldSnapshot {
 - 2026-10-04 — `Cadence` gains `speeds` (ENG-034): the speed control lists what the backend sends.
 - 2026-10-11 — `Tier` is a shared-kernel type: `Route.min_tier` and the logistics `TierTooLow` carry it too. No command and no wire string changes.
 - 2026-10-11 — `can_unassign` is false for a ship that is to park on arrival (LIN-048); `unassign_ship` still accepts it (LIN-046).
+- 2026-10-11 — Capabilities replace tiers (TODO-007): `Tier` is gone; `Capability` is declared here; `EngineSpec` gains `capabilities` and loses `tier`, `ShipEngine` loses `tier`, `ShipView` gains `capabilities` (SHB-013, SHB-018, SHB-019). No command changes.

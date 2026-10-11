@@ -42,14 +42,14 @@ const SAVED_SLOT: SaveSlot = { state: { kind: "saved", tick: 17 }, can_load: tru
 const SHUTTLE = "Earth <-> Station Shuttle";
 const MOON_RUN = "Station <-> Moon Run";
 
-// What an idle ferry at Earth is offered: one line it may take, one it may not.
+// What an idle atmospheric ship at Earth is offered: one line it may take, one it may not.
 const OPTIONS: LineEligibility[] = [
   { line_id: "earth-station-shuttle", line_name: SHUTTLE, eligible: true, blocker: null },
   {
     line_id: "station-moon-run",
     line_name: MOON_RUN,
     eligible: false,
-    blocker: { kind: "tier-too-low", ship_class: "ferry", required_tier: "lunar" },
+    blocker: { kind: "missing-capabilities", missing: ["deep-space"] },
   },
 ];
 
@@ -63,11 +63,11 @@ function ship(number: number, rest: Partial<FleetShip>): FleetShip {
       model: "TD-1 Pioneer",
       mark: "Mk I",
       power: 1,
-      tier: "ferry",
       age: 12,
     },
     payload: { id: "passenger-1", payload_type: "passenger", size: 1, capacity: 10, age: 12 },
     state: { kind: "IdleAtBody", body_id: "earth" },
+    capabilities: ["atmospheric"],
     line_id: null,
     line_name: null,
     parks_on_arrival: false,
@@ -159,7 +159,7 @@ function world(ships: FleetShip[], rest: Partial<WorldSnapshot> = {}): WorldSnap
         from_body_id: "earth",
         to_body_id: "earth-station",
         duration_ticks: 3,
-        min_tier: "ferry",
+        requires: ["atmospheric"],
       },
       {
         id: "station-to-earth",
@@ -167,7 +167,7 @@ function world(ships: FleetShip[], rest: Partial<WorldSnapshot> = {}): WorldSnap
         from_body_id: "earth-station",
         to_body_id: "earth",
         duration_ticks: 3,
-        min_tier: "ferry",
+        requires: ["atmospheric"],
       },
       {
         id: "station-to-moon",
@@ -175,7 +175,7 @@ function world(ships: FleetShip[], rest: Partial<WorldSnapshot> = {}): WorldSnap
         from_body_id: "earth-station",
         to_body_id: "moon",
         duration_ticks: 12,
-        min_tier: "lunar",
+        requires: ["deep-space"],
       },
       {
         id: "moon-to-station",
@@ -183,7 +183,7 @@ function world(ships: FleetShip[], rest: Partial<WorldSnapshot> = {}): WorldSnap
         from_body_id: "moon",
         to_body_id: "earth-station",
         duration_ticks: 12,
-        min_tier: "lunar",
+        requires: ["deep-space"],
       },
     ],
     ships,
@@ -193,6 +193,7 @@ function world(ships: FleetShip[], rest: Partial<WorldSnapshot> = {}): WorldSnap
         name: SHUTTLE,
         route_ids: ["earth-to-station", "station-to-earth"],
         leg_count: 2,
+        requires: ["atmospheric"],
         ship_names: running,
       },
       {
@@ -200,6 +201,7 @@ function world(ships: FleetShip[], rest: Partial<WorldSnapshot> = {}): WorldSnap
         name: MOON_RUN,
         route_ids: ["station-to-moon", "moon-to-station"],
         leg_count: 2,
+        requires: ["deep-space"],
         ship_names: [],
       },
     ],
@@ -210,7 +212,7 @@ function world(ships: FleetShip[], rest: Partial<WorldSnapshot> = {}): WorldSnap
         model: "TD-1 Pioneer",
         mark: "Mk I",
         power: 1,
-        tier: "ferry",
+        capabilities: ["atmospheric"],
         build_cost: 400000,
       },
       {
@@ -219,7 +221,7 @@ function world(ships: FleetShip[], rest: Partial<WorldSnapshot> = {}): WorldSnap
         model: "OA-2 Nerva",
         mark: "Mk I",
         power: 2,
-        tier: "ferry",
+        capabilities: ["atmospheric"],
         build_cost: 600000,
       },
     ],
@@ -279,6 +281,12 @@ export const STATES: Record<string, PreviewState> = {
     clicks: ["main-load", "main-load-confirm"],
   },
   build: { world: MIXED, slot: EMPTY_SLOT, clicks: ["build-fab"] },
+  // The builder with its engine list open: each engine says what it gives.
+  "build-engines": {
+    world: MIXED,
+    slot: EMPTY_SLOT,
+    clicks: ["build-fab", "build-slot-engine"],
+  },
   // Ship 1 was asked to unassign in transit and is finishing its leg (LIN-047).
   parking: {
     world: world([

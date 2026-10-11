@@ -20,7 +20,7 @@
       "from_body_id": "earth",
       "to_body_id": "earth-station",
       "duration_ticks": 3,
-      "min_tier": "ferry"
+      "requires": ["atmospheric"]
     },
     {
       "id": "station-to-earth",
@@ -28,7 +28,7 @@
       "from_body_id": "earth-station",
       "to_body_id": "earth",
       "duration_ticks": 3,
-      "min_tier": "ferry"
+      "requires": ["atmospheric"]
     }
   ],
   "ships": [

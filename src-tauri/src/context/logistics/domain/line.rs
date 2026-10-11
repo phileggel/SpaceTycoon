@@ -1,5 +1,5 @@
 use crate::context::cartography::Route;
-use crate::shared::domain::Tier;
+use crate::shared::domain::Capabilities;
 
 /// A fixed, ordered, cyclic sequence of routes that a ship traverses
 /// repeatedly. Reference data in V0 — players assign ships to Lines
@@ -81,27 +81,25 @@ impl Line {
             .collect()
     }
 
-    /// The line's required tier: the highest `min_tier` across all its legs
-    /// (LIN-012/051). Panics if routes are missing; call only after a
-    /// successful `validate`.
-    pub fn required_tier(&self, all_routes: &[Route]) -> Tier {
+    /// The capabilities the line needs: those any of its legs needs
+    /// (LIN-055). A route missing from `all_routes` adds none.
+    pub fn required_capabilities(&self, all_routes: &[Route]) -> Capabilities {
         self.route_ids
             .iter()
             .filter_map(|rid| all_routes.iter().find(|r| &r.id == rid))
-            .map(|r| r.min_tier)
-            .max()
-            .expect("route validated at load")
+            .flat_map(|r| r.requires.iter().copied())
+            .collect()
     }
 }
 
 #[cfg(test)]
 mod tests {
     use super::*;
+    use crate::shared::domain::Capability;
 
-    /// Minimal set of two ferry-tier routes forming a closed Earth ↔ Station
-    /// loop. Used as the base for most tests; the lunar variants below add a
-    /// higher-tier leg.
-    fn ferry_routes() -> Vec<Route> {
+    /// Two routes that need `atmospheric`, forming a closed Earth ↔ Station
+    /// loop. The base of most tests; the variant below adds deep-space legs.
+    fn shuttle_routes() -> Vec<Route> {
         vec![
             Route {
                 id: "earth-to-station".to_string(),
@@ -109,7 +107,7 @@ mod tests {
                 from_body_id: "earth".to_string(),
                 to_body_id: "earth-station".to_string(),
                 duration_ticks: 5,
-                min_tier: Tier::Ferry,
+                requires: [Capability::Atmospheric].into(),
             },
             Route {
                 id: "station-to-earth".to_string(),
@@ -117,20 +115,20 @@ mod tests {
                 from_body_id: "earth-station".to_string(),
                 to_body_id: "earth".to_string(),
                 duration_ticks: 5,
-                min_tier: Tier::Ferry,
+                requires: [Capability::Atmospheric].into(),
             },
         ]
     }
 
-    fn ferry_routes_with_lunar() -> Vec<Route> {
-        let mut routes = ferry_routes();
+    fn shuttle_routes_with_moon() -> Vec<Route> {
+        let mut routes = shuttle_routes();
         routes.push(Route {
             id: "station-to-moon".to_string(),
             name: "Station -> Moon".to_string(),
             from_body_id: "earth-station".to_string(),
             to_body_id: "moon".to_string(),
             duration_ticks: 15,
-            min_tier: Tier::Lunar,
+            requires: [Capability::DeepSpace].into(),
         });
         routes.push(Route {
             id: "moon-to-earth".to_string(),
@@ -138,15 +136,15 @@ mod tests {
             from_body_id: "moon".to_string(),
             to_body_id: "earth".to_string(),
             duration_ticks: 15,
-            min_tier: Tier::Lunar,
+            requires: [Capability::DeepSpace].into(),
         });
         routes
     }
 
-    fn valid_ferry_line() -> Line {
+    fn valid_shuttle_line() -> Line {
         Line {
-            id: "ferry-line".to_string(),
-            name: "Ferry Line".to_string(),
+            id: "shuttle-line".to_string(),
+            name: "Shuttle Line".to_string(),
             route_ids: vec![
                 "earth-to-station".to_string(),
                 "station-to-earth".to_string(),
@@ -157,7 +155,7 @@ mod tests {
     // LIN-051: a line with only one leg is rejected.
     #[test]
     fn test_line_validate_rejects_single_leg() {
-        let routes = ferry_routes();
+        let routes = shuttle_routes();
         let line = Line {
             id: "one-leg".to_string(),
             name: "One Leg".to_string(),
@@ -175,7 +173,7 @@ mod tests {
     // LIN-051: an empty route list is also rejected (zero < 2).
     #[test]
     fn test_line_validate_rejects_zero_legs() {
-        let routes = ferry_routes();
+        let routes = shuttle_routes();
         let line = Line {
             id: "empty".to_string(),
             name: "Empty".to_string(),
@@ -193,7 +191,7 @@ mod tests {
     // LIN-053: a line that references a non-existent route is rejected.
     #[test]
     fn test_line_validate_rejects_dangling_route_id() {
-        let routes = ferry_routes();
+        let routes = shuttle_routes();
         let line = Line {
             id: "dangling".to_string(),
             name: "Dangling".to_string(),
@@ -212,7 +210,7 @@ mod tests {
     // are rejected even though both routes individually exist.
     #[test]
     fn test_line_validate_rejects_open_cycle() {
-        let routes = ferry_routes();
+        let routes = shuttle_routes();
         // Both routes exist but are ordered so the chain breaks:
         // station-to-earth ends at "earth", earth-to-station starts at "earth"
         // — that half chains. But earth-to-station ends at "earth-station"
@@ -230,7 +228,7 @@ mod tests {
             from_body_id: "earth".to_string(),
             to_body_id: "nowhere-land".to_string(),
             duration_ticks: 1,
-            min_tier: Tier::Ferry,
+            requires: [Capability::Atmospheric].into(),
         });
         let line = Line {
             id: "open".to_string(),
@@ -251,42 +249,49 @@ mod tests {
     // passes validation.
     #[test]
     fn test_line_validate_accepts_valid_closed_cycle() {
-        let routes = ferry_routes();
-        let line = valid_ferry_line();
+        let routes = shuttle_routes();
+        let line = valid_shuttle_line();
         line.validate(&routes)
             .expect("valid 2-leg closed cycle must pass validation");
     }
 
-    // LIN-012 / LIN-051: required_tier is the max min_tier across all legs.
-    // Pure-ferry line → "ferry". Mixed ferry+lunar line → "lunar".
+    // LIN-055: a line needs every capability that any of its legs needs.
     #[test]
-    fn test_line_required_tier_is_max_across_legs() {
-        let ferry_routes = ferry_routes();
-        let ferry_line = valid_ferry_line();
+    fn test_line_needs_what_any_of_its_legs_needs() {
+        let shuttle_routes = shuttle_routes();
         assert_eq!(
-            ferry_line.required_tier(&ferry_routes),
-            Tier::Ferry,
-            "all-ferry line required_tier must be 'ferry'"
+            valid_shuttle_line().required_capabilities(&shuttle_routes),
+            [Capability::Atmospheric].into()
         );
 
-        let mixed_routes = ferry_routes_with_lunar();
+        let mixed_routes = shuttle_routes_with_moon();
         let mixed_line = Line {
             id: "mixed".to_string(),
             name: "Mixed".to_string(),
             route_ids: vec![
-                "earth-to-station".to_string(), // ferry
-                "station-to-moon".to_string(),  // lunar
-                "moon-to-earth".to_string(),    // lunar
+                "earth-to-station".to_string(), // atmospheric
+                "station-to-moon".to_string(),  // deep space
+                "moon-to-earth".to_string(),    // deep space
             ],
         };
-        // Validate first (mixed_line is a valid closed 3-leg cycle)
         mixed_line
             .validate(&mixed_routes)
             .expect("mixed line must be valid");
         assert_eq!(
-            mixed_line.required_tier(&mixed_routes),
-            Tier::Lunar,
-            "line with a lunar leg must require 'lunar' tier"
+            mixed_line.required_capabilities(&mixed_routes),
+            [Capability::Atmospheric, Capability::DeepSpace].into()
         );
+    }
+
+    // LIN-057 / LIN-055: legs that need nothing make a line that needs nothing.
+    #[test]
+    fn test_a_line_of_legs_that_need_nothing_needs_nothing() {
+        let mut routes = shuttle_routes();
+        for route in &mut routes {
+            route.requires.clear();
+        }
+        assert!(valid_shuttle_line()
+            .required_capabilities(&routes)
+            .is_empty());
     }
 }

@@ -41,14 +41,15 @@ What works end-to-end:
   maintenance + per-leg fuel) and auto-continue to the line's next leg
   (the tick passes preserve one state-step per tick). The resulting world
   is pushed to the FE via the `world-updated` event
-- Tier ladder `ferry < lunar < …`: a line's required tier is the highest
-  `min_tier` across its legs. The shipped line is ferry-only.
+- Capabilities: a ship has those its engine gives, a route says those it
+  `requires`, a line needs those of all its legs. The shipped line needs
+  `atmospheric`, which every engine gives.
 
 The `fleet` BC (Ship aggregate, build/scrap, `FleetError`, and the
 balance-driven operating economy) and `logistics` (the `Line` aggregate +
 `LogisticsError`) are both populated, with a `TickWorldError` use-case
-composite at the command boundary. The `Tier` enum they and `cartography`
-share sits in the shared kernel (`shared/domain/`). World state
+composite at the command boundary. The `Capability` enum they and
+`cartography` share sits in the shared kernel (`shared/domain/`). World state
 is owned by a single actor task fed by a FIFO command queue (no lock).
 
 The ship builder ships end-to-end: the `shipyard` feature's inline
@@ -77,7 +78,7 @@ src-tauri/src/
 ├── main.rs                             # entry point
 ├── shared/
 │   ├── application/mod.rs              # empty (placeholder)
-│   ├── domain/tier.rs                  # Shared Kernel: Tier, the capability ladder (fleet, cartography, logistics)
+│   ├── domain/capability.rs            # Shared Kernel: Capability and its sets (fleet, cartography, logistics)
 │   ├── infrastructure/
 │   │   ├── persistence.rs             # file primitives: atomic replace, size-capped read
 │   │   ├── scheduler.rs               # the ticker — interval enqueues AdvanceTick at SimSpeed cadence
@@ -88,7 +89,7 @@ src-tauri/src/
 │   ├── cartography/                    # ★ first populated BC
 │   │   ├── domain/
 │   │   │   ├── body.rs                 # Body aggregate (id, name)
-│   │   │   ├── route.rs                # Route aggregate (from/to/duration/min_tier)
+│   │   │   ├── route.rs                # Route aggregate (from/to/duration/requires)
 │   │   │   └── mod.rs
 │   │   └── mod.rs                      # re-exports Body, Route
 │   ├── economy/
@@ -183,7 +184,7 @@ difference (SHB, MKT).
 | Command               | Arguments                                 | Returns                                 | Purpose                                                                        |
 | --------------------- | ----------------------------------------- | --------------------------------------- | ------------------------------------------------------------------------------ |
 | `get_world_snapshot`  | —                                         | `WorldSnapshot` / `Err(TickWorldError)` | Read current state + line eligibilities (initial load)                         |
-| `assign_ship_to_line` | `ship_id: String`, `line_id: String`      | `()` / `Err(TickWorldError)`            | Start shuttling a Line. Rejects on tier / busy / not-at-stop.                  |
+| `assign_ship_to_line` | `ship_id: String`, `line_id: String`      | `()` / `Err(TickWorldError)`            | Start shuttling a Line. Rejects on capabilities / busy / not-at-stop.          |
 | `unassign_ship`       | `ship_id: String`                         | `()` / `Err(TickWorldError)`            | Stop shuttling (finish current leg, then park).                                |
 | `build_ship`          | `engine_id: String`, `payload_id: String` | `()` / `Err(TickWorldError)`            | Assemble engine + payload, debit cost, spawn idle at Earth.                    |
 | `preview_build`       | `engine_id: String`, `payload_id: String` | `BuildPreview` / `Err(TickWorldError)`  | Quote a candidate's derived stats + costs (no ship created).                   |
@@ -381,8 +382,8 @@ matching spec runs.
 | The gateway throws the typed refusal (`CommandRefused`); the refusal presenter lives in `infra/gateway/refusal.ts` | F27: the gateway returns `Result`, the presenter sits in `shared/presenter.ts` | A second gateway, or a refusal a view must branch on      |
 | `TimeConfig`, `EconomyConfig` and `MarketConfig` (the economy's own price figures) live in fleet's `BalanceConfig` | Scheduler/economy config in `shared/domain/`                                   | The second resource, which reshapes `MarketConfig` anyway |
 
-The fleet bounded context, `Ship`/`ShipState` migration, and the `Tier`
-enum landed with the Ship Builder spec (SHB) — the prototype scaffolding
+The fleet bounded context and the `Ship`/`ShipState` migration landed with
+the Ship Builder spec (SHB) — the prototype scaffolding
 they replaced is gone. The remaining items are intentional and tracked
 here so future sessions don't "fix" them piecemeal; they land with the
 matching spec, not ahead of it.

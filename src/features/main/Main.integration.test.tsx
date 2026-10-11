@@ -94,6 +94,7 @@ function makeShip(state: FleetShip["state"], flags: Partial<FleetShip> = {}): Fl
     line_id: lineId,
     line_name: lineId === null ? null : named(lineId),
     parks_on_arrival: false,
+    capabilities: ["atmospheric"],
     cargo_units: null,
     activity: activityOf(state),
     can_scrap: lineId === null,
@@ -109,7 +110,6 @@ function makeShip(state: FleetShip["state"], flags: Partial<FleetShip> = {}): Fl
       model: "TD-1 Pioneer",
       mark: "Mk I",
       power: 1,
-      tier: "ferry",
       age: 0,
     },
     payload: { id: "passenger-1", payload_type: "passenger", size: 1, capacity: 10, age: 0 },
@@ -133,7 +133,7 @@ function makeSnapshot(overrides: Partial<WorldSnapshot> = {}): WorldSnapshot {
         from_body_id: "earth",
         to_body_id: "earth-station",
         duration_ticks: 3,
-        min_tier: "ferry",
+        requires: ["atmospheric"],
       },
       {
         id: "r2",
@@ -141,7 +141,7 @@ function makeSnapshot(overrides: Partial<WorldSnapshot> = {}): WorldSnapshot {
         from_body_id: "earth-station",
         to_body_id: "earth",
         duration_ticks: 3,
-        min_tier: "ferry",
+        requires: ["atmospheric"],
       },
     ],
     ships: [makeShip({ kind: "IdleAtBody", body_id: "earth" })],
@@ -158,6 +158,7 @@ function makeSnapshot(overrides: Partial<WorldSnapshot> = {}): WorldSnapshot {
         name: "Alpha Loop",
         route_ids: ["r1", "r2"],
         leg_count: 2,
+        requires: ["atmospheric"],
         ship_names: [],
       },
       {
@@ -165,6 +166,7 @@ function makeSnapshot(overrides: Partial<WorldSnapshot> = {}): WorldSnapshot {
         name: "Beta Circuit",
         route_ids: ["r1", "r2"],
         leg_count: 2,
+        requires: ["atmospheric"],
         ship_names: [],
       },
     ],
@@ -215,7 +217,7 @@ describe("Main component", () => {
       line_id: "line-beta",
       line_name: "Beta Circuit",
       eligible: false,
-      blocker: { kind: "tier-too-low", ship_class: "ferry", required_tier: "lunar" },
+      blocker: { kind: "missing-capabilities", missing: ["deep-space"] },
     },
   ];
 
@@ -244,9 +246,9 @@ describe("Main component", () => {
     render(<Main />);
 
     const reason = await screen.findByTestId("main-blocker-reason-ship1-line-beta");
-    expect(reason.textContent).toBe("Requires lunar class");
+    expect(reason.textContent).toBe("Needs Deep space");
     const blocked = screen.getByTestId("main-assign-ship1-line-beta");
-    expect(blocked).toHaveAccessibleDescription("Requires lunar class");
+    expect(blocked).toHaveAccessibleDescription("Needs Deep space");
     fireEvent.click(blocked);
     expect(gateway.assignShipToLine).not.toHaveBeenCalled();
     expect(screen.queryByTestId("main-blocker-reason-ship1-line-alpha")).not.toBeInTheDocument();
@@ -297,6 +299,7 @@ describe("Main component", () => {
           name: "Alpha Loop",
           route_ids: ["r1", "r2"],
           leg_count: 2,
+          requires: ["atmospheric"],
           ship_names: ["Pioneer", "Voyager"],
         },
         {
@@ -304,6 +307,7 @@ describe("Main component", () => {
           name: "Beta Circuit",
           route_ids: ["r1", "r2"],
           leg_count: 2,
+          requires: ["atmospheric"],
           ship_names: [],
         },
       ],
@@ -528,6 +532,64 @@ describe("Main component", () => {
 
     await screen.findByTestId("main-ship-ship1");
     expect(screen.queryByTestId("main-unassign-ship1")).not.toBeInTheDocument();
+  });
+
+  it("SHB-069: a ship shows each capability it reports, and none when it reports none", async () => {
+    const snapshot = makeSnapshot({
+      ships: [
+        makeShip(
+          { kind: "IdleAtBody", body_id: "earth" },
+          { capabilities: ["atmospheric", "deep-space"] },
+        ),
+        makeShip(
+          { kind: "IdleAtBody", body_id: "earth" },
+          { id: "ship2", name: "Voyager", capabilities: [] },
+        ),
+      ],
+    });
+    vi.mocked(gateway.getWorldSnapshot).mockResolvedValue(snapshot);
+
+    render(<Main />);
+
+    expect(await screen.findByTestId("main-ship-capability-ship1-atmospheric")).toHaveTextContent(
+      "Atmospheric",
+    );
+    expect(screen.getByTestId("main-ship-capability-ship1-deep-space")).toHaveTextContent(
+      "Deep space",
+    );
+    expect(screen.queryByTestId("main-ship-capability-ship2-atmospheric")).not.toBeInTheDocument();
+  });
+
+  it("LIN-065: a line shows what the backend says it needs, and nothing when it needs none", async () => {
+    const snapshot = makeSnapshot({
+      lines: [
+        {
+          id: "line-alpha",
+          name: "Alpha Loop",
+          route_ids: ["r1", "r2"],
+          leg_count: 2,
+          // Not what its routes need: the view shows the report, and works out nothing.
+          requires: ["atmospheric", "deep-space"],
+          ship_names: [],
+        },
+        {
+          id: "line-beta",
+          name: "Beta Circuit",
+          route_ids: ["r1", "r2"],
+          leg_count: 2,
+          requires: [],
+          ship_names: [],
+        },
+      ],
+    });
+    vi.mocked(gateway.getWorldSnapshot).mockResolvedValue(snapshot);
+
+    render(<Main />);
+
+    expect(await screen.findByTestId("main-line-requires-line-alpha")).toHaveTextContent(
+      "Needs: Atmospheric, Deep space",
+    );
+    expect(screen.queryByTestId("main-line-requires-line-beta")).not.toBeInTheDocument();
   });
 
   it("LIN-045: an unassign the view allowed and the backend refuses says why", async () => {
@@ -1173,7 +1235,14 @@ describe("Main component", () => {
   it("LIN-060: shows the leg count the backend sends, not the routes it could count", async () => {
     const snapshot = makeSnapshot({
       lines: [
-        { id: "line-alpha", name: "Alpha Loop", route_ids: ["r1"], leg_count: 7, ship_names: [] },
+        {
+          id: "line-alpha",
+          name: "Alpha Loop",
+          route_ids: ["r1"],
+          leg_count: 7,
+          requires: ["atmospheric"],
+          ship_names: [],
+        },
       ],
     });
     vi.mocked(gateway.getWorldSnapshot).mockResolvedValue(snapshot);

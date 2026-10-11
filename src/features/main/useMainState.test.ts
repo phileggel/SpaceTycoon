@@ -136,6 +136,14 @@ function makeSnapshot(overrides: Partial<WorldSnapshot> = {}): WorldSnapshot {
         duration_ticks: 3,
         min_tier: "ferry",
       },
+      {
+        id: "r2",
+        name: "Station → Earth",
+        from_body_id: "earth-station",
+        to_body_id: "earth",
+        duration_ticks: 3,
+        min_tier: "ferry",
+      },
     ],
     ships: [makeShip({ kind: "IdleAtBody", body_id: "earth" })],
     engine_catalog: [],
@@ -146,8 +154,20 @@ function makeSnapshot(overrides: Partial<WorldSnapshot> = {}): WorldSnapshot {
       last_delivery: null,
     },
     lines: [
-      { id: "line-alpha", name: "Alpha Loop", route_ids: ["r1"], leg_count: 1, ship_names: [] },
-      { id: "line-beta", name: "Beta Circuit", route_ids: ["r1"], leg_count: 1, ship_names: [] },
+      {
+        id: "line-alpha",
+        name: "Alpha Loop",
+        route_ids: ["r1", "r2"],
+        leg_count: 2,
+        ship_names: [],
+      },
+      {
+        id: "line-beta",
+        name: "Beta Circuit",
+        route_ids: ["r1", "r2"],
+        leg_count: 2,
+        ship_names: [],
+      },
     ],
     ...overrides,
   };

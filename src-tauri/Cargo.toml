@@ -38,8 +38,9 @@ tauri-specta = { version = "2.0.0-rc.21", features = ["javascript", "typescript"
 tokio = { version = "1", features = ["sync", "time", "macros"] }
 
 [dev-dependencies]
-# `#[tokio::test]` for the world-actor integration tests.
-tokio = { version = "1", features = ["macros", "rt"] }
+# `#[tokio::test]` for the world-actor integration tests; `test-util` lets the
+# game session run the scheduler on a clock it fast-forwards.
+tokio = { version = "1", features = ["macros", "rt", "test-util"] }
 # `tauri::test::mock_app()` builds the `State` a command takes, so the command
 # wrappers themselves are tested.
 tauri = { version = "2", features = ["test"] }

@@ -158,6 +158,13 @@ builder is consumed by the live Tauri runtime
 producing `src/bindings.ts`). Debug builds auto-export bindings on
 startup so `just dev` keeps types fresh.
 
+`lib.rs::start_engine` is the one wiring of the backend — looper, scheduler,
+the `world-updated` bridge and the two managed states. `run` calls it, and so
+does `src-tauri/tests/game_session.rs`, which plays one whole session through
+these commands — the real scheduler on a fast-forwarded clock, the real save
+file — and reads every answer as its wire JSON: start, assign, pick a
+speed, earn, build, deliver, save, load, unassign, scrap.
+
 `get_world_snapshot` returns the full `WorldSnapshot` — the world (tick,
 credits, bodies, routes, **ships** with resolved engine/payload/age,
 **lines**, engine/payload catalogs, the **market**), each idle ship with

@@ -6,13 +6,15 @@ Automates version bumping, changelog generation, and git tagging for the
 current project.
 
 Process:
-  1. Run all quality checks via check.py (tests, lint, SQLx, build)
-  2. Analyze git history since last tag
-  3. Determine version bump using semver
-  4. Update version in package.json, Cargo.toml, and tauri.conf.json
-  5. Create/update CHANGELOG.md
-  6. Format files via just format
-  7. Create commit and git tag
+  1. Refuse a wrong starting state: not on main, a dirty tree, or a main that
+     differs from origin/main
+  2. Run all quality checks via check.py (tests, lint, SQLx, build)
+  3. Analyze git history since last tag
+  4. Determine version bump using semver
+  5. Update version in package.json, package-lock.json, Cargo.toml, and tauri.conf.json
+  6. Create/update CHANGELOG.md
+  7. Format files via just format
+  8. Create commit and git tag; refuse if a file outside the release's own is left changed
 
 Usage:
   python3 release.py [--dry-run] [--preview] [--version X.Y.Z] [-y]
@@ -56,6 +58,16 @@ CHANGELOG_INTRO = (
 # Default branch this release script targets. Override in a downstream fork
 # if the project uses `master` / `trunk` / etc.
 MAIN_BRANCH = "main"
+
+# The files a release commit holds, and nothing else.
+RELEASE_FILES = (
+    "package.json",
+    "package-lock.json",
+    "src-tauri/Cargo.toml",
+    "src-tauri/Cargo.lock",
+    "src-tauri/tauri.conf.json",
+    "CHANGELOG.md",
+)
 
 
 class Mode(Enum):
@@ -105,6 +117,67 @@ class ReleaseManager:
         with open(package_json, encoding="utf-8") as f:
             data = json.load(f)
         return data["version"]
+
+    def _git(self, *args: str) -> subprocess.CompletedProcess[str]:
+        return subprocess.run(
+            ["git", *args],
+            cwd=self.repo_root,
+            capture_output=True,
+            text=True,
+            check=False,
+        )
+
+    def starting_state_problem(self) -> str | None:
+        """Why a release may not start from the repository as it stands, or None.
+
+        A tag is only ever cut from a clean `main` that is exactly what origin
+        holds — the state CI has passed.
+        """
+        branch = self._git("rev-parse", "--abbrev-ref", "HEAD").stdout.strip()
+        if branch != MAIN_BRANCH:
+            return f'the current branch is "{branch}", not "{MAIN_BRANCH}"'
+        changed = self._git("status", "--porcelain").stdout.strip()
+        if changed:
+            return f"the working tree is not clean:\n{changed}"
+        if self._git("fetch", "--quiet", "origin", MAIN_BRANCH).returncode != 0:
+            return f"origin/{MAIN_BRANCH} could not be fetched"
+        local = self._git("rev-parse", "HEAD").stdout.strip()
+        remote = self._git("rev-parse", f"origin/{MAIN_BRANCH}").stdout.strip()
+        if not remote or local != remote:
+            return (
+                f"{MAIN_BRANCH} ({local[:7]}) differs from "
+                f"origin/{MAIN_BRANCH} ({remote[:7] or 'unknown'})"
+            )
+        return None
+
+    def check_starting_state(self) -> bool:
+        """Refuse a release from a wrong starting state; a dry run only says so."""
+        problem = self.starting_state_problem()
+        if problem is None:
+            return True
+        if self.mode is Mode.DRY_RUN:
+            print(f"{YELLOW}⚠ [DRY-RUN] A release would be refused: {problem}{NC}")
+            return True
+        print(f"{RED}❌ Release refused: {problem}{NC}", file=sys.stderr)
+        return False
+
+    def leftover_changes(self) -> list[str]:
+        """Changed or untracked files that are not the release's own."""
+        lines = self._git("status", "--porcelain").stdout.splitlines()
+        return [line[3:] for line in lines if line[3:] not in RELEASE_FILES]
+
+    def report_leftovers(self, cause: str) -> bool:
+        """False, saying which, when files outside the release's own are changed."""
+        leftover = self.leftover_changes()
+        if not leftover:
+            return True
+        print(
+            f"{RED}❌ {cause} files outside the release, which would not be committed:{NC}",
+            file=sys.stderr,
+        )
+        for path in leftover:
+            print(f"{RED}   {path}{NC}", file=sys.stderr)
+        return False
 
     def get_latest_tag(self) -> str | None:
         """Get the latest git tag."""
@@ -236,8 +309,19 @@ class ReleaseManager:
             json.dump(data, f, indent=2)
             f.write("\n")
 
+    def _update_package_lock(self) -> None:
+        """Update the two places package-lock.json repeats the project's version."""
+        lock = self.repo_root / "package-lock.json"
+        with open(lock, encoding="utf-8") as f:
+            data = json.load(f)
+        data["version"] = self.new_version
+        data["packages"][""]["version"] = self.new_version
+        with open(lock, "w", encoding="utf-8") as f:
+            json.dump(data, f, indent=2, ensure_ascii=False)
+            f.write("\n")
+
     def update_version_files(self) -> None:
-        """Update version in package.json, Cargo.toml, and tauri.conf.json.
+        """Update version in package.json, package-lock.json, Cargo.toml, and tauri.conf.json.
 
         Raises:
             RuntimeError: if the Cargo.toml [package].version regex matches != 1 site
@@ -249,12 +333,16 @@ class ReleaseManager:
 
         if self.mode is Mode.DRY_RUN:
             print("  → package.json")
+            print("  → package-lock.json")
             print("  → src-tauri/Cargo.toml")
             print("  → src-tauri/tauri.conf.json")
             return
 
         self._update_json_file(self.repo_root / "package.json", "version")
         print("  ✓ package.json")
+
+        self._update_package_lock()
+        print("  ✓ package-lock.json")
 
         cargo_toml = self.repo_root / "src-tauri" / "Cargo.toml"
         content = cargo_toml.read_text(encoding="utf-8")
@@ -416,17 +504,14 @@ class ReleaseManager:
             print(f"  → Tag: v{self.new_version}")
             return True
 
+        # The tree was clean at the start, so anything else changed now was
+        # written by the formatters and would be left out of the release commit.
+        if not self.report_leftovers("The formatters changed"):
+            return False
+
         try:
             subprocess.run(
-                [
-                    "git",
-                    "add",
-                    "package.json",
-                    "src-tauri/Cargo.toml",
-                    "src-tauri/Cargo.lock",
-                    "src-tauri/tauri.conf.json",
-                    "CHANGELOG.md",
-                ],
+                ["git", "add", *RELEASE_FILES],
                 cwd=self.repo_root,
                 check=True,
             )
@@ -522,7 +607,14 @@ class ReleaseManager:
         """Run tests, fetch + analyze commits, compute or force ``new_version``,
         show analysis, and confirm with the user. Returns the resolution that
         ``run()`` should act on (see :class:`_Resolution`)."""
+        if self.mode is not Mode.PREVIEW and not self.check_starting_state():
+            return _Resolution.EARLY_FAIL
+
         if self.mode is not Mode.PREVIEW and not self.run_tests():
+            return _Resolution.EARLY_FAIL
+
+        # Said before any version file is written, so nothing has to be undone.
+        if self.mode is Mode.REAL and not self.report_leftovers("The checks changed"):
             return _Resolution.EARLY_FAIL
 
         latest_tag = self.get_latest_tag()

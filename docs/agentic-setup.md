@@ -83,7 +83,7 @@ Written to read the same in every repository that works this way.
 - `scripts/merge.py` — rebases a branch whose checks are all green, merges it and
   deletes it. Never: merges on a red or missing check, nor force-pushes.
 - `scripts/release.py` — computes the version, writes the changelog, tags and pushes,
-  for the owner. Never: run by the agent.
+  for the owner, from a clean main level with origin. Never: run by the agent.
 
 ### Git hooks
 

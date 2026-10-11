@@ -145,6 +145,9 @@ need for it, not before.
 - **CI on every pull request** (`.github/workflows/quality.yml`) — commit hygiene,
   frontend quality and coverage, backend quality and coverage. Scripts only: no agent
   runs in CI.
+- **A change that is Markdown only** (`scripts/docs-only.py`) runs lint, format and rule
+  homes, in `pre-push` and in CI, and skips the tests, the build and the coverage: none
+  of them reads a document.
 - **Architecture rule A1** (`scripts/arch-check.py`, in the hooks and CI) — the interface
   gains no game decision; today's sites are frozen in `arch-allowlist.json` and may only
   shrink. The scripts' own unit tests (`just test-scripts`) run in CI.

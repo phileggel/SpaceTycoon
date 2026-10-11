@@ -29,6 +29,14 @@ rule-homes:
 test-scripts:
     python3 -m unittest discover -s scripts/tests -p "test_*.py"
 
+# Inner loop: the backend tests, or only those whose name contains FILTER (the gate is check-full)
+test-rust FILTER="":
+    cd src-tauri && cargo test --lib --tests {{FILTER}}
+
+# Inner loop: the frontend tests, or only the files matching PATHS (the gate is check-full)
+test-fe *PATHS:
+    npm test -- {{PATHS}}
+
 # Auto-fix formatting and linting
 format:
     cd src-tauri && cargo fmt
@@ -67,17 +75,3 @@ merge:
 # Release new version (interactive)
 release *ARGS:
     python3 scripts/release.py {{ARGS}}
-
-# ⚠️  Destructive: removes stale remote-tracking branches
-clean-branches:
-    #!/usr/bin/env bash
-    set -euo pipefail
-    git fetch --prune
-    # Portable equivalent of `xargs -r` (which is GNU-only — BSD/macOS
-    # xargs runs the command once with no arguments instead of skipping).
-    stale=$(git branch -vv | grep ': gone]' | awk '{print $1}')
-    [ -n "$stale" ] && echo "$stale" | xargs git branch -D || true
-
-# Count lines of code per language
-stat:
-    cloc . --vcs=git

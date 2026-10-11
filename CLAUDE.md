@@ -40,8 +40,9 @@ assumptions; name what is unclear.
    any harness default.
 2. **One entry, one commit, one pull request.** A fix after the first push is a
    `git commit --fixup <sha>`; `just merge` folds it (`docs/commit-rules.md`).
-3. **Always use `just`** when a recipe exists; never the native command (`cargo build`,
-   `npm install`, `cargo test`).
+3. **A gate is always a `just` recipe** — before a commit, a push, a merge or a release
+   (`just check-full`, `just merge`, `just release`). Between two edits the inner loop
+   may call the tool directly: one module's tests, one file's formatting, a type check.
 4. **Only prescribed agents.** Launch only the agents this file, a skill or
    `docs/workflow.md` names. Implementation and review fixes are done by the main agent.
 
@@ -133,6 +134,7 @@ recorded there.
 
 - `just dev` · `just check` (lint, format) · `just check-full` (tests, build, lint) ·
   `just format` · `just generate-types` · `just coverage`.
+- Inner loop: `just test-rust [filter]` · `just test-fe [path]`.
 - `just arch-check` (A1: no game decision in the interface; `--write-allowlist` only
   lowers the frozen counts) · `just rule-homes` (one home per rule ID, one line per
   piece of the setup) · `just test-scripts`.

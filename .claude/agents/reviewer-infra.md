@@ -341,7 +341,6 @@ Always perform these checks across files together:
 ### Safety
 
 - 🟡 Destructive recipes (e.g. `clean-db` which deletes `.local/*`) should print a warning or require confirmation — `just` has no built-in "are you sure?" prompt
-- 🔵 `clean-branches` uses `git branch -D` (force delete) — flag for awareness; stale branch detection via `': gone]'` grep is fragile if git output format changes
 
 ---
 

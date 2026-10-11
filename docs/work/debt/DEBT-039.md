@@ -2,7 +2,7 @@
 
 **Found by:** reviewer-backend (release sweep, v0.3.0)
 
-**Where:** `src-tauri/src/use_cases/tick_world/world.rs` (nine `expect("… validated at boot")` in non-test code)
+**Where:** `src-tauri/src/use_cases/tick_world/world.rs` (eight `expect("… validated at boot")` in non-test code)
 
 **Severity:** 🔵
 

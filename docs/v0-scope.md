@@ -27,7 +27,9 @@ next tier.
 
 Already past the table: ships are built and scrapped, run cyclic lines, and the clock has
 four speeds; the game saves and loads; water ice trades on a closed loop. V0's own
-entries are done: what remains below waits until V0 has shipped and been judged.
+entries are done: what remains below waits until V0 has shipped and been judged. The owner
+let TODO-004 go ahead on 2026-10-11, behind the two entries that make the agent prove the
+game runs (FLOW-017, FLOW-009).
 
 The Out column is not a list of entries: the owner turns one into an entry once V0 has
 shipped and been judged. Also waiting until then: worker offload for heavy mutations

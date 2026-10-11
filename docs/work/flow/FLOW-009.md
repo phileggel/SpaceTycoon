@@ -5,7 +5,11 @@
   freighter delivering: each is proven by unit tests, a mocked canvas and screenshots
   of a mocked view. The agent may not start `just dev`; there is no E2E suite and none
   is wanted yet for a game at this stage.
-- Proposal: a five-line smoke list in `docs/workflow.md`, run by the owner before
-  `just release` — start, pick a speed and watch a ship move, build a freighter and
-  see a delivery, save, quit, load. The agent prints it with the release ping.
-- Costs: five minutes of the owner's per release. Protects: a release that starts.
+- Decision (owner, 2026-10-11): no smoke list run by the owner — the owner does not
+  test; development and testing are the agent's.
+- Proposal: the built game is launched and driven through its window by WebDriver
+  (`/setup-e2e`, `docs/e2e-rules.md`): the session of FLOW-017, played on the real
+  interface, failing on any error the window or the backend reports. It runs in CI.
+- Costs: the WebDriver dev dependencies, a CI job of a few minutes, a suite to keep in
+  step with the interface. Protects: a release that starts, and a window that shows what
+  the backend sends.

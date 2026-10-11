@@ -15,6 +15,7 @@
   and `contract` only if FLOW-002 is taken; `session-reflect` is replaced by the flow audit.
 - Costs: one housekeeping pull request. Protects: `CLAUDE.md` listing only what is
   used, and reviewers that do not point at a step nobody takes.
-- Decision (owner, 2026-10-11): remove `adr-writer` with `adr-reviewer`, `setup-e2e` with
-  `reviewer-e2e` and `docs/e2e-rules.md`, `prune` and `session-reflect`. Keep
-  `spec-writer`, `contract`, `review-triage` and `techdebt`. Not queued in this batch.
+- Decision (owner, 2026-10-11): remove `adr-writer` with `adr-reviewer`, `prune` and
+  `session-reflect`. Keep `spec-writer`, `contract`, `review-triage` and `techdebt`, and
+  — since FLOW-009 was queued the same day — `setup-e2e`, `reviewer-e2e` and
+  `docs/e2e-rules.md`. Not queued in this batch.

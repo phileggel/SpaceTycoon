@@ -17,3 +17,4 @@ coverage/
 # Reviewer agent reports — local outputs from reviewer-* agents, consumed by
 # /review-triage (see docs/workflow.md § Reviewer reports). Never committed.
 .review/
+screenshots/.console-errors.json

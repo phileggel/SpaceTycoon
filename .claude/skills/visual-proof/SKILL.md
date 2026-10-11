@@ -1,18 +1,12 @@
 ---
 name: visual-proof
-description: Captures and commits visual proof screenshots for any `.tsx` / `.css` change. Generates a full preview for every component state (idle/loading/results/empty/error) in both light and dark mode, captures with Playwright via `scripts/visual-proof-capture.mjs`, and reports any console errors found. Auto-discovers project config on first run.
-tools: Read, Glob, Grep, Write, Bash, AskUserQuestion
+description: Captures and stages visual proof screenshots for any `.tsx` / `.css` change, from the committed preview (`src/__preview__/`) with `just visual-proof`. Adds the state the change needs to the typed fixtures, captures every theme the app ships, and reports any console errors found.
+tools: Read, Glob, Grep, Edit, Bash
 ---
 
 # Skill — `visual-proof`
 
-Automate the visual proof workflow defined in `docs/frontend-visual-proof.md` — that doc owns the rules; this file owns the steps. Always captures both **light and dark mode** for every state. Console errors detected during capture are reported automatically — making this skill useful for bug discovery as well as visual proof.
-
----
-
-## Required tools
-
-`Read`, `Glob`, `Grep`, `Write`, `Bash`, `AskUserQuestion`.
+Automate the visual proof workflow defined in `docs/frontend-visual-proof.md` — that doc owns the rules; this file owns the steps. Console errors detected during capture are reported automatically — making this skill useful for bug discovery as well as visual proof.
 
 ---
 
@@ -20,7 +14,7 @@ Automate the visual proof workflow defined in `docs/frontend-visual-proof.md` �
 
 - **After frontend implementation** — any change touching `.tsx` or `.css` files
 - **Before the commit** — screenshots get staged with the commit
-- **For bug discovery on existing components** — provide an unmodified component path; the console-error capture will surface latent rendering issues even when nothing has changed
+- **For bug discovery** — capture the existing states; the console-error capture surfaces latent rendering issues even when nothing has changed
 
 ## When NOT to use
 
@@ -30,272 +24,62 @@ Automate the visual proof workflow defined in `docs/frontend-visual-proof.md` �
 
 ---
 
-## Step 0 — Load or initialize config
-
-Read `.claude/visual-proof.json`.
-
-**If present**: load `vite_preview_port`, `vite_preview_host`, `global_css_import`, `i18n_import` and `schemes` (the themes the app ships; `["light", "dark"]` when absent). Proceed to Step 1.
-
-**If absent**, discover from the project:
-
-1. Read `vite.config.ts` — extract `server.port` if set; default to `1422` (avoids collision with Tauri on 1420). If `vite.config.ts` is absent, default to `1422`.
-2. `vite_preview_host` → default `127.0.0.1` (user edits config manually for WSL2/VM if needed).
-3. `global_css_import` → Glob `src/index.css`, `src/main.css`, `src/styles/global.css`. Use the single match. If multiple candidates: ask via `AskUserQuestion`. If zero matches: ask the user to provide the path.
-4. `i18n_import` → Glob `src/infra/i18n/index.ts` first (F0 gold layout), then `src/infra/i18n.ts`, `src/i18n/i18n.ts`, `src/i18n/index.ts`, `src/lib/i18n.ts` (last three are pre-F0 / pre-v4.5 fallbacks). Use the single match. If multiple candidates: ask. If zero matches: ask the user to provide the path or confirm the project has no i18n setup (skip the i18n initializer call in Step 3).
-
-Write `.claude/visual-proof.json`:
-
-```json
-{
-  "vite_preview_port": 1422,
-  "vite_preview_host": "127.0.0.1",
-  "global_css_import": "src/index.css",
-  "i18n_import": "src/infra/i18n/index.ts",
-  "schemes": ["light", "dark"]
-}
-```
-
-`schemes` lists the themes to capture: both by default, one when the app ships a single theme.
-
-**Never overwrite** this file once written — it is project-owned.
-
----
-
-## Step 1 — Identify the target component
-
-Discover the changed frontend files on the branch with a single literal command
-(no `| grep` pipeline, which would prompt on every run):
+## Step 1 — Find the states the change shows in
 
 ```bash
 bash scripts/branch.sh files --frontend
 ```
 
-`--frontend` returns both `.ts` and `.tsx`. From that output, **keep only the
-`.tsx` files** — only those render to components; ignore any plain `.ts`. Then:
+Read the changed `.tsx` files and `src/__preview__/fixtures.ts`. List the states of `STATES` in which the change is visible. A change no existing state shows — a new panel, a new error, a new step of an interaction — needs a new state.
 
-- **One `.tsx` file** → use it automatically.
-- **Multiple `.tsx` files** → ask the user which component to capture via `AskUserQuestion`.
-- **No `.tsx` files** → ask the user to provide a component path (useful for bug discovery on unmodified components, e.g. "capture `src/features/auth/LoginForm.tsx`").
+## Step 2 — Add the missing state
 
-Extract the component name from the filename (e.g. `src/features/auth/LoginForm.tsx` → `LoginForm`).
+One entry in `STATES` (`src/__preview__/fixtures.ts`): the world and the save slot the mocked backend answers, the commands that refuse (`refusals`), the element ids to click once the view has rendered (`clicks`). Build it from the helpers already in the file; every figure is typed from `src/bindings.ts`. A command the preview does not answer yet gets its case in `mockBackend` (`src/__preview__/main.tsx`).
 
----
+`npx tsc --noEmit` must pass before the capture.
 
-## Step 2 — Determine states to capture
-
-Read the component file in full. Grep for loading flags, error state props, empty/null data handling, conditional renders. Infer which states the component exposes from its props and logic. Idle is always included.
-
-Ask the user via `AskUserQuestion`:
-
-- Which states to capture — pre-populate with inferred states
-- Whether any interaction needs a video clip (hover, modal open, animation)
-- Any CSS selectors to mask in screenshots (e.g. timestamps, avatars, random IDs)
-
----
-
-## Step 3 — Build the complete preview
-
-Read the component file in full. Read `src/bindings.ts` for generated TypeScript types. If a domain contract exists (`docs/contracts/{domain}-contract.md`, inferred from the component path), read it for realistic data shapes. Read the `i18n_import` file (using the converted relative path) to discover the exported initializer function name.
-
-**Import path conversion**: config paths are relative to the project root (e.g. `src/infra/i18n/index.ts`). When importing from `src/__preview__/main.tsx`, strip the leading `src/` and prefix with `../` (e.g. `src/infra/i18n/index.ts` → `../infra/i18n`, `src/styles/index.css` → `../styles/index.css`).
-
-**Write `preview.html`** at the project root:
-
-```html
-<!doctype html>
-<html lang="en">
-  <head>
-    <meta charset="UTF-8" />
-    <meta name="viewport" content="width=device-width, initial-scale=1.0" />
-    <title>{ComponentName} — Visual Preview</title>
-  </head>
-  <body>
-    <div id="root"></div>
-    <script type="module" src="/src/__preview__/main.tsx"></script>
-  </body>
-</html>
-```
-
-**Write `src/__preview__/main.tsx`** — a complete, working preview using converted import paths:
-
-- Import the real component from its actual path (relative from `src/__preview__/`).
-- Import and initialise i18n from the converted `i18n_import` path.
-- Import global CSS from the converted `global_css_import` path.
-- For each requested state, render the component with **hardcoded, realistic mock data** derived from the contract and bindings — no invented types.
-- Wrap each state in `<div id="state-{name}" style={{ padding: 24 }}>` for Playwright targeting (the `id` selector strategy here matches F25 / E4 — see Critical Rules).
-- **No real `invoke()` calls** — data is hardcoded props or mocked stores. A component that fetches its own data through a hook (no props to hand it) gets a **mocked backend** instead: call `mockIPC` from `@tauri-apps/api/mocks` with `{ shouldMockEvents: true }`, return one hardcoded fixture per state typed from `src/bindings.ts`, and throw for an error state. Read the state from `?state=` (the capture loads the page once per state) and render only that state's `<div id="state-{name}">`.
-- **If the component imports `react-router` hooks (`useNavigate`, `useLocation`) or other context hooks**, wrap each state in the required provider with mock values. Otherwise the component throws at render time and Playwright captures a blank `#state-{name}` — silent failure mode.
-
-Example (adapt to the real component interface):
-
-```tsx
-import React from "react";
-import ReactDOM from "react-dom/client";
-import "../styles/index.css";
-import { setupI18n } from "../infra/i18n";
-import { LoginForm } from "../features/auth/LoginForm";
-
-if (new URLSearchParams(window.location.search).get("theme") === "dark") {
-  document.documentElement.classList.add("dark");
-}
-
-setupI18n();
-
-ReactDOM.createRoot(document.getElementById("root")!).render(
-  <React.StrictMode>
-    <div id="state-idle" style={{ padding: 24 }}>
-      <LoginForm isLoading={false} error={null} />
-    </div>
-    <div id="state-loading" style={{ padding: 24 }}>
-      <LoginForm isLoading={true} error={null} />
-    </div>
-    <div id="state-error" style={{ padding: 24 }}>
-      <LoginForm isLoading={false} error="Invalid credentials" />
-    </div>
-  </React.StrictMode>,
-);
-```
-
----
-
-## Step 4 — Verify the capture script and Playwright
-
-The capture is performed by `scripts/visual-proof-capture.mjs`. Verify it's present:
+## Step 3 — Capture
 
 ```bash
-ls scripts/visual-proof-capture.mjs
+just visual-proof {state1} {state2}
 ```
 
-Check Playwright is installed:
+With no state, every state is captured — do that when the change shows everywhere (the header, the shell). The recipe starts Vite, captures each theme of `.claude/visual-proof.json` and stops Vite. If the browser is missing: `npx playwright install chromium`.
+
+Look at each image before staging it: a capture that ran is not a capture that shows the change.
+
+## Step 4 — Stage and report
 
 ```bash
-ls node_modules/playwright
-```
-
-If absent, install:
-
-```bash
-npm install --save-dev playwright
-```
-
----
-
-## Step 5 — Capture
-
-Run Vite in the background (use `run_in_background: true`):
-
-```bash
-npx vite --port {vite_preview_port} --host {vite_preview_host}
-```
-
-Wait until the preview is reachable (more robust than a fixed `sleep` — Vite cold start can exceed 3s):
-
-```bash
-until curl -sf http://{vite_preview_host}:{vite_preview_port}/preview.html >/dev/null; do sleep 1; done
-```
-
-Run the capture (pass mask selectors via `VP_MASK` if the user provided any, comma-separated):
-
-```bash
-VP_PORT={vite_preview_port} VP_HOST={vite_preview_host} VP_NAME={ComponentName} VP_STATES={state1,state2,...} VP_SCHEMES={scheme1,scheme2} node scripts/visual-proof-capture.mjs
-```
-
-`VP_SCHEMES` is the config's `schemes`, comma-separated. A component that draws on a canvas needs time for its first frame: add `VP_SETTLE_MS=1500`.
-
-A console error is expected when a state is an error state the component logs; any other one is a finding.
-
-Stop Vite — **always run this, even if the capture step failed**, otherwise Vite leaks. The `lsof | xargs kill` pipeline is the canonical port-kill idiom; splitting loses the PID context:
-
-```bash
-lsof -ti tcp:{vite_preview_port} | xargs kill 2>/dev/null
-```
-
-If the capture exited non-zero, surface the error in the Step 6 report instead of staging screenshots.
-
----
-
-## Step 6 — Stage and report
-
-```bash
-git add screenshots/
-```
-
-```bash
-git restore --staged screenshots/.console-errors.json 2>/dev/null
-```
-
-```bash
+rm -f screenshots/.console-errors.json
+git add screenshots/ src/__preview__/
 git status --short -- screenshots/
 ```
 
-Report the outcome using the `## Output format` below. Then output the cleanup reminder.
+Read `screenshots/.console-errors.json` before removing it. A console error is expected for a state the app logs on purpose (`error`, `load-refused`); any other one is a finding.
 
 ---
 
 ## Output format
 
-### Success (no console errors, no video clips)
-
 ```
-## visual-proof — {ComponentName}
+## visual-proof — {states}
 
 Screenshots staged ({count}):
-- screenshots/{ComponentName}-light-idle.png
-- screenshots/{ComponentName}-light-loading.png
-- screenshots/{ComponentName}-dark-idle.png
-- screenshots/{ComponentName}-dark-loading.png
+- screenshots/Main-dark-{state}.png
 
-No console errors detected during capture.
-
-⚠️  Before the commit — delete the preview files (never committed):
-    rm -f preview.html
-    rm -rf src/__preview__/
+States added: {names, or none}
+Console errors: {none | expected: {states} | ⚠️ {scheme}/{state}: {text}}
 ```
-
-### With console errors
-
-```
-## visual-proof — {ComponentName}
-
-Screenshots staged ({count}):
-- {paths}
-
-⚠️  Console errors detected ({count}) — investigate before merging:
-  [light] {error text}
-  [dark]  {error text}
-
-The .console-errors.json file has been unstaged and deleted.
-
-⚠️  Before the commit — delete the preview files (never committed):
-    rm -f preview.html
-    rm -rf src/__preview__/
-```
-
-### With video clips
-
-Add a `Video clips ({count}):` section listing each `.webm` file before the cleanup reminder.
 
 ---
 
 ## Critical Rules
 
-1. **Never commit `preview.html` or `src/__preview__/`** — always deleted before the final commit.
-2. **No real `invoke()` in preview** — data is hardcoded props, mocked stores, or a `mockIPC` backend returning hardcoded fixtures.
-3. **`.claude/visual-proof.json` is project-owned** — never overwrite once written.
+1. **The preview is committed** — `preview.html` and `src/__preview__/` stay; a state added for a change ships with it.
+2. **No real backend in the preview** — every command is answered by `mockIPC` from a fixture.
+3. **Fixtures are typed** — from `src/bindings.ts`, never `as` casts or untyped objects.
 4. **Screenshots go to `screenshots/`** — intentionally git-tracked for visual history.
-5. **Capture every theme the app ships** — one set of screenshots per entry of the config's `schemes`.
-6. **Real imports only** — real i18n, real CSS, real component. No stubs or placeholders.
-7. **Convert config paths to relative imports** — strip leading `src/`, prefix with `../`.
-8. **Target preview elements by `id`, never by `aria-label` or text content** — locale-invariant and refactor-stable (see E4 in `docs/e2e-rules.md`, F25 in `docs/frontend-rules.md`).
-
----
-
-## Notes
-
-Two preview files (`preview.html` + `src/__preview__/main.tsx`) instead of one: `preview.html` lives at the project root so Vite can serve it without changing `vite.config.ts`; `main.tsx` lives under `src/` so Vite resolves it with the same module-graph rules as the real app (path aliases, env imports, HMR). The split is what lets the preview use the real component imports without altering the project's Vite config.
-
-Why preview files are never committed: they reference a single component in a hand-crafted state matrix — useful for capture, noise in the repo history. The `screenshots/` directory is the durable artifact.
-
-The `lsof -ti tcp:{port} | xargs kill` pipeline in Step 5 intentionally uses a multi-command shell pipeline. Splitting loses the PID context between Bash invocations.
-
-Step 4 verifies `scripts/visual-proof-capture.mjs` exists rather than rewriting it inline each run — the script lives in the repo and is the canonical capture logic.
+5. **Capture every theme the app ships** — the `schemes` of `.claude/visual-proof.json`.
+6. **Real app only** — the preview renders `App`; no stubs or placeholders.
+7. **Target preview elements by `id`, never by `aria-label` or text content** — locale-invariant and refactor-stable (see E4 in `docs/e2e-rules.md`, F25 in `docs/frontend-rules.md`).

@@ -1,7 +1,5 @@
 {
   "vite_preview_port": 1422,
   "vite_preview_host": "127.0.0.1",
-  "global_css_import": "src/styles/index.css",
-  "i18n_import": "src/infra/i18n/index.ts",
   "schemes": ["dark"]
 }

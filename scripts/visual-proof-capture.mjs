@@ -1,26 +1,23 @@
 #!/usr/bin/env node
 
 /**
- * Playwright capture script for the /visual-proof skill.
+ * Captures the committed preview (`preview.html`, `src/__preview__/`), state by
+ * state: `just visual-proof [state ...]`.
  *
- * Reads environment variables, opens the project's Vite preview once per theme
- * and state (`?theme=dark&state={name}`), screenshots the state's element and
- * records any console errors. A preview may render every state on one page or
- * only the one named in the URL — the second is how a component that fetches
- * its own data is given a different mocked backend per state. Invoked from
- * `.claude/skills/visual-proof/SKILL.md` Step 5; not intended for direct CLI use.
+ * Starts Vite on the preview port of `.claude/visual-proof.json`, opens the
+ * preview once per theme and state (`?theme=dark&state={name}`), screenshots
+ * the state's element, records any console error and stops Vite. With no state
+ * named it captures every state the preview lists.
  *
- * Env contract:
- *   VP_PORT   — Vite preview port (required)
- *   VP_HOST   — Vite preview host (required)
- *   VP_NAME   — component name for output filenames (required)
- *   VP_STATES — comma-separated state names matching `#state-{name}` ids (default: "idle")
- *   VP_MASK   — comma-separated CSS selectors to mask in screenshots (optional)
- *   VP_OUT_DIR — output directory (optional, default "screenshots";
- *                /design-proposal writes to screenshots/design)
- *   VP_SCHEMES — comma-separated themes to capture (optional, default "light,dark")
- *   VP_SETTLE_MS — pause after the state's element appears, for a canvas or an
- *                async first render (optional, default 300)
+ * Arguments: the states to capture, matching `#state-{name}` ids (default: all).
+ *
+ * Env contract (each optional):
+ *   VP_NAME    — name leading the output filenames (default "Main")
+ *   VP_OUT_DIR — output directory (default "screenshots"; /design-proposal
+ *                writes to screenshots/design)
+ *   VP_MASK    — comma-separated CSS selectors to mask in screenshots
+ *   VP_SETTLE_MS — pause after the state's element appears, for the canvas's
+ *                first frame (default 1500)
  *
  * Outputs (stdout reserved for future machine-readable output; progress and
  * warnings go to stderr):
@@ -28,34 +25,46 @@
  *   {VP_OUT_DIR}/.console-errors.json if any console errors were observed
  *   (removed at the start of each run, so it always describes the last one).
  *
- * Exit codes: 0 ok, 2 usage error (missing or invalid env), 1 when a state could
- * not be captured (the others still are) or Playwright failed.
+ * Exit codes: 0 ok, 2 usage error (invalid config, env or state name), 1 when a
+ * state could not be captured (the others still are) or Vite or Playwright
+ * failed. A console error does not change the exit code: it is reported and
+ * written to .console-errors.json.
  */
 
-import { mkdir, rm, writeFile } from "node:fs/promises";
+import { mkdir, readFile, rm, writeFile } from "node:fs/promises";
 import { chromium } from "playwright";
+import { createServer } from "vite";
+
+const CONFIG_FILE = ".claude/visual-proof.json";
 
 const list = (value) => value.split(",").filter(Boolean);
 
-const PORT = process.env.VP_PORT;
-const HOST = process.env.VP_HOST;
-const NAME = process.env.VP_NAME;
-const STATES = list(process.env.VP_STATES || "idle");
+let config;
+try {
+  config = JSON.parse(await readFile(CONFIG_FILE, "utf8"));
+} catch (error) {
+  console.error(`error: ${CONFIG_FILE} cannot be read: ${error.message}`);
+  process.exit(2);
+}
+const PORT = config.vite_preview_port;
+const HOST = config.vite_preview_host;
+const SCHEMES = config.schemes ?? ["light", "dark"];
+const NAME = process.env.VP_NAME || "Main";
+const REQUESTED = process.argv.slice(2);
 const OUT_DIR = process.env.VP_OUT_DIR || "screenshots";
 const MASK_SELECTORS = list(process.env.VP_MASK || "");
-const SCHEMES = list(process.env.VP_SCHEMES || "light,dark");
-const SETTLE_MS = Number(process.env.VP_SETTLE_MS || 300);
+const SETTLE_MS = Number(process.env.VP_SETTLE_MS || 1500);
 
-if (!PORT || !HOST || !NAME) {
-  console.error("error: VP_PORT, VP_HOST, and VP_NAME are required");
+if (!Number.isInteger(PORT) || typeof HOST !== "string" || HOST === "") {
+  console.error(`error: ${CONFIG_FILE} must give vite_preview_port and vite_preview_host`);
   process.exit(2);
 }
-if (STATES.length === 0 || SCHEMES.length === 0) {
-  console.error("error: VP_STATES and VP_SCHEMES must each name at least one value");
-  process.exit(2);
-}
-if (SCHEMES.some((scheme) => scheme !== "light" && scheme !== "dark")) {
-  console.error('error: VP_SCHEMES takes "light" and/or "dark"');
+if (
+  !Array.isArray(SCHEMES) ||
+  SCHEMES.length === 0 ||
+  SCHEMES.some((scheme) => scheme !== "light" && scheme !== "dark")
+) {
+  console.error(`error: schemes in ${CONFIG_FILE} takes "light" and/or "dark"`);
   process.exit(2);
 }
 if (!Number.isFinite(SETTLE_MS) || SETTLE_MS < 0) {
@@ -69,9 +78,41 @@ await mkdir(OUT_DIR, { recursive: true });
 // A report left by an earlier run would read as this run's.
 await rm(ERRORS_FILE, { force: true });
 
-const browser = await chromium.launch({ args: ["--no-sandbox"] });
+const PREVIEW = `http://${HOST}:${PORT}/preview.html`;
+let vite;
+let browser;
 try {
-  for (const scheme of SCHEMES) {
+  // strictPort: a preview answering on another port would never be found.
+  vite = await createServer({
+    server: { port: PORT, host: HOST, strictPort: true },
+    logLevel: "warn",
+  });
+  try {
+    await vite.listen();
+  } catch (error) {
+    console.error(`error: Vite could not serve the preview on ${HOST}:${PORT}: ${error.message}`);
+    await vite.close();
+    process.exit(1);
+  }
+
+  browser = await chromium.launch({ args: ["--no-sandbox"] });
+
+  // The preview without a state lists the states it has.
+  const index = await browser.newPage();
+  await index.goto(PREVIEW, { waitUntil: "domcontentloaded" });
+  await index.locator("#preview-states").waitFor({ timeout: 10000 });
+  const known = await index
+    .locator("#preview-states [data-state]")
+    .evaluateAll((items) => items.map((item) => item.dataset.state));
+  await index.close();
+  const unknown = REQUESTED.filter((state) => !known.includes(state));
+  if (unknown.length > 0) {
+    console.error(`error: no such state: ${unknown.join(", ")} (known: ${known.join(", ")})`);
+    process.exitCode = 2;
+  }
+  const STATES = unknown.length > 0 ? [] : REQUESTED.length > 0 ? REQUESTED : known;
+
+  for (const scheme of STATES.length > 0 ? SCHEMES : []) {
     const context = await browser.newContext({
       colorScheme: scheme,
       viewport: { width: 1600, height: 900 },
@@ -91,7 +132,7 @@ try {
       for (state of STATES) {
         const query = new URLSearchParams({ state });
         if (scheme === "dark") query.set("theme", "dark");
-        const url = `http://${HOST}:${PORT}/preview.html?${query}`;
+        const url = `${PREVIEW}?${query}`;
         try {
           await page.goto(url, { waitUntil: "domcontentloaded" });
           const el = page.locator(`#state-${state}`);
@@ -113,7 +154,8 @@ try {
     }
   }
 } finally {
-  await browser.close();
+  await browser?.close();
+  await vite?.close();
   if (consoleErrors.length > 0) {
     console.error("\n⚠️  Console errors detected during capture:");
     for (const err of consoleErrors) {

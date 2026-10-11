@@ -39,8 +39,8 @@ Written to read the same in every repository that works this way.
   queue. Never: queues anything the owner has not validated.
 - `.claude/skills/design-proposal/` — renders the target state before anything a user
   sees changes. Never: builds what it shows.
-- `.claude/skills/visual-proof/` — captures every state of a changed component, light
-  and dark. Never: stands in for the design proposal.
+- `.claude/skills/visual-proof/` — captures the states a change shows in, from the
+  committed preview. Never: stands in for the design proposal.
 - `.claude/skills/spec-writer/` — interviews the owner and writes a feature's business
   rules. Never: documents existing code, nor invents a rule.
 - `.claude/skills/contract/` — derives the record of a domain's commands from a
@@ -123,5 +123,5 @@ The pieces only this repository has: the reviewers of its stack, the tools of it
   commit, for `/review-triage`. Never: reads them.
 - `scripts/report-path.sh` — where a skill writes its one-shot report. Never: writes
   it.
-- `scripts/visual-proof-capture.mjs` — the browser capture behind `/visual-proof`.
-  Never: run by hand.
+- `scripts/visual-proof-capture.mjs` — starts Vite, captures the committed preview
+  state by state and stops Vite (`just visual-proof`). Never: captures the real backend.

@@ -27,7 +27,12 @@ export default defineConfig({
       reporter: ["lcov", "text-summary"],
       reportsDirectory: "./coverage/frontend",
       include: ["src/**/*.{ts,tsx}"],
-      exclude: ["src/bindings.ts", "src/vitest-setup.ts", "src/**/*.{test,spec}.{ts,tsx}"],
+      exclude: [
+        "src/bindings.ts",
+        "src/vitest-setup.ts",
+        "src/__preview__/**",
+        "src/**/*.{test,spec}.{ts,tsx}",
+      ],
     },
   },
 });

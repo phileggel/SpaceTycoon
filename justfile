@@ -37,6 +37,10 @@ test-rust FILTER="":
 test-fe *PATHS:
     npm test -- {{PATHS}}
 
+# Capture the committed preview (src/__preview__/) into screenshots/, state by state; no STATES captures them all
+visual-proof *STATES:
+    node scripts/visual-proof-capture.mjs {{STATES}}
+
 # Auto-fix formatting and linting
 format:
     cd src-tauri && cargo fmt

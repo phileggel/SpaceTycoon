@@ -21,28 +21,27 @@ screens and states that change: one state per distinct thing the human must see 
 row with the new column, the dialog with the moved buttons, the empty case if it
 changes).
 
-## Step 2 — Build the target state as a preview
+## Step 2 — Build the target state in the preview
 
-Follow `/visual-proof` Steps 0 (config), 3 (write `preview.html` and
-`src/__preview__/main.tsx`) and 4 (capture script and Playwright present), with one
-difference: the preview renders the **proposed** component tree, not the current one.
-Copy the current component into the preview where the change is layout-only, or compose
-the target from existing `ui/` components with sample data for a new surface. Sample
-data is invented. Never modify the real component
-for a proposal; the preview is disposable.
+The preview is committed (`preview.html`, `src/__preview__/`; `docs/frontend-visual-proof.md`).
+Add one state per thing the human must see to `STATES` in `src/__preview__/fixtures.ts`.
+
+- The target is the current components over new data: the state's fixture is enough.
+- The target needs a component that does not exist yet, or a changed layout: write the
+  **proposed** copy under `src/__preview__/proposal/` and render it from `main.tsx` for
+  that state. Never modify the real component for a proposal; the copy is deleted in
+  the commit that ships the work, and the state then renders the real component.
+
+Sample data is invented, and typed from `src/bindings.ts`.
 
 ## Step 3 — Capture into the design folder
 
-`/visual-proof` Step 5 with the output directory changed: start Vite in the background,
-wait until the preview answers, capture, stop Vite.
-
 ```bash
-VP_PORT={port} VP_HOST={host} VP_NAME={id} VP_STATES={state1,state2} VP_SCHEMES={schemes} VP_OUT_DIR=screenshots/design node scripts/visual-proof-capture.mjs
+VP_OUT_DIR=screenshots/design VP_NAME={id} just visual-proof {state1} {state2}
 ```
 
-`{schemes}` is the `schemes` list of `.claude/visual-proof.json`, comma-separated.
-Produces `screenshots/design/{id}-{scheme}-{state}.png`. Delete `preview.html` and
-`src/__preview__/` afterwards.
+Produces `screenshots/design/{id}-{scheme}-{state}.png`, in each theme of
+`.claude/visual-proof.json`.
 
 ## Step 4 — Write the note
 

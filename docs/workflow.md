@@ -53,6 +53,8 @@ job or a machine gate.
   the verdict to keep things as they are), what it costs and what it protects.
 - Written after a release, from the batch's figures. It also holds the debt entries
   that are about how work moves; each keeps its `DEBT-NNN` id.
+- The same audit reads each generic piece of `docs/agentic-setup.md` against its line
+  and reports any that no longer does what the line says.
 - The owner promotes one by queuing its reference in `## Next`, like any other.
 
 ### `docs/techdebt.md` — the agent's
@@ -127,6 +129,9 @@ need for it, not before.
 - **Architecture rule A1** (`scripts/arch-check.py`, in the hooks and CI) — the interface
   gains no game decision; today's sites are frozen in `arch-allowlist.json` and may only
   shrink. The scripts' own unit tests (`just test-scripts`) run in CI.
+- **Rule homes** (`scripts/rule-homes.py`, in the hooks and CI) — a rule or entry id is
+  defined in one document only, and every script, skill, agent prompt and git hook has
+  its line in `docs/agentic-setup.md`.
 - **`just merge`** — refuses unless the pull request is open and every check is green.
 - **Dependency advisories** — `security-audit.yml`, on a schedule.
 

@@ -21,6 +21,10 @@ check-full:
 arch-check *ARGS:
     python3 scripts/arch-check.py {{ARGS}}
 
+# Every rule ID defined once, every script, skill, agent prompt and hook listed in docs/agentic-setup.md
+rule-homes:
+    python3 scripts/rule-homes.py
+
 # Run the unit tests of the scripts in scripts/
 test-scripts:
     python3 -m unittest discover -s scripts/tests -p "test_*.py"

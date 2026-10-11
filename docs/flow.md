@@ -9,7 +9,7 @@ keeps the id it was filed under.
 An entry says what was observed (with its figure), what is proposed or the verdict to
 keep things as they are, what it costs and what it protects. Quality comes first; a
 change that buys speed says what it risks. Where nothing needs changing, "keep" is the
-verdict. Ids are `FLOW-NNN`, permanent, never reused (next free: FLOW-016). An entry is
+verdict. Ids are `FLOW-NNN`, permanent, never reused (next free: FLOW-017). An entry is
 removed once it is settled. This is a small game project: a proposal that adds harness
 has to pay for itself here, not in a larger sibling.
 
@@ -241,6 +241,35 @@ their share on every commit and push; that is not counted.
   in `## Next` would be reported as unknown.
 - Proposal: teach the script the third file when the first flow entry is queued, not
   before.
+
+## FLOW-016 — The setup here is narrower than the sibling's, and some lines read differently
+
+- Kind: quality
+- Observed: on 2026-10-11 `docs/agentic-setup.md` and `scripts/rule-homes.py` were
+  ported from the PatientManager repository, whose generic section is the reference.
+  - No counterpart here — skills: `run-queue`, `next-todo`, `flow-audit`. Agent prompt:
+    the shared `review-protocol.md`. Scripts (13): `next-todo.sh`, `changed-scope.sh`,
+    `scoped-checks.sh`, `harness.sh`, `coverage-gate.py`, `privacy-check.py`,
+    `review-lanes.sh`, `review-stop-reason.py`, `watch-pr.py`, `release-notes.py`,
+    `flow-audit.py`, `usage_log.py`, `usage-log.sh`. Documents: `docs/README.md` (the
+    map), `docs/lessons.md`, `.claude/rules/`, `.claude/settings.json`,
+    `coverage-gates.json`.
+  - A line that reads differently: `pre-push` runs the full suite here and the fast
+    checks there; `whats-next.py` neither closes an entry nor gives the next id;
+    `rule-homes.py` has no doc map and no one-file-per-entry rule to check; the queue is
+    a section of `docs/todo.md` the agent writes on the owner's yes, where the sibling
+    has a file only the owner writes; `ARCHITECTURE.md` holds the locked decisions,
+    where the sibling keeps them in ADRs; `pre-commit` and `commit-msg` have no
+    private-data check (nothing here is private).
+  - Here only — skills: `review-triage`, `techdebt`, `prune`, `session-reflect`,
+    `setup-e2e` (FLOW-001 proposes removing them); scripts: `list-fresh-reviews.sh`,
+    `report-path.sh`.
+- Proposal: nothing as a block. Each piece is ported as its own entry when the owner
+  judges it pays for itself here, and its line then joins the generic section; a line
+  that reads differently is either brought to the generic wording or kept as it is by
+  decision.
+- Costs: one entry per piece. Protects: two setups whose shared names mean the same
+  thing, and the hour of rediscovery each time they are compared.
 
 ---
 

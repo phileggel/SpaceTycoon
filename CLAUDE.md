@@ -108,6 +108,7 @@ recorded there.
 | What is each entity?                | `docs/codex/`                         |
 | What are the business rules?        | `docs/spec/` (+ `docs/spec-index.md`) |
 | What is on the wire?                | `docs/contracts/`                     |
+| What is each skill and script for?  | `docs/agentic-setup.md`               |
 | How do I make a sprite?             | `docs/asset-pipeline.md`              |
 
 - **Before implementing**, read the rules for the layers touched — backend
@@ -119,9 +120,8 @@ recorded there.
   (+ `spec-reviewer`), the contract (+ `contract-reviewer`), `ARCHITECTURE.md` when a
   module appears. `ARCHITECTURE.md` § Convention deviations lists what is knowingly
   off-gold; do not fix those piecemeal.
-- **Skills**: `/whats-next`, `/design-proposal`, `/visual-proof`, `/review-triage`,
-  `/techdebt`, `/spec-writer`, `/contract`, `/adr-writer`, `/dep-audit`, `/prune`,
-  `/setup-e2e`, `/session-reflect`.
+- **Skills, agents, scripts and hooks**: `docs/agentic-setup.md` says what each one is
+  for and what it must never do.
 - **Agents**: the reviewer lanes in `docs/workflow.md` § 7, run locally until no 🔴;
   `reviewer-security` in `release-sweep` mode before a release; `spec-checker` before
   closing an entry with spec rules; `spec-reviewer` / `contract-reviewer` /
@@ -134,7 +134,8 @@ recorded there.
 - `just dev` · `just check` (lint, format) · `just check-full` (tests, build, lint) ·
   `just format` · `just generate-types` · `just coverage`.
 - `just arch-check` (A1: no game decision in the interface; `--write-allowlist` only
-  lowers the frozen counts) · `just test-scripts`.
+  lowers the frozen counts) · `just rule-homes` (one home per rule ID, one line per
+  piece of the setup) · `just test-scripts`.
 - `just whats-next` (where the queue stands) · `just merge` (refuses until every check
   is green; folds `fixup!` commits).
 - Release (owner): `/dep-audit` → `just release [--dry-run] [-y]`.

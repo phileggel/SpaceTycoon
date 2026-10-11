@@ -67,6 +67,9 @@ _PRETTIER_DOCS_CMD = [
 # Mechanical architecture rules (A1: no game decision in the interface).
 _ARCH_CHECK_CMD = ["python3", "scripts/arch-check.py"]
 
+# One home per rule ID, one line per piece in docs/agentic-setup.md.
+_RULE_HOMES_CMD = ["python3", "scripts/rule-homes.py"]
+
 # Strip ANSI escape sequences when measuring visible cell width for the
 # report table. Needed because `f"{s:<30}"` pads by string length, which
 # would over-pad when the string carries color codes and under-pad under
@@ -156,6 +159,7 @@ class QualityChecker:
             "build": STATUS_SKIPPED,
             "sqlx": STATUS_PENDING,
             "arch": STATUS_PENDING,
+            "rule_homes": STATUS_PENDING,
             "lint": STATUS_PENDING,
             "biome": STATUS_PENDING,
             "prettier_docs": STATUS_PENDING,
@@ -414,6 +418,7 @@ class QualityChecker:
                 "react_tests",
                 "build",
                 "arch",
+                "rule_homes",
                 "lint",
                 "biome",
                 "prettier_docs",
@@ -451,6 +456,7 @@ class QualityChecker:
         """Format-only: oxlint + biome + cargo fmt --check. Sub-second.
         Useful as a super-fast pre-flight before committing."""
         self._frontend_npm_check_step("arch", "Architecture", _ARCH_CHECK_CMD)
+        self._frontend_npm_check_step("rule_homes", "Rule Homes", _RULE_HOMES_CMD)
         self._frontend_npm_check_step("lint", "Oxlint", ["npm", "run", "lint"])
         self._frontend_npm_check_step("biome", "Biome Check", ["npm", "run", "format"])
         self._frontend_npm_check_step(
@@ -493,6 +499,7 @@ class QualityChecker:
                     self._set_metric("build", STATUS_PASS)
 
         self._frontend_npm_check_step("arch", "Architecture", _ARCH_CHECK_CMD)
+        self._frontend_npm_check_step("rule_homes", "Rule Homes", _RULE_HOMES_CMD)
         self._frontend_npm_check_step("lint", "Oxlint", ["npm", "run", "lint"])
         self._frontend_npm_check_step("biome", "Biome Check", ["npm", "run", "format"])
         self._frontend_npm_check_step(

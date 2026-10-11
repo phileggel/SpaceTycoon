@@ -77,6 +77,8 @@ Written to read the same in every repository that works this way.
   Never: lets the allowlist grow.
 - `scripts/rule-homes.py` — one home per rule, one file per entry, one line here per
   piece. Never: judges what a document says.
+- `scripts/docs-only.py` — says whether a range of commits changes Markdown only, for
+  the push hook and CI. Never: calls a range it cannot read docs-only.
 - `scripts/review-path.sh` — where a reviewer writes its report. Never: writes it.
 - `scripts/merge.py` — rebases a branch whose checks are all green, merges it and
   deletes it. Never: merges on a red or missing check, nor force-pushes.
@@ -89,8 +91,9 @@ Written to read the same in every repository that works this way.
   checks. Never: tests.
 - `.githooks/commit-msg` — refuses a title outside the commit format or an attribution
   line. Never: rewrites the message.
-- `.githooks/pre-push` — the full checks of the tree being pushed: tests, build, lint.
-  Never: skipped for a push that carries commits.
+- `.githooks/pre-push` — the full checks of the tree being pushed: tests, build, lint;
+  the format checks when the push changes Markdown only. Never: skipped for a push that
+  carries commits.
 - `.githooks/pre-merge-commit` — refuses a merge commit, so history stays linear.
   Never: blocks a fast-forward.
 

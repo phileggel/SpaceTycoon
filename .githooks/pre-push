@@ -3,7 +3,9 @@ set -euo pipefail
 
 # Pre-push hook
 # Runs the FULL quality suite (tests + build + lint)
-# This ensures no broken code is pushed to production
+# This ensures no broken code is pushed to production.
+# A push that changes Markdown only runs the format checks instead, as CI does:
+# no test and no build can read a document.
 
 PROJECT_ROOT="$(git rev-parse --show-toplevel)"
 CHECK_SCRIPT="$PROJECT_ROOT/scripts/check.py"
@@ -31,13 +33,25 @@ fi
 # not refactor to a pipe (the subshell + SIGPIPE interaction breaks this).
 DELETE_ONLY=true
 HAS_REFS=false
-# Only $local_sha is read — _local_ref / _remote_ref / _remote_sha are
-# placeholders for the rest of the stdin format. The underscore prefix
-# tells shellcheck the unused-ness is intentional (SC2034).
-while read -r _local_ref local_sha _remote_ref _remote_sha; do
+# DOCS_ONLY stays true only while every pushed ref changes Markdown alone,
+# measured against what the remote already has — or against origin/main for a
+# branch the remote does not know yet.
+DOCS_ONLY=true
+# _local_ref / _remote_ref are placeholders for the rest of the stdin format.
+# The underscore prefix tells shellcheck the unused-ness is intentional
+# (SC2034).
+while read -r _local_ref local_sha _remote_ref remote_sha; do
     HAS_REFS=true
-    if [[ ! "$local_sha" =~ ^0+$ ]]; then
-        DELETE_ONLY=false
+    if [[ "$local_sha" =~ ^0+$ ]]; then
+        continue
+    fi
+    DELETE_ONLY=false
+    base="$remote_sha"
+    if [[ "$base" =~ ^0+$ ]]; then
+        base="origin/main"
+    fi
+    if ! python3 "$PROJECT_ROOT/scripts/docs-only.py" "$base" "$local_sha"; then
+        DOCS_ONLY=false
     fi
 done
 
@@ -46,12 +60,22 @@ if [[ "$HAS_REFS" == true && "$DELETE_ONLY" == true ]]; then
     exit 0
 fi
 
-echo -e "${BLUE}🚀 Preparing to push... Running full quality check${NC}"
-
 if [ ! -f "$CHECK_SCRIPT" ]; then
     echo -e "${YELLOW}⚠  $CHECK_SCRIPT not found. Skipping full validation.${NC}"
     exit 0
 fi
+
+if [[ "$HAS_REFS" == true && "$DOCS_ONLY" == true ]]; then
+    echo -e "${BLUE}ℹ  Markdown-only push — running the format checks.${NC}"
+    if python3 "$CHECK_SCRIPT" --format; then
+        echo -e "${GREEN}✅ Format checks passed. Pushing code to remote...${NC}"
+        exit 0
+    fi
+    echo -e "${RED}❌ Push blocked! One or more checks failed.${NC}"
+    exit 1
+fi
+
+echo -e "${BLUE}🚀 Preparing to push... Running full quality check${NC}"
 
 # Execute the full check.py without the --fast flag.
 # This will run Vitest, Cargo tests, and the final production build.

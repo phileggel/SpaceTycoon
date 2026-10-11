@@ -14,6 +14,7 @@ import { $, browser, expect } from "@wdio/globals";
 
 const SHIP = "ship1";
 const LINE = "earth-station-shuttle";
+const MOON_RUN = "station-moon-run";
 const PROGRESS = `#main-ship-progress-${SHIP}`;
 const POLL = 100;
 
@@ -84,6 +85,10 @@ describe("a game session in the real window", () => {
     // The ship says what it can do and its line what it needs.
     await $(`#main-ship-capability-${SHIP}-atmospheric`).waitForExist({ timeout: 5000 });
     await $(`#main-line-requires-${LINE}`).waitForExist({ timeout: 5000 });
+    // The Moon run is there too, and the starting ship is told why it cannot take it.
+    await $(`#main-line-requires-${MOON_RUN}`).waitForExist({ timeout: 5000 });
+    await $(`#main-blocker-reason-${SHIP}-${MOON_RUN}`).waitForExist({ timeout: 5000 });
+    expect(await $(`#main-assign-${SHIP}-${MOON_RUN}`).isEnabled()).toBe(false);
     const startingCredits = await $("#main-credits").getText();
 
     // The ship takes the line it is offered and the clock is started.

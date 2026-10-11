@@ -43,11 +43,11 @@ Bodies in V0 carry `{ id, name, position }`. The rest of the schema above
 current bodies omit those fields until then. The map frames whatever
 positions exist, so only their relative places matter.
 
-| ID              | Display name        | Position   | Notes                                       |
-| --------------- | ------------------- | ---------- | ------------------------------------------- |
-| `earth`         | Earth               | `[0, 0]`   | Ferry origin                                |
-| `earth-station` | Earth Space Station | `[40, 0]`  | Where atmospheric and deep-space ships meet |
-| `moon`          | Moon                | `[100, 0]` | Lunar destination (not in V0 data)          |
+| ID              | Display name        | Position   | Notes                                        |
+| --------------- | ------------------- | ---------- | -------------------------------------------- |
+| `earth`         | Earth               | `[0, 0]`   | Where atmospheric ships are delivered        |
+| `earth-station` | Earth Space Station | `[40, 0]`  | Where atmospheric and deep-space ships meet  |
+| `moon`          | Moon                | `[70, 20]` | Reached from the station by deep-space ships |
 
 ## JSON example (target shape)
 

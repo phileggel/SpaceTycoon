@@ -57,6 +57,24 @@
       "power": 3,
       "capabilities": ["atmospheric"],
       "build_cost": 800000
+    },
+    {
+      "id": "plasma-mk2",
+      "brand": "Ad Astra",
+      "model": "AX-3 Helios",
+      "mark": "Mk II",
+      "power": 4,
+      "capabilities": ["atmospheric"],
+      "build_cost": 1100000
+    },
+    {
+      "id": "tide-mk1",
+      "brand": "Selene Drive",
+      "model": "SD-1 Tide",
+      "mark": "Mk I",
+      "power": 2,
+      "capabilities": ["deep-space"],
+      "build_cost": 900000
     }
   ],
   "payloads": [

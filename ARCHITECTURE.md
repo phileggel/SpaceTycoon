@@ -42,8 +42,10 @@ What works end-to-end:
   (the tick passes preserve one state-step per tick). The resulting world
   is pushed to the FE via the `world-updated` event
 - Capabilities: a ship has those its engine gives, a route says those it
-  `requires`, a line needs those of all its legs. The shipped line needs
-  `atmospheric`, which every engine gives.
+  `requires`, a line needs those of all its legs. The world ships two lines: the
+  Earth–Station shuttle needs `atmospheric`, the Station–Moon run `deep-space`;
+  a ship whose engine does not give `atmospheric` is delivered at the station,
+  and a world without Earth or the station does not start.
 
 The `fleet` BC (Ship aggregate, build/scrap, `FleetError`, and the
 balance-driven operating economy) and `logistics` (the `Line` aggregate +
@@ -59,7 +61,7 @@ fleet list shows each ship's blocks + age with a confirm-gated scrap.
 The game is saved by hand to a single slot and loaded back, paused
 (`docs/spec/save-game.md`).
 
-One resource, water ice, trades between the two bodies: each holds a stock
+One resource, water ice, trades at the three bodies: each holds a stock
 and a price inverse to it, and a freighter earns the price difference of
 what it delivers (`docs/spec/market.md`).
 
@@ -186,7 +188,7 @@ difference (SHB, MKT).
 | `get_world_snapshot`  | —                                         | `WorldSnapshot` / `Err(TickWorldError)` | Read current state + line eligibilities (initial load)                         |
 | `assign_ship_to_line` | `ship_id: String`, `line_id: String`      | `()` / `Err(TickWorldError)`            | Start shuttling a Line. Rejects on capabilities / busy / not-at-stop.          |
 | `unassign_ship`       | `ship_id: String`                         | `()` / `Err(TickWorldError)`            | Stop shuttling (finish current leg, then park).                                |
-| `build_ship`          | `engine_id: String`, `payload_id: String` | `()` / `Err(TickWorldError)`            | Assemble engine + payload, debit cost, spawn idle at Earth.                    |
+| `build_ship`          | `engine_id: String`, `payload_id: String` | `()` / `Err(TickWorldError)`            | Assemble engine + payload, debit cost, deliver idle (SHB-015).                 |
 | `preview_build`       | `engine_id: String`, `payload_id: String` | `BuildPreview` / `Err(TickWorldError)`  | Quote a candidate's derived stats + costs (no ship created).                   |
 | `scrap_ship`          | `ship_id: String`                         | `()` / `Err(TickWorldError)`            | Remove an idle ship (no refund).                                               |
 | `set_sim_speed`       | `speed: SimSpeed`                         | `Cadence` / `Err(TickWorldError)`       | Select the speed; answers the speed the world now runs at and its tick period. |

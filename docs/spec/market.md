@@ -3,14 +3,14 @@
 ## Context
 
 V0's point is a closed loop where price answers flow. One resource, **water
-ice**, is made at one body and used at another; each holds a stock and a unit
+ice**, is made at one body and used at others; each holds a stock and a unit
 price that follows it; a freighter that carries the resource from the cheap end
 to the dear end moves both prices against itself. The market belongs to the
 `economy` context; freighters and their lines are the fleet's and logistics'
 (`SHB`, `LIN`).
 
-Decided by the owner: Earth makes water ice and the Earth Space Station uses
-it; the price is inverse to the stock; a freighter travels empty on a leg that
+Decided by the owner: Earth makes water ice, the Earth Space Station and the
+Moon use it; the price is inverse to the stock; a freighter travels empty on a leg that
 does not pay.
 
 Terms: a **market** is the resource at one body — its stock and its flow; the
@@ -165,19 +165,19 @@ Stock, Price / unit — and one line for the latest delivery.
 
 ### User Flow
 
-The player fits a freight payload, assigns the ship to a line between the two
-bodies, and watches the stock and price at each end answer its trips.
+The player fits a freight payload, assigns the ship to a line between two
+bodies that trade, and watches the stock and price at each end answer its trips.
 
 ---
 
 ## Open Questions
 
-- [x] Which body makes the resource and which uses it? Earth makes, the Earth Space Station uses (owner, 2026-10-04).
+- [x] Which body makes the resource and which uses it? Earth makes, the Earth Space Station uses (owner, 2026-10-04); the Moon uses it too (owner, 2026-10-11).
 - [x] How does the price answer the stock? Inversely, between a floor and a ceiling, with no smoothing (owner, 2026-10-04).
 - [x] What does a freighter do on a leg that does not pay? It travels empty (owner, 2026-10-04).
 - [x] Can a delivery lose money? No: the price can fall while the freighter is in transit, but the difference credited is never below zero (MKT-035).
 - [x] What becomes of units a full body cannot take? They are lost (MKT-012); the delivery is still credited on every unit carried (MKT-034).
-- [x] What does a freighter do at a stop that trades nothing? It neither loads there nor for there (MKT-030), so no hold ever arrives at such a body. Moot with V0's two bodies.
+- [x] What does a freighter do at a stop that trades nothing? It neither loads there nor for there (MKT-030), so no hold ever arrives at such a body. Moot while every body trades.
 - [x] Is the order of the rows a rule? Yes: the order of the world's reference data (MKT-040), shown as reported (MKT-060).
 - [x] Beyond the entry's acceptance: the price's movement, the latest delivery, the cargo on the ship card and the most a body can hold come from the screen the owner validated.
 - [x] Does the player pay for the units when loading? No: only the difference is credited, on delivery.

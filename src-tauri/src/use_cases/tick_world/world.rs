@@ -11,10 +11,12 @@ use crate::context::fleet::{
     PayloadType, Ship, ShipEngine, ShipPayload, ShipState, ShipView,
 };
 use crate::context::logistics::{EligibilityBlocker, Line, LineEligibility, LogisticsError};
-use crate::shared::domain::{missing, Capabilities};
+use crate::shared::domain::{missing, Capabilities, Capability};
 
-/// The body a freshly built ship is placed at (SHB-015).
-const HOME_BODY_ID: &str = "earth";
+/// Where a ship with an atmospheric engine is delivered (SHB-015).
+const SURFACE_BODY_ID: &str = "earth";
+/// Where any other ship is delivered: it is built in orbit (SHB-015).
+const ORBIT_BODY_ID: &str = "earth-station";
 
 #[derive(Debug, Clone, Deserialize, Serialize, PartialEq, specta::Type)]
 pub struct World {
@@ -389,7 +391,7 @@ impl World {
 
     /// Build a ship from one engine + one payload (SHB-010/011/012/013/015):
     /// validate the catalog refs, debit the combined cost (reject if
-    /// unaffordable), and spawn the ship idle at Earth.
+    /// unaffordable), and deliver the ship idle where its engine can be.
     pub fn build_ship(&mut self, engine_id: &str, payload_id: &str) -> Result<(), FleetError> {
         let engine = self
             .config
@@ -408,6 +410,11 @@ impl World {
         if let Some(blocker) = BuildBlocker::for_cost(cost, self.credits.value()) {
             return Err(blocker.into());
         }
+        let delivered_at = if engine.capabilities.contains(&Capability::Atmospheric) {
+            SURFACE_BODY_ID
+        } else {
+            ORBIT_BODY_ID
+        };
 
         self.credits = self.credits.spend(Credits::new(cost));
         let ordinal = self.next_ordinal;
@@ -417,7 +424,7 @@ impl World {
             format!("Ship {ordinal}"),
             engine_id.to_string(),
             payload_id.to_string(),
-            HOME_BODY_ID.to_string(),
+            delivered_at.to_string(),
         ));
         Ok(())
     }
@@ -940,6 +947,12 @@ impl World {
         for (kind, id) in ids {
             if !seen.insert((kind, id.as_str())) {
                 bail!("duplicate {kind} id {id:?}");
+            }
+        }
+        // Where new ships are delivered (SHB-053).
+        for delivery in [SURFACE_BODY_ID, ORBIT_BODY_ID] {
+            if !self.bodies.iter().any(|body| body.id == delivery) {
+                bail!("the world has no {delivery:?}, where ships are delivered");
             }
         }
         // Figures the price rule can work with (MKT-014).
@@ -1563,7 +1576,7 @@ mod lin_tests {
     fn test_snapshot_carries_build_catalog_and_resolved_ship() {
         let world = World::from_seed_json(SEED_WITH_LINE).expect("seed must load");
         let snapshot = world.snapshot();
-        assert_eq!(snapshot.engine_catalog.len(), 3);
+        assert_eq!(snapshot.engine_catalog.len(), 5);
         assert_eq!(snapshot.payload_catalog.len(), 6);
         // Ship is resolved to display attributes (SHB-062).
         assert_eq!(snapshot.ships[0].ship.engine.brand, "Tsiolkovsky Dynamics");
@@ -1840,6 +1853,51 @@ mod lin_tests {
         assert_eq!(moon_line.requires, [Capability::DeepSpace].into());
     }
 
+    // SHB-053: a game does not start on a world without a body ships are
+    // delivered at.
+    #[test]
+    fn test_from_seed_json_rejects_a_world_without_a_delivery_body() {
+        for (delivery, other) in [("earth-station", "orbital"), ("earth", "terra")] {
+            let seed =
+                SEED_WITH_LINE.replace(&format!(r#""{delivery}""#), &format!(r#""{other}""#));
+            assert_ne!(seed, SEED_WITH_LINE);
+            let err = World::from_seed_json(&seed).expect_err("no delivery body");
+            assert!(
+                format!("{err:#}").contains("where ships are delivered"),
+                "{delivery}: {err:#}"
+            );
+        }
+    }
+
+    // SHB-015: a ship whose engine is not atmospheric is delivered at the station.
+    #[test]
+    fn test_a_ship_that_is_not_atmospheric_is_delivered_at_the_station() {
+        let mut world = World::from_seed_json(SEED_WITH_LINE).expect("seed must load");
+        world.credits = Credits::new(5_000_000);
+        world
+            .build_ship("tide-mk1", "passenger-1")
+            .expect("the deep-space ship is built");
+        assert_eq!(
+            world.ships[1].state,
+            ShipState::IdleAtBody {
+                body_id: "earth-station".to_string()
+            }
+        );
+        // An engine that gives nothing is built in orbit too.
+        for engine in &mut world.config.engines {
+            engine.capabilities.clear();
+        }
+        world
+            .build_ship("chemical-mk1", "passenger-1")
+            .expect("built");
+        assert_eq!(
+            world.ships[2].state,
+            ShipState::IdleAtBody {
+                body_id: "earth-station".to_string()
+            }
+        );
+    }
+
     // LIN-016: when a ship is at no stop of a line and lacks a capability it
     // needs, the missing capability is the reason reported.
     #[test]
@@ -2001,6 +2059,29 @@ mod build_tests {
         assert_eq!(preview.fuel_per_leg, 200);
     }
 
+    // SHB-017 / TODO-004: the Mk II previews as the stronger engine it is —
+    // four times the speed of the baseline with the same payload — and builds.
+    #[test]
+    fn test_the_plasma_mk2_previews_and_builds() {
+        let mut world = world_with_credits(2_000_000);
+        let preview = world
+            .preview_build("plasma-mk2", "passenger-1")
+            .expect("the Mk II previews");
+        assert_eq!(preview.speed, 4.0);
+        assert_eq!(preview.build_cost, 1_270_000);
+        assert!(preview.blocker.is_none());
+        world
+            .build_ship("plasma-mk2", "passenger-1")
+            .expect("the Mk II is built");
+        assert_eq!(world.credits.value(), 730_000);
+        let built = world.snapshot().ships.remove(1);
+        assert_eq!(built.ship.engine.mark, "Mk II");
+        assert!(matches!(
+            &built.ship.state,
+            ShipState::IdleAtBody { body_id } if body_id == "earth"
+        ));
+    }
+
     // SHB-017: the preview carries the verdict — unaffordable, with the figures.
     #[test]
     fn test_preview_build_reports_insufficient_credits_as_blocker() {
@@ -2092,9 +2173,10 @@ mod build_tests {
         );
     }
 
-    // SHB-010/011/015: build debits the combined cost and spawns idle at Earth.
+    // SHB-010/011/015: build debits the combined cost and delivers an
+    // atmospheric ship idle at Earth.
     #[test]
-    fn test_build_ship_debits_cost_and_spawns_idle_at_earth() {
+    fn test_build_ship_debits_cost_and_delivers_an_atmospheric_ship_at_earth() {
         let mut world = world_with_credits(600_000);
         world
             .build_ship("chemical-mk1", "passenger-1")
@@ -2365,30 +2447,127 @@ mod tests {
     fn test_world_from_seed_json_loads_v0_world() {
         let world = World::from_seed_json(SEED).expect("seed world should be valid");
         assert_eq!(world.tick, 0);
-        assert_eq!(world.bodies.len(), 2);
-        assert_eq!(world.routes.len(), 2);
+        assert_eq!(world.bodies.len(), 3);
+        assert_eq!(world.routes.len(), 4);
         assert_eq!(world.ships.len(), 1);
-        assert_eq!(world.lines.len(), 1);
-        // LIN-057: both routes of the V0 world need `atmospheric`.
+        assert_eq!(world.lines.len(), 2);
+        // LIN-057: the Earth–Station routes need `atmospheric`, the
+        // Station–Moon routes `deep-space`, 12 ticks each way.
+        use crate::shared::domain::Capability;
         for route in &world.routes {
-            assert_eq!(
-                route.requires,
-                [crate::shared::domain::Capability::Atmospheric].into(),
-                "{}",
-                route.id
-            );
+            let to_or_from_the_moon = route.from_body_id == "moon" || route.to_body_id == "moon";
+            let needed = if to_or_from_the_moon {
+                assert_eq!(route.duration_ticks, 12, "{}", route.id);
+                Capability::DeepSpace
+            } else {
+                Capability::Atmospheric
+            };
+            assert_eq!(route.requires, [needed].into(), "{}", route.id);
         }
         // SHB-019: each catalog engine reports what it gives.
-        let catalog = world.snapshot().engine_catalog;
-        assert!(!catalog.is_empty());
-        for engine in &catalog {
-            assert_eq!(
-                engine.capabilities,
-                [crate::shared::domain::Capability::Atmospheric].into(),
-                "{}",
-                engine.id
-            );
+        let gives: Vec<_> = world
+            .snapshot()
+            .engine_catalog
+            .into_iter()
+            .map(|engine| {
+                (
+                    engine.id,
+                    engine.capabilities.into_iter().collect::<Vec<_>>(),
+                )
+            })
+            .collect();
+        assert_eq!(
+            gives,
+            vec![
+                ("chemical-mk1".to_string(), vec![Capability::Atmospheric]),
+                ("ntr-mk1".to_string(), vec![Capability::Atmospheric]),
+                ("plasma-mk1".to_string(), vec![Capability::Atmospheric]),
+                ("plasma-mk2".to_string(), vec![Capability::Atmospheric]),
+                ("tide-mk1".to_string(), vec![Capability::DeepSpace]),
+            ]
+        );
+    }
+
+    // TODO-004: a deep-space ship is delivered at the station, takes the Moon
+    // run and is refused the Earth shuttle; an atmospheric ship, the reverse.
+    #[test]
+    fn test_a_deep_space_ship_runs_the_moon_and_an_atmospheric_one_the_shuttle() {
+        use crate::context::logistics::LogisticsError;
+        use crate::shared::domain::Capability;
+        let mut world = World::from_seed_json(SEED).expect("seed world should be valid");
+        world.credits = Credits::new(2_000_000);
+        world
+            .build_ship("tide-mk1", "freight-1")
+            .expect("the deep-space freighter is built");
+        let built = world.snapshot().ships.remove(1);
+        assert_eq!(built.ship.capabilities, [Capability::DeepSpace].into());
+        assert!(
+            matches!(&built.ship.state, ShipState::IdleAtBody { body_id } if body_id == "earth-station"),
+            "delivered at the station (SHB-015), got: {:?}",
+            built.ship.state
+        );
+
+        let shuttle = world
+            .assign_ship_to_line("ship2", "earth-station-shuttle")
+            .expect_err("a deep-space ship cannot climb out of Earth's gravity");
+        assert!(
+            matches!(&shuttle, LogisticsError::MissingCapabilities { missing } if *missing == [Capability::Atmospheric].into()),
+            "got: {shuttle:?}"
+        );
+        let moon = world
+            .assign_ship_to_line("ship1", "station-moon-run")
+            .expect_err("an atmospheric ship cannot fly to the Moon");
+        assert!(
+            matches!(&moon, LogisticsError::MissingCapabilities { missing } if *missing == [Capability::DeepSpace].into()),
+            "got: {moon:?}"
+        );
+
+        // The Moon run trades like any other. With the station supplied, ice is
+        // dearer on the Moon: the freighter loads at the station (MKT-030), is
+        // paid the difference on the Moon (MKT-034), and leaves the Moon empty,
+        // the station being the cheaper end.
+        world
+            .assign_ship_to_line("ship2", "station-moon-run")
+            .expect("the deep-space ship takes the Moon run");
+        for market in &mut world.markets {
+            if market.body_id == "earth-station" {
+                market.stock = 200;
+            }
         }
+        let bound_for = |world: &World| match &world.ships[1].state {
+            ShipState::InTransit { to_body_id, .. } => Some(to_body_id.clone()),
+            _ => None,
+        };
+        let run_until_bound_for = |world: &mut World, body: &str| {
+            for _ in 0..60 {
+                if bound_for(world).as_deref() == Some(body) {
+                    return;
+                }
+                world.advance_tick();
+            }
+            panic!("ship2 never left for {body}");
+        };
+        run_until_bound_for(&mut world, "moon");
+        assert_eq!(world.snapshot().ships[1].cargo_units, Some(10));
+        run_until_bound_for(&mut world, "earth-station");
+        let delivery = world
+            .snapshot()
+            .market
+            .last_delivery
+            .expect("the freighter delivered on the Moon");
+        assert_eq!(delivery.ship_name, "Ship 2");
+        assert_eq!(delivery.body_name, "Moon");
+        assert!(delivery.earned.value() > 0, "{delivery:?}");
+        assert_eq!(
+            delivery.earned.value(),
+            i64::from(delivery.units) * (delivery.sold_at.value() - delivery.bought_at.value()),
+            "{delivery:?}"
+        );
+        assert_eq!(
+            world.snapshot().ships[1].cargo_units,
+            None,
+            "nothing is carried back to the cheaper station"
+        );
     }
 
     // LIN-025 reads each body's place: the shipped world gives one to every
@@ -2720,6 +2899,14 @@ mod save_tests {
                 }),
             ),
             (
+                "where ships are delivered",
+                Box::new(|world| world.bodies.retain(|body| body.id != "earth-station")),
+            ),
+            (
+                "where ships are delivered",
+                Box::new(|world| world.bodies.retain(|body| body.id != "earth")),
+            ),
+            (
                 "references unknown route",
                 Box::new(|world| {
                     world.ships[0].state = ShipState::Loading {
@@ -2850,9 +3037,9 @@ mod market_tests {
         panic!("the ship never arrived");
     }
 
-    // MKT-010: the starting world has a market at each of its two bodies.
+    // MKT-010: the starting world has a market at each of its three bodies.
     #[test]
-    fn test_the_starting_world_trades_at_both_bodies() {
+    fn test_the_starting_world_trades_at_its_three_bodies() {
         let world = World::from_seed_json(SEED).expect("seed world should be valid");
         let market = world.snapshot().market;
         assert_eq!(market.resource_name, "water ice");
@@ -2873,6 +3060,7 @@ mod market_tests {
             vec![
                 ("Earth", Flow::Produces { per_tick: 4 }, 1200, 25),
                 ("Earth Space Station", Flow::Uses { per_tick: 3 }, 60, 400),
+                ("Moon", Flow::Uses { per_tick: 2 }, 40, 400),
             ]
         );
         assert_eq!(market.last_delivery, None);
@@ -3154,7 +3342,9 @@ mod market_tests {
         assert_eq!(stock(&level, "earth"), 300);
 
         let mut one_sided = freighter_world();
-        one_sided.markets.pop();
+        one_sided
+            .markets
+            .retain(|market| market.body_id != "earth-station");
         while !matches!(one_sided.ships[0].state, ShipState::InTransit { .. }) {
             one_sided.advance_tick();
         }
@@ -3237,7 +3427,9 @@ mod market_tests {
         );
 
         let mut nowhere = in_transit.clone();
-        nowhere.markets.pop();
+        nowhere
+            .markets
+            .retain(|market| market.body_id != "earth-station");
         nowhere.cargo.insert("ship1".into(), hold);
         let refused = format!("{:#}", nowhere.validate().expect_err("refused"));
         assert!(

@@ -13,7 +13,7 @@ the first feature to populate the `fleet` bounded context (ship
 composition + the capabilities its engine gives) and it extends the `economy`
 context with operating costs alongside the existing journey reward.
 
-This feature **amends rules of the `logistics` and `engine` specs** to absorb the richer
+This feature **amends rules of the `logistics`, `engine` and `save-game` specs** to absorb the richer
 time and performance model — see the Cross-spec amendments note under
 Business Rules. All tunable values live in boot-loaded world
 configuration so the economy can be balanced without code changes.
@@ -37,14 +37,15 @@ player across lines. Extends the existing prototype ship.
 
 ### Engine
 
-A propulsion block chosen from a fixed catalog. All current engines are
-atmospheric and first-generation (`Mk I`).
+A propulsion block chosen from a fixed catalog. A **mark** is a generation of
+an engine: a later mark of the same engine has more power and the same
+capabilities. The catalog holds atmospheric engines and one deep-space engine.
 
 | Field          | Business meaning                                                                   |
 | -------------- | ---------------------------------------------------------------------------------- |
 | `brand`        | Manufacturer name shown to the player (flavor).                                    |
 | `model`        | Model designation shown to the player (flavor).                                    |
-| `mark`         | Generation of the engine; every engine is `Mk I` today.                            |
+| `mark`         | Generation of the engine (`Mk I`, `Mk II`); a later mark has more power.           |
 | `power`        | Drive rating; higher power moves the ship faster and burns more fuel.              |
 | `capabilities` | What the engine lets a ship do: any of the capabilities, or none (see Capability). |
 | `build_cost`   | Credits charged to fit this engine when a ship is built.                           |
@@ -101,11 +102,11 @@ freight.
 
 **SHB-012 — A build is rejected when credits are insufficient (backend)**: When current credits are below the combined build cost, the build is rejected with a specific error and no ship is created. (The preview reports the same condition before the build is attempted — SHB-017; showing it to the player is SHB-061.)
 
-**SHB-013 — A ship has the capabilities its engine gives (backend)**: A ship has exactly the capabilities of its engine — any of them, or none — and they govern the lines it may take (LIN-012). Every catalog engine is atmospheric in V1.
+**SHB-013 — A ship has the capabilities its engine gives (backend)**: A ship has exactly the capabilities of its engine — any of them, or none — and they govern the lines it may take (LIN-012).
 
 **SHB-014 — The block catalog is fixed reference data in V1 (backend)**: The set of available engines and payloads is fixed world reference data; the player chooses among them but cannot create, edit, or remove catalog entries.
 
-**SHB-015 — A new ship spawns idle at Earth (backend)**: A freshly built ship is placed idle and unassigned at the Earth body, ready to be assigned to a line.
+**SHB-015 — A new ship is delivered where its engine can be (backend)**: A freshly built ship is placed idle and unassigned at the body whose id is `earth` when its engine gives `atmospheric`, and at the body whose id is `earth-station` otherwise: a ship that cannot climb out of Earth's gravity is built in orbit.
 
 **SHB-016 — The player starts with a pre-built baseline ship (backend)**: At world load the player owns one ship pre-assembled from the baseline engine (the power-1 Chemical Mk I) and a passenger payload of size 1; its blocks begin at age zero. It is granted directly at world load — not built via SHB-010 — and is therefore exempt from the up-front build debit (SHB-011), which is why the economy can bootstrap from zero credits.
 
@@ -159,6 +160,8 @@ freight.
 
 **SHB-052 — Route base travel time is the configured per-route value (backend)**: Each leg's base travel time (before the speed divisor of SHB-021) is taken from route configuration; the Earth↔Station legs are retuned accordingly.
 
+**SHB-053 — A game does not start without the bodies ships are delivered at (backend)** _(Amends SAV-023)_: A world is rejected, when a game starts and when a saved game is loaded, if it holds no body whose id is `earth` or none whose id is `earth-station` (SHB-015).
+
 ### UX behavior (060–079)
 
 **SHB-060 — A dedicated build view presents the ship with a live preview (frontend)**: A build action opens a dedicated build view showing the ship as two blocks — a payload block and an engine block — each empty until chosen. Choosing a block fills it in draft, and the resulting ship's derived speed, payload capacity, total build cost, and operating costs — as computed by the backend preview (SHB-017) — are shown before committing. The view offers a validate (build) action and a cancel action. Both ways out — cancelling, and a successful build — return to the main view.
@@ -186,7 +189,7 @@ freight.
 ---
 
 > **Cross-spec amendments.** This spec deliberately amends rules of the
-> `engine` and `logistics` specs; those specs are updated in lockstep:
+> `engine`, `logistics` and `save-game` specs; those specs are updated in lockstep:
 >
 > - **ENG-030** (the selected speed sets the cadence) → **SHB-064** (while a
 >   ship is composed the world is held paused; the selection is kept and applies
@@ -199,6 +202,8 @@ freight.
 >   per-tick state machine stays unambiguous.
 > - **LIN-041** (parks after earning "the journey reward per LIN-030") must
 >   repoint to the size-scaled reward of SHB-023.
+> - **SAV-023** (the closed list of checks on a saved world) → **SHB-053** (a
+>   world without a body ships are delivered at is rejected too).
 >
 > The LIN update must adopt a single term — **turnaround** — for the stop
 > dwell, to avoid cross-spec drift with LIN's "embarkation dwell".
@@ -213,7 +218,7 @@ freight.
    build (choose 1 engine + 1 payload, credits ≥ build cost)
                     │  − engine.build_cost − payload.build_cost (SHB-011)
                     ▼
-            new ship idle at Earth (SHB-015)
+            new ship idle where delivered (SHB-015)
                     │
                     ▼
             assign to a line  ───────────────► (existing LIN flow)
@@ -258,13 +263,13 @@ ship's capabilities (SHB-069), engine (brand/model/mark), payload
 - **Composing**: while the build view is open the world is paused; it resumes at the selected speed when the view closes.
 - **Working**: while a build or scrap is being applied, the action shows as in-progress and its control is disabled to prevent a double submit.
 - **Error**: an unaffordable build is blocked with the insufficient-credits reason; scrapping a non-idle ship is rejected with its reason.
-- **Success**: on build, the new ship appears idle at Earth and credits drop by the build cost; on scrap, the ship disappears and its costs cease.
+- **Success**: on build, the new ship appears idle where it is delivered (SHB-015) and credits drop by the build cost; on scrap, the ship disappears and its costs cease.
 
 ### User Flow
 
 1. Player opens the builder and selects an engine and a payload.
 2. The preview shows the resulting speed, capacity, build cost, and operating costs.
-3. Player clicks Build; credits drop and the ship appears idle at Earth.
+3. Player clicks Build; credits drop and the ship appears idle where it is delivered (SHB-015).
 4. Player assigns the ship to a line (existing flow); it earns on arrivals and bleeds maintenance + fuel as it runs and ages.
 5. When the ship is no longer worth its upkeep, the player unassigns it and scraps it to stop the drain.
 
@@ -272,7 +277,7 @@ ship's capabilities (SHB-069), engine (brand/model/mark), payload
 
 ## Open Questions
 
-- [x] Build location & spawn — building is available anytime; a new ship spawns idle at Earth (SHB-015).
+- [x] Build location & spawn — building is available anytime; a new ship is delivered idle at Earth, or at the station when its engine does not give `atmospheric` (SHB-015).
 - [x] Negative credits — operating costs may push credits into debt; no clamp, no bankruptcy in V1 (SHB-036).
 - [x] Removing aged ships — a scrap action removes an idle ship with no refund (SHB-040/041).
 - [x] Starting fleet — the player begins with one pre-built baseline ship (Chemical Mk I + Passenger size 1) since starting credits are zero (SHB-016).

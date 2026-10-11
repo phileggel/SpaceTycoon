@@ -23,16 +23,6 @@ An atmospheric shuttle cannot reach the Moon, and a deep-space ship cannot land
 on Earth: the station is where the two meet. See
 [`entities/capability.md`](entities/capability.md).
 
---------------- | ----------------------------------------------- | ------------------------------------------- |
-| `ferry` | Atmospheric ↔ low-Earth orbit | Chemical rockets, atmosphere-capable |
-| `lunar` | Earth orbit ↔ Moon orbit | High-thrust vacuum-only craft |
-| `planetar` | Inner / outer solar-system transfers | Long-range interplanetary, weeks of transit |
-| `system` | Inter-stellar (within a galactic neighbourhood) | Late-game speculative tech |
-| `intergalactic` | Inter-galaxy | Endgame |
-
-Lower tiers cannot use higher-tier routes — that's the V0 progression
-hook (you need a `lunar` ferry to reach the Moon from the station).
-
 ---
 
 ## Game vocabulary

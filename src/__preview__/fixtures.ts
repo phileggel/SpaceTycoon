@@ -134,6 +134,34 @@ const loading = (number: number): FleetShip =>
     position: [40, 0],
   });
 
+// A deep-space freighter as delivered: idle at the station, offered the Moon
+// run and told why the Earth shuttle is not for it.
+const deepSpace = (number: number): FleetShip =>
+  ship(number, {
+    engine: {
+      id: "tide-mk1",
+      brand: "Selene Drive",
+      model: "SD-1 Tide",
+      mark: "Mk I",
+      power: 2,
+      age: 0,
+    },
+    payload: { id: "freight-1", payload_type: "freight", size: 1, capacity: 10, age: 0 },
+    capabilities: ["deep-space"],
+    state: { kind: "IdleAtBody", body_id: "earth-station" },
+    activity: { kind: "idle", body_name: "Earth Space Station" },
+    position: [40, 0],
+    line_options: [
+      {
+        line_id: "earth-station-shuttle",
+        line_name: SHUTTLE,
+        eligible: false,
+        blocker: { kind: "missing-capabilities", missing: ["atmospheric"] },
+      },
+      { line_id: "station-moon-run", line_name: MOON_RUN, eligible: true, blocker: null },
+    ],
+  });
+
 const FREIGHT: FleetShip["payload"] = {
   id: "freight-1",
   payload_type: "freight",
@@ -224,6 +252,33 @@ function world(ships: FleetShip[], rest: Partial<WorldSnapshot> = {}): WorldSnap
         capabilities: ["atmospheric"],
         build_cost: 600000,
       },
+      {
+        id: "plasma-mk1",
+        brand: "Ad Astra",
+        model: "AX-3 Helios",
+        mark: "Mk I",
+        power: 3,
+        capabilities: ["atmospheric"],
+        build_cost: 800000,
+      },
+      {
+        id: "plasma-mk2",
+        brand: "Ad Astra",
+        model: "AX-3 Helios",
+        mark: "Mk II",
+        power: 4,
+        capabilities: ["atmospheric"],
+        build_cost: 1100000,
+      },
+      {
+        id: "tide-mk1",
+        brand: "Selene Drive",
+        model: "SD-1 Tide",
+        mark: "Mk I",
+        power: 2,
+        capabilities: ["deep-space"],
+        build_cost: 900000,
+      },
     ],
     payload_catalog: [
       { id: "passenger-1", payload_type: "passenger", size: 1, capacity: 10, build_cost: 170000 },
@@ -247,6 +302,14 @@ function world(ships: FleetShip[], rest: Partial<WorldSnapshot> = {}): WorldSnap
           stock: 110,
           price: 272,
           trend: "down",
+        },
+        {
+          body_id: "moon",
+          body_name: "Moon",
+          flow: { kind: "uses", per_tick: 2 },
+          stock: 0,
+          price: 400,
+          trend: "steady",
         },
       ],
       last_delivery: {
@@ -281,6 +344,8 @@ export const STATES: Record<string, PreviewState> = {
     clicks: ["main-load", "main-load-confirm"],
   },
   build: { world: MIXED, slot: EMPTY_SLOT, clicks: ["build-fab"] },
+  // A deep-space freighter just delivered at the station, beside the shuttles.
+  "deep-space": { world: world([inTransit(1), idle(2), deepSpace(3)]), slot: EMPTY_SLOT },
   // The builder with its engine list open: each engine says what it gives.
   "build-engines": {
     world: MIXED,

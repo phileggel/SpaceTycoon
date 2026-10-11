@@ -23,6 +23,7 @@ use tauri::test::MockRuntime;
 use tauri::{App, Listener, Manager};
 
 const LINE: &str = "earth-station-shuttle";
+const MOON_RUN: &str = "station-moon-run";
 /// How long, on the game's clock, a step may take before the session fails.
 const PATIENCE: Duration = Duration::from_secs(3 * 60 * 60);
 
@@ -222,6 +223,78 @@ async fn test_a_whole_game_session_plays_through() {
         "sold where it is dearer: {delivery}"
     );
 
+    // With the freighter earning, the player saves up for a deep-space
+    // freighter. It is delivered in orbit, cannot take the Earth shuttle, takes
+    // the Moon run and reaches the Moon. Whether that trip pays depends on the
+    // station holding more ice than the Moon (MKT-030), which one small
+    // freighter does not achieve (DEBT-052): the price rule on the Moon run is
+    // proven in the world's own tests, on a stocked station.
+    let lunar_cost = preview_build(app.state(), "tide-mk1".into(), "freight-1".into())
+        .await
+        .expect("the pair previews")
+        .build_cost;
+    let moon_afforded = until(&app, "a deep-space freighter can be afforded", |world| {
+        credits(world) >= lunar_cost
+    })
+    .await;
+    assert!(tick(&moon_afforded) > tick(&afforded));
+    begin_build(app.state()).expect("the build view opens");
+    build_ship(app.state(), "tide-mk1".into(), "freight-1".into())
+        .await
+        .expect("the deep-space freighter is built");
+    end_build(app.state()).expect("the build view closes");
+    let orbit = world(&app).await;
+    assert_eq!(
+        ship(&orbit, "ship3")["capabilities"],
+        serde_json::json!(["deep-space"])
+    );
+    assert_eq!(
+        ship(&orbit, "ship3")["activity"]["body_name"],
+        "Earth Space Station"
+    );
+    let offered = ship(&orbit, "ship3")["line_options"]
+        .as_array()
+        .expect("options")
+        .clone();
+    let option = |line: &str| {
+        offered
+            .iter()
+            .find(|option| option["line_id"] == line)
+            .unwrap_or_else(|| panic!("no option for {line}"))
+            .clone()
+    };
+    assert_eq!(option(LINE)["blocker"]["kind"], "missing-capabilities");
+    assert_eq!(
+        option(LINE)["blocker"]["missing"],
+        serde_json::json!(["atmospheric"])
+    );
+    assert_eq!(option(MOON_RUN)["eligible"], true);
+    assert!(
+        assign_ship_to_line(app.state(), "ship3".into(), LINE.into())
+            .await
+            .is_err(),
+        "a deep-space ship is refused the Earth shuttle"
+    );
+    assign_ship_to_line(app.state(), "ship3".into(), MOON_RUN.into())
+        .await
+        .expect("the deep-space freighter takes the Moon run");
+    let on_the_moon = until(&app, "the deep-space freighter at the Moon", |world| {
+        ship(world, "ship3")["activity"]["body_name"] == "Moon"
+    })
+    .await;
+    assert_eq!(
+        ship(&on_the_moon, "ship3")["line_name"],
+        "Station <-> Moon Run"
+    );
+    assert!(
+        on_the_moon["market"]["rows"]
+            .as_array()
+            .expect("market rows")
+            .iter()
+            .any(|row| row["body_name"] == "Moon"),
+        "the Moon trades"
+    );
+
     // The game is saved, goes on, and a load brings the saved moment back, paused.
     let saved_slot = save_game(app.state(), app.state())
         .await
@@ -245,7 +318,7 @@ async fn test_a_whole_game_session_plays_through() {
         "the saved moment, not a later one"
     );
     assert!(tick(&restored) < tick(&later));
-    assert_eq!(restored["ships"].as_array().expect("ships").len(), 2);
+    assert_eq!(restored["ships"].as_array().expect("ships").len(), 3);
     tokio::time::sleep(Duration::from_secs(5)).await;
     assert_eq!(
         tick(&world(&app).await),
@@ -288,7 +361,7 @@ async fn test_a_whole_game_session_plays_through() {
         .await
         .expect("an idle ship is scrapped");
     let end = world(&app).await;
-    assert_eq!(end["ships"].as_array().expect("ships").len(), 1);
+    assert_eq!(end["ships"].as_array().expect("ships").len(), 2);
     assert_eq!(
         ship(&end, "ship2")["line_name"],
         "Earth <-> Station Shuttle"

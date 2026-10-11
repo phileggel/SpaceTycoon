@@ -52,16 +52,22 @@ mod tests {
 
         assert_eq!(cfg.time.turnaround_ticks, 4);
         assert_eq!(cfg.economy.base_fare, 1000);
-        assert_eq!(cfg.engines.len(), 3);
+        assert_eq!(cfg.engines.len(), 5);
         assert_eq!(cfg.payloads.len(), 6);
 
         let baseline = cfg.engine("chemical-mk1").expect("baseline engine present");
         assert_eq!(baseline.power, 1);
-        // SHB-013: every catalog engine is atmospheric in V1.
-        assert!(cfg
-            .engines
-            .iter()
-            .all(|engine| engine.capabilities == [Capability::Atmospheric].into()));
+        // A mark is a stronger generation with the same capabilities.
+        let helios = cfg.engine("plasma-mk1").expect("Plasma Mk I");
+        let helios_2 = cfg.engine("plasma-mk2").expect("Plasma Mk II");
+        assert_eq!((helios_2.mark.as_str(), helios_2.power), ("Mk II", 4));
+        assert!(helios_2.power > helios.power);
+        assert_eq!(helios_2.capabilities, helios.capabilities);
+        assert_eq!(helios_2.build_cost, 1_100_000);
+        // The one engine that is not atmospheric.
+        let tide = cfg.engine("tide-mk1").expect("the deep-space engine");
+        assert_eq!(tide.capabilities, [Capability::DeepSpace].into());
+        assert_eq!((tide.power, tide.build_cost), (2, 900_000));
         let pod = cfg
             .payload("passenger-1")
             .expect("baseline payload present");

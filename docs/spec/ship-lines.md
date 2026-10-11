@@ -130,7 +130,7 @@ not author Lines.
 
 **LIN-056 — Each Line reports the capabilities it needs (backend)**: Each Line reports the capabilities it needs (LIN-055), in the order of the Capability table (ship-builder spec).
 
-**LIN-057 — A route says the capabilities it needs (backend)**: Each route declares the capabilities a ship needs to fly it — any of them, or none. Both routes of the V0 world need `atmospheric`.
+**LIN-057 — A route says the capabilities it needs (backend)**: Each route declares the capabilities a ship needs to fly it — any of them, or none. The routes between Earth and the Earth Space Station need `atmospheric`; those between the station and the Moon need `deep-space`.
 
 **LIN-058 — A game does not start on a capability outside the set (backend)**: A game does not start when a route needs, or a catalog engine gives, a capability that is not in the Capability table (ship-builder spec). A saved game is covered by SAV-023.
 

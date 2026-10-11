@@ -73,7 +73,7 @@ What the view is told about the slot.
 
 **SAV-022 — A file that is not a saved game is rejected (backend)**: A load is rejected when the file has no readable version, or, though of this build's version (SAV-021), cannot be read as a saved game.
 
-**SAV-023 — A saved game that does not hold a valid world is rejected (backend)**: A load is rejected, with the one reason SAV-022 gives, when the saved world has two bodies, routes, lines or ships with the same id; a route whose duration is zero, that needs an unknown capability or that names an unknown body; a line that breaks LIN-050, LIN-051 or LIN-053; a ship whose engine or payload is not in the catalog, that names an unknown body, route or line, or whose progress on a leg exceeds the leg; a ship still to park that is not in the world; a next-ship number that is not above the number of every ship in the world, or that has no successor; or a market or a hold that MKT-013 rejects. Nothing else about the saved world is checked.
+**SAV-023 — A saved game that does not hold a valid world is rejected (backend)**: A load is rejected, with the one reason SAV-022 gives, when the saved world has two bodies, routes, lines or ships with the same id; a route whose duration is zero, that needs an unknown capability or that names an unknown body; a line that breaks LIN-050, LIN-051 or LIN-053; a ship whose engine or payload is not in the catalog, that names an unknown body, route or line, or whose progress on a leg exceeds the leg; a ship still to park that is not in the world; a next-ship number that is not above the number of every ship in the world, or that has no successor; a market or a hold that MKT-013 rejects; or a world without a body ships are delivered at (SHB-053). Nothing else about the saved world is checked.
 
 **SAV-024 — With nothing saved, a load is rejected (backend)**: A load is rejected when the slot is empty.
 
@@ -173,4 +173,5 @@ appears, paused.
 - [x] What do ship markers do on a load? They glide from where they were shown to their saved places like after any published world (ENG-026).
 - [x] What becomes of a tick already issued when a load is asked? Applied to the running game if it comes before the replacement, dropped otherwise (SAV-026).
 - [x] Is the saved world checked for more than SAV-023 lists (a ship on a route outside its line, a ship still to park that is not in transit)? No: the list is closed.
+- [x] Is a game saved in format 2 before the Moon existed handled apart? No: format 2 was never released without the Moon, and a saved game carries its own world, so one made by a build in between loads as it was saved.
 - [x] Does the player learn which version a rejected saved game has? No: the two reasons (SAV-021, SAV-022) share one sentence.

@@ -1,7 +1,7 @@
 # Contract — Fleet
 
 > Domain: fleet
-> Last updated by: ship-lines (LIN)
+> Last updated by: ship-builder (SHB)
 
 ## Commands
 
@@ -14,7 +14,8 @@
 | `end_build`     | —                                            | `Cadence`       | `UnknownError`                                             |
 
 > `build_ship` (SHB-010/011/012/013/015) assembles one engine + one payload,
-> debits the combined build cost, and spawns the ship idle at Earth.
+> debits the combined build cost, and delivers the ship idle where its engine
+> can be: at Earth when it gives `atmospheric`, at the station otherwise.
 > `preview_build` (SHB-017) is a pure read — it derives the candidate's stats
 > and costs without creating a ship or charging credits, so it carries no
 > credit error: an unaffordable candidate is a successful preview whose
@@ -184,3 +185,4 @@ struct WorldSnapshot {
 - 2026-10-11 — `Tier` is a shared-kernel type: `Route.min_tier` and the logistics `TierTooLow` carry it too. No command and no wire string changes.
 - 2026-10-11 — `can_unassign` is false for a ship that is to park on arrival (LIN-048); `unassign_ship` still accepts it (LIN-046).
 - 2026-10-11 — Capabilities replace tiers (TODO-007): `Tier` is gone; `Capability` is declared here; `EngineSpec` gains `capabilities` and loses `tier`, `ShipEngine` loses `tier`, `ShipView` gains `capabilities` (SHB-013, SHB-018, SHB-019). No command changes.
+- 2026-10-11 — `build_ship` delivers a ship whose engine does not give `atmospheric` at the station (SHB-015). No argument, return value or error changes.

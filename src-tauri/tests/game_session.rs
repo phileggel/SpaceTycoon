@@ -26,17 +26,21 @@ const LINE: &str = "earth-station-shuttle";
 /// How long, on the game's clock, a step may take before the session fails.
 const PATIENCE: Duration = Duration::from_secs(3 * 60 * 60);
 
-/// The save slot's folder for this run, removed when the session ends,
-/// passed or failed.
-struct SaveDir(PathBuf);
+/// The folder the game keeps its data in for this run, removed when the
+/// session ends, passed or failed.
+struct DataHome(PathBuf);
 
-impl SaveDir {
+impl DataHome {
+    /// A folder of its own, named to the system as the place for app data, so
+    /// the session never reads or writes a player's saved game.
     fn new() -> Self {
-        Self(std::env::temp_dir().join(format!("spacetycoon-session-{}", std::process::id())))
+        let dir = std::env::temp_dir().join(format!("spacetycoon-session-{}", std::process::id()));
+        std::env::set_var("XDG_DATA_HOME", &dir);
+        Self(dir)
     }
 }
 
-impl Drop for SaveDir {
+impl Drop for DataHome {
     fn drop(&mut self) {
         let _ = std::fs::remove_dir_all(&self.0);
     }
@@ -47,11 +51,16 @@ impl Drop for SaveDir {
 /// `async_runtime::set` may be called once in a process, and the runtime it
 /// names ends with its test: this file holds one test. Another session goes in
 /// a file of its own, which cargo runs as its own process.
-fn boot(save_dir: &SaveDir) -> App<MockRuntime> {
+fn boot(data_home: &DataHome) -> App<MockRuntime> {
     tauri::async_runtime::set(tokio::runtime::Handle::current());
     let world = tick_world::load_initial_world().expect("the starting world loads");
     let app = tauri::test::mock_app();
-    spacetycoon_lib::start_engine(app.handle(), world, save_dir.0.clone());
+    let save_dir = app.path().app_data_dir().expect("the app data folder");
+    assert!(
+        save_dir.starts_with(&data_home.0),
+        "the session would save in {save_dir:?}, outside its own folder"
+    );
+    spacetycoon_lib::start_engine(app.handle(), world).expect("the engine starts");
     app
 }
 
@@ -100,8 +109,8 @@ async fn until(app: &App<MockRuntime>, what: &str, reached: impl Fn(&Value) -> b
 
 #[tokio::test(start_paused = true)]
 async fn test_a_whole_game_session_plays_through() {
-    let save_dir = SaveDir::new();
-    let app = boot(&save_dir);
+    let data_home = DataHome::new();
+    let app = boot(&data_home);
     // Every world the looper publishes reaches the interface as an event.
     let published = Arc::new(AtomicU64::new(0));
     let counter = Arc::clone(&published);

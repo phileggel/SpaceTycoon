@@ -30,12 +30,7 @@ pub fn run() {
 
     tauri::Builder::default()
         .invoke_handler(builder.invoke_handler())
-        .setup(move |app| {
-            use tauri::Manager;
-            // The save slot lives in the app data folder (SAV-010).
-            start_engine(app.handle(), world, app.path().app_data_dir()?);
-            Ok(())
-        })
+        .setup(move |app| Ok(start_engine(app.handle(), world)?))
         .run(tauri::generate_context!())
         .expect("error while running tauri application");
 }
@@ -44,31 +39,31 @@ pub fn run() {
 /// ticker (scheduler), wired by a speed channel and started paused; the bridge
 /// that forwards each world the looper publishes to the `world-updated` event,
 /// so the renderer consumes one ordered stream (ENG-014); and the two states
-/// the commands take, the save slot living in `save_dir`.
+/// the commands take, the save slot living in the app data folder (SAV-010).
 ///
 /// The one wiring of the backend: `run` calls it, and so does the game session
 /// in `tests/`, so what is tested is what ships.
 pub fn start_engine<R: tauri::Runtime>(
     app: &tauri::AppHandle<R>,
     world: use_cases::tick_world::World,
-    save_dir: std::path::PathBuf,
-) {
+) -> tauri::Result<()> {
     use tauri::{Emitter, Manager};
+    use use_cases::tick_world::SpeedControl;
 
-    let (speed_tx, speed_rx) =
-        tokio::sync::watch::channel(use_cases::tick_world::SpeedControl::default());
+    let save_dir = app.path().app_data_dir()?;
+
+    let (speed_tx, speed_rx) = tokio::sync::watch::channel(SpeedControl::default());
     let (cmd_tx, mut world_rx) = use_cases::tick_world::spawn(world, speed_rx.clone());
     let tick_rates = shared::infrastructure::scheduler::load_tick_rates();
     shared::infrastructure::scheduler::spawn(cmd_tx.clone(), speed_rx, tick_rates);
 
     let handle = app.clone();
     tauri::async_runtime::spawn(async move {
-        loop {
+        let starting = world_rx.borrow_and_update().clone();
+        let _ = handle.emit("world-updated", starting);
+        while world_rx.changed().await.is_ok() {
             let snapshot = world_rx.borrow_and_update().clone();
             let _ = handle.emit("world-updated", snapshot);
-            if world_rx.changed().await.is_err() {
-                break;
-            }
         }
     });
 
@@ -76,4 +71,5 @@ pub fn start_engine<R: tauri::Runtime>(
         cmd_tx, speed_tx, tick_rates,
     ));
     app.manage(use_cases::shared::GamePersistence::new(save_dir));
+    Ok(())
 }

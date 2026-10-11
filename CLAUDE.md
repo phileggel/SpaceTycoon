@@ -117,16 +117,17 @@ recorded there.
   (`frontend-rules.md`, `i18n-rules.md`, `frontend-visual-proof.md`), E2E
   (`e2e-rules.md`), any test (`test_convention.md`), domain modeling (`docs/codex/`,
   `docs/repo-layout.md`). They apply except where `docs/repo-layout.md` tightens them.
-- **After completing**, update the source docs in the same pull request: the spec rules
-  (+ `spec-reviewer`), the contract (+ `contract-reviewer`), `ARCHITECTURE.md` when a
-  module appears. `ARCHITECTURE.md` § Convention deviations lists what is knowingly
-  off-gold; do not fix those piecemeal.
+- **Spec rules come first**: written and passed through `spec-reviewer` before the
+  tests and the code (`docs/workflow.md` § 3).
+- **After completing**, update the source docs in the same pull request: the contract
+  (+ `contract-reviewer`), `ARCHITECTURE.md` when a module appears. `ARCHITECTURE.md`
+  § Convention deviations lists what is knowingly off-gold; do not fix those piecemeal.
 - **Skills, agents, scripts and hooks**: `docs/agentic-setup.md` says what each one is
   for and what it must never do.
 - **Agents**: the reviewer lanes in `docs/workflow.md` § 7, run locally until no 🔴;
-  `reviewer-security` in `release-sweep` mode before a release; `spec-checker` before
-  closing an entry with spec rules; `spec-reviewer` / `contract-reviewer` /
-  `adr-reviewer` when those documents change.
+  `reviewer-security` in `release-sweep` mode before a release; `spec-reviewer` on
+  the draft of the rules; `spec-checker` before closing an entry with spec rules;
+  `contract-reviewer` / `adr-reviewer` when those documents change.
 - **Task tracking**: `TaskCreate` / `TaskUpdate` for any task of more than one file or
   step.
 

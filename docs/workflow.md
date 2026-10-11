@@ -97,11 +97,20 @@ waits on the owner.
    Branch `<type>/todo-NNN-slug`, `<type>/debt-NNN-slug` or `<type>/slug` off a fresh
    `main`, where `<type>` is the commit type the change will carry.
 2. **Screenshot first** (§ 4) for anything the player sees.
-3. **Acceptance first.** Each Done-when clause becomes a failing test: Rust for logic,
-   Vitest for rendering. Test names carry the entry id or the spec rule. A new business
-   rule goes into `docs/spec/<feature>.md` in the same commit (`/spec-writer` for a new
-   feature); a new or changed command updates `docs/contracts/<domain>-contract.md`
-   (`/contract`). Confirm red.
+3. **Rules first, then acceptance.** An entry that needs business rules gets them
+   before any test, in `docs/spec/<feature>.md` (`/spec-writer` for a new feature):
+   - one behaviour per rule;
+   - a backend rule behind every figure a frontend rule shows;
+   - every rule of another spec that this one changes is amended in the same commit,
+     and listed;
+   - ids are final before code cites them;
+   - the entity table lists every persisted field.
+
+   `spec-reviewer` runs once on that draft. Then each Done-when clause becomes a
+   failing test: Rust for logic, Vitest for rendering. Test names carry the entry id or
+   the spec rule. A new or changed command updates
+   `docs/contracts/<domain>-contract.md` (`/contract`). Confirm red.
+
 4. **Implement** to green, the right way (§ 6).
 5. **Self-check:** `just check-full`.
 6. **Self-review:** the reviewer agents the diff needs (§ 7), run locally, again on the
@@ -184,8 +193,9 @@ remains. The lanes follow the paths the branch touches:
 | `e2e/**/*.test.ts`                                                 | `reviewer-e2e`                        |
 | documentation only                                                 | none                                  |
 
-Also: `spec-reviewer` / `contract-reviewer` / `adr-reviewer` when those documents
-change, `spec-checker` before closing an entry that carries spec rules.
+Also: `spec-reviewer` on the draft of the rules, before the code (§ 3);
+`contract-reviewer` / `adr-reviewer` when those documents change; `spec-checker` before
+closing an entry that carries spec rules.
 
 Every finding is graded with `/review-triage` and the outcome recorded in the pull
 request body:

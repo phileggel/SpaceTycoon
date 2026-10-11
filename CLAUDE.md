@@ -135,8 +135,9 @@ recorded there.
 
 - `just dev` · `just check` (lint, format) · `just check-full` (tests, build, lint) ·
   `just format` · `just generate-types` · `just coverage`.
-- Inner loop: `just test-rust [filter]` · `just test-fe [path]` · `just visual-proof
-[states]` (the committed preview, state by state).
+- Inner loop: `just test-rust [filter]` · `just test-fe [path]` · `just visual-proof [states]`
+  (the committed preview, state by state) · `just e2e` (the built game, driven through its
+  real window).
 - `just arch-check` (A1: no game decision in the interface; `--write-allowlist` only
   lowers the frozen counts) · `just rule-homes` (one home per rule ID, one line per
   piece of the setup) · `just test-scripts`.

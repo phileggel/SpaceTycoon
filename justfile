@@ -41,6 +41,11 @@ test-fe *PATHS:
 visual-proof *STATES:
     node scripts/visual-proof-capture.mjs {{STATES}}
 
+# Build the game and drive it through its real window (e2e/**/*.test.ts), on a virtual display.
+# Needs tauri-driver (`cargo install tauri-driver`), webkit2gtk-driver and xvfb; not part of check-full: CI runs it.
+e2e:
+    npm run test:e2e:ci
+
 # Auto-fix formatting and linting
 format:
     cd src-tauri && cargo fmt

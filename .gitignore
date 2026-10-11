@@ -18,3 +18,4 @@ coverage/
 # /review-triage (see docs/workflow.md § Reviewer reports). Never committed.
 .review/
 screenshots/.console-errors.json
+e2e/.logs/

@@ -154,6 +154,12 @@ need for it, not before.
 - **CI on every pull request** (`.github/workflows/quality.yml`) — commit hygiene,
   frontend quality and coverage, backend quality and coverage. Scripts only: no agent
   runs in CI.
+- **The game is played, not only tested in parts** — `src-tauri/tests/game_session.rs`
+  plays a whole session against the real backend on a fast-forwarded clock, and
+  `just e2e` (`e2e/`, `wdio.conf.ts`) launches the built game and drives its real window
+  through WebDriver; both run in CI. `just e2e` needs a built game and a display, so
+  it is not part of `check-full`: `just merge` waits for its CI job. The owner does not
+  test: that the game runs is proven here.
 - **A change that is Markdown only** (`scripts/docs-only.py`) runs lint, format and rule
   homes, in `pre-push` and in CI, and skips the tests, the build and the coverage: none
   of them reads a document.

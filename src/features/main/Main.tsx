@@ -80,13 +80,15 @@ export function Main() {
         <div className="flex items-stretch gap-3">
           <div className="rounded border border-accent/40 px-4 py-2 text-right">
             <p className="text-xs uppercase text-slate-400">{t("main.credits.label")}</p>
-            <p className="text-2xl font-bold text-accent">
+            <p id="main-credits" className="text-2xl font-bold text-accent">
               {world ? formatCredits(world.credits) : "-"}
             </p>
           </div>
           <div className="rounded border border-accent/40 px-4 py-2 text-right">
             <p className="text-xs uppercase text-slate-400">{t("main.tick.label")}</p>
-            <p className="text-2xl font-bold text-accent">{world?.tick ?? "-"}</p>
+            <p id="main-tick" className="text-2xl font-bold text-accent">
+              {world?.tick ?? "-"}
+            </p>
           </div>
           {speeds.length > 0 && (
             <div
@@ -304,6 +306,7 @@ export function Main() {
                         </div>
                         <div className="h-3 border border-white/10 bg-black/30">
                           <div
+                            id={`main-ship-progress-${ship.id}`}
                             data-testid={`main-ship-progress-${ship.id}`}
                             className="h-full bg-accent"
                             style={{ width: `${ship.leg_progress_percent}%` }}

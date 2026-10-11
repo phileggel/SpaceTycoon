@@ -26,7 +26,7 @@ SpaceTycoon/
 ├── scripts/               # quality, release and review helpers
 ├── .claude/               # agents + skills
 ├── .githooks/             # commit-msg, pre-commit, pre-push
-├── tests-e2e/             # WebDriverIO E2E (deferred past V0)
+├── e2e/                   # WebDriverIO E2E: the built game through its window
 ├── CLAUDE.md
 ├── justfile
 ├── package.json
@@ -301,7 +301,7 @@ src-tauri/
 src/features/{feat}/{subfeat}/{subfeat}.test.tsx  # vitest + testing-library/react
 ```
 
-E2E (`tests-e2e/`) deferred past V0.
+E2E lives in `e2e/` (`wdio.conf.ts`, `just e2e`): the built game driven through its real window.
 
 ---
 

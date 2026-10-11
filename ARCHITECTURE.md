@@ -165,6 +165,10 @@ these commands — the real scheduler on a fast-forwarded clock, the real save
 file — and reads every answer as its wire JSON: start, assign, pick a
 speed, earn, build, deliver, save, load, unassign, scrap.
 
+`e2e/session.test.ts` (`wdio.conf.ts`, `just e2e`) is the same idea one level up:
+the built game is launched and driven through its real window by WebDriver, with
+its data folder pointed at a temporary one.
+
 `get_world_snapshot` returns the full `WorldSnapshot` — the world (tick,
 credits, bodies, routes, **ships** with resolved engine/payload/age,
 **lines**, engine/payload catalogs, the **market**), each idle ship with

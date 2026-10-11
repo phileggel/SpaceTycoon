@@ -183,6 +183,54 @@ jobs:
           flags: frontend
           fail_ci_if_error: false
 
+  e2e:
+    name: E2E — the built game through its window
+    needs: changes
+    if: needs.changes.outputs.docs_only != 'true'
+    runs-on: ubuntu-latest
+    # A cold run builds the game and tauri-driver from nothing.
+    timeout-minutes: 40
+    permissions:
+      contents: read
+    env:
+      CARGO_INCREMENTAL: "0"
+      RUSTFLAGS: "-C debuginfo=0"
+    steps:
+      - name: Checkout
+        uses: actions/checkout@df4cb1c069e1874edd31b4311f1884172cec0e10 # v6.0.3
+      - name: Install Linux dependencies
+        # webkit2gtk-driver provides WebKitWebDriver, which tauri-driver drives;
+        # xvfb is the display the window opens on.
+        run: |
+          sudo apt-get update
+          sudo apt-get install -y libwebkit2gtk-4.1-dev libappindicator3-dev librsvg2-dev patchelf webkit2gtk-driver xvfb
+      - name: Setup Rust
+        uses: dtolnay/rust-toolchain@stable
+      - name: Cache Rust
+        uses: Swatinem/rust-cache@c19371144df3bb44fab255c43d04cbc2ab54d1c4 # v2.9.1
+        with:
+          workspaces: src-tauri
+          prefix-key: linux-rust-e2e
+      - name: Setup Node.js
+        uses: actions/setup-node@48b55a011bda9f5d6aeb4c2d9c7362e8dae4041e # v6.4.0
+        with:
+          node-version: 22
+          cache: npm
+      - name: Install dependencies
+        run: npm ci
+      - name: Install tauri-driver
+        # The version the suite is run with locally; kept by the Rust cache.
+        run: command -v tauri-driver || cargo install tauri-driver@2.1.0 --locked
+      - name: Build the game and play a session in its window
+        run: npm run test:e2e:ci
+      - name: Keep the run's logs when it fails
+        if: failure()
+        uses: actions/upload-artifact@043fb46d1a93c77aae656e7c1c64a875d1fc6a0a # v7.0.1
+        with:
+          name: e2e-logs
+          path: e2e/.logs
+          if-no-files-found: ignore
+
   backend:
     name: Backend — quality + coverage
     needs: changes

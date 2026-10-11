@@ -10,7 +10,7 @@ defined now … economic rules need to be defined later".
 Part of the same economy: a ship that is both atmospheric and deep space (TODO-007) may
 exist at a higher price, with upkeep too high to be worth it on the Moon run alone; what
 makes it worth having is better passenger pay — one ship from Earth to the Moon, with no
-change at the station.
+change at the station — or a specific payload that needs such a ship.
 
 **User value:** where a ship carries passengers matters: a longer, rarer trip pays more
 and costs more, and the player chooses lines and ships for it.

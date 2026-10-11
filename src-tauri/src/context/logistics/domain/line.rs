@@ -1,4 +1,5 @@
 use crate::context::cartography::Route;
+use crate::shared::domain::Tier;
 
 /// A fixed, ordered, cyclic sequence of routes that a ship traverses
 /// repeatedly. Reference data in V0 — players assign ships to Lines
@@ -83,18 +84,12 @@ impl Line {
     /// The line's required tier: the highest `min_tier` across all its legs
     /// (LIN-012/051). Panics if routes are missing; call only after a
     /// successful `validate`.
-    pub fn required_tier<'a>(&self, all_routes: &'a [Route]) -> &'a str {
-        const TIERS: &[&str] = &["ferry", "lunar", "planetar", "system", "intergalactic"];
+    pub fn required_tier(&self, all_routes: &[Route]) -> Tier {
         self.route_ids
             .iter()
             .filter_map(|rid| all_routes.iter().find(|r| &r.id == rid))
-            .max_by_key(|r| {
-                TIERS
-                    .iter()
-                    .position(|t| *t == r.min_tier.as_str())
-                    .unwrap_or(0)
-            })
-            .map(|r| r.min_tier.as_str())
+            .map(|r| r.min_tier)
+            .max()
             .expect("route validated at load")
     }
 }
@@ -114,7 +109,7 @@ mod tests {
                 from_body_id: "earth".to_string(),
                 to_body_id: "earth-station".to_string(),
                 duration_ticks: 5,
-                min_tier: "ferry".to_string(),
+                min_tier: Tier::Ferry,
             },
             Route {
                 id: "station-to-earth".to_string(),
@@ -122,7 +117,7 @@ mod tests {
                 from_body_id: "earth-station".to_string(),
                 to_body_id: "earth".to_string(),
                 duration_ticks: 5,
-                min_tier: "ferry".to_string(),
+                min_tier: Tier::Ferry,
             },
         ]
     }
@@ -135,7 +130,7 @@ mod tests {
             from_body_id: "earth-station".to_string(),
             to_body_id: "moon".to_string(),
             duration_ticks: 15,
-            min_tier: "lunar".to_string(),
+            min_tier: Tier::Lunar,
         });
         routes.push(Route {
             id: "moon-to-earth".to_string(),
@@ -143,7 +138,7 @@ mod tests {
             from_body_id: "moon".to_string(),
             to_body_id: "earth".to_string(),
             duration_ticks: 15,
-            min_tier: "lunar".to_string(),
+            min_tier: Tier::Lunar,
         });
         routes
     }
@@ -235,7 +230,7 @@ mod tests {
             from_body_id: "earth".to_string(),
             to_body_id: "nowhere-land".to_string(),
             duration_ticks: 1,
-            min_tier: "ferry".to_string(),
+            min_tier: Tier::Ferry,
         });
         let line = Line {
             id: "open".to_string(),
@@ -270,7 +265,7 @@ mod tests {
         let ferry_line = valid_ferry_line();
         assert_eq!(
             ferry_line.required_tier(&ferry_routes),
-            "ferry",
+            Tier::Ferry,
             "all-ferry line required_tier must be 'ferry'"
         );
 
@@ -290,7 +285,7 @@ mod tests {
             .expect("mixed line must be valid");
         assert_eq!(
             mixed_line.required_tier(&mixed_routes),
-            "lunar",
+            Tier::Lunar,
             "line with a lunar leg must require 'lunar' tier"
         );
     }

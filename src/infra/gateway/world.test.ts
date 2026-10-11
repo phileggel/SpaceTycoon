@@ -144,7 +144,7 @@ describe("world gateway", () => {
   it("assignShipToLine throws on TierTooLow error result", async () => {
     vi.mocked(commands.assignShipToLine).mockResolvedValue({
       status: "error",
-      error: { code: "TierTooLow", ship_class: "ferry", required_tier: "freighter" },
+      error: { code: "TierTooLow", ship_class: "ferry", required_tier: "lunar" },
     });
 
     await expect(gateway.assignShipToLine("ship1", "line-alpha")).rejects.toThrow();

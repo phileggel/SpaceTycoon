@@ -17,7 +17,7 @@ pub fn load_balance() -> Result<BalanceConfig> {
 #[cfg(test)]
 mod tests {
     use super::*;
-    use crate::context::fleet::domain::Tier;
+    use crate::shared::domain::Tier;
 
     // The wire form of `Tier` must be its lowercase label (consumed by the FE
     // and the route/config strings). Asserted here in infrastructure because

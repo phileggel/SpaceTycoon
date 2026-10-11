@@ -1,7 +1,7 @@
 use serde::{Deserialize, Serialize};
 
 use super::config::EconomyConfig;
-use super::tier::Tier;
+use crate::shared::domain::Tier;
 
 /// A catalog engine — fixed reference data loaded from configuration
 /// (SHB-014). Doubles as the wire catalog entry the builder lists (SHB-060).

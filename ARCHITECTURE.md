@@ -44,10 +44,11 @@ What works end-to-end:
 - Tier ladder `ferry < lunar < …`: a line's required tier is the highest
   `min_tier` across its legs. The shipped line is ferry-only.
 
-The `fleet` BC (Ship aggregate, build/scrap, `FleetError`, the `Tier`
-enum, and the balance-driven operating economy) and `logistics` (the
-`Line` aggregate + `LogisticsError`) are both populated, with a
-`TickWorldError` use-case composite at the command boundary. World state
+The `fleet` BC (Ship aggregate, build/scrap, `FleetError`, and the
+balance-driven operating economy) and `logistics` (the `Line` aggregate +
+`LogisticsError`) are both populated, with a `TickWorldError` use-case
+composite at the command boundary. The `Tier` enum they and `cartography`
+share sits in the shared kernel (`shared/domain/`). World state
 is owned by a single actor task fed by a FIFO command queue (no lock).
 
 The ship builder ships end-to-end: the `shipyard` feature's inline
@@ -76,7 +77,7 @@ src-tauri/src/
 ├── main.rs                             # entry point
 ├── shared/
 │   ├── application/mod.rs              # empty (placeholder)
-│   ├── domain/mod.rs                   # empty (Shared Kernel reserved)
+│   ├── domain/tier.rs                  # Shared Kernel: Tier, the capability ladder (fleet, cartography, logistics)
 │   ├── infrastructure/
 │   │   ├── persistence.rs             # file primitives: atomic replace, size-capped read
 │   │   ├── scheduler.rs               # the ticker — interval enqueues AdvanceTick at SimSpeed cadence
@@ -97,7 +98,7 @@ src-tauri/src/
 │   │   │   └── mod.rs
 │   │   └── mod.rs                      # re-exports Credits, Market, PriceRule, Cargo, Trend
 │   ├── fleet/                          # ★ Ship aggregate + build/scrap + balance
-│   │   ├── domain/                     # tier, engine, payload, ship, config (pure)
+│   │   ├── domain/                     # engine, payload, ship, config (pure)
 │   │   ├── application/error.rs        # FleetError (build/scrap typed errors)
 │   │   ├── infrastructure/            # balance_loader (serde_json → BalanceConfig)
 │   │   └── mod.rs                      # re-exports Ship, ShipView, BalanceConfig, …
@@ -127,8 +128,8 @@ src-tauri/src/
 ### Where domain types currently live
 
 Cartography and fleet are both migrated. `Ship` + `ShipState` now live in
-`context/fleet/domain/` (with the `Tier` enum, `Engine`/`Payload` catalog
-specs, and the pure economy formulas). `World` stays in `use_cases/` as the
+`context/fleet/domain/` (with the `Engine`/`Payload` catalog specs and the
+pure economy formulas). `World` stays in `use_cases/` as the
 cross-BC aggregator that imports `fleet` + `cartography` + `logistics` and
 bridges fleet's `i64` money to economy's `Credits`.
 
@@ -367,7 +368,6 @@ matching spec runs.
 | Deviation                                                                                                          | Gold target                                                                    | Trigger to fix                                            |
 | ------------------------------------------------------------------------------------------------------------------ | ------------------------------------------------------------------------------ | --------------------------------------------------------- |
 | The gateway throws the typed refusal (`CommandRefused`); the refusal presenter lives in `infra/gateway/refusal.ts` | F27: the gateway returns `Result`, the presenter sits in `shared/presenter.ts` | A second gateway, or a refusal a view must branch on      |
-| `LogisticsError::TierTooLow` carries `tier` as `String`, not `fleet::Tier`                                         | `Tier` lives in `shared/domain/` (shared kernel)                               | DEBT-003                                                  |
 | `TimeConfig`, `EconomyConfig` and `MarketConfig` (the economy's own price figures) live in fleet's `BalanceConfig` | Scheduler/economy config in `shared/domain/`                                   | The second resource, which reshapes `MarketConfig` anyway |
 
 The fleet bounded context, `Ship`/`ShipState` migration, and the `Tier`

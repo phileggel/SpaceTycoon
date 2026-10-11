@@ -2,9 +2,10 @@ use crate::context::cartography::{Body, Route};
 use crate::context::economy::Credits;
 use crate::context::fleet::{
     BuildBlocker, BuildPreview, EngineSpec, FleetError, PayloadSpec, PayloadType, ShipEngine,
-    ShipPayload, ShipState, ShipView, Tier,
+    ShipPayload, ShipState, ShipView,
 };
 use crate::context::logistics::{EligibilityBlocker, Line, LineEligibility, LogisticsError};
+use crate::shared::domain::Tier;
 use crate::use_cases::shared::{SaveGameError, SaveSlot};
 use crate::use_cases::tick_world::{
     self, FleetShip, LineCard, SimSpeed, TickWorldError, WorldSnapshot,

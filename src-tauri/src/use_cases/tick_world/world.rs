@@ -8,18 +8,13 @@ use crate::context::economy::{Cargo, Credits, Market, PriceRule, Trend};
 use crate::context::fleet::{
     engine_fuel, engine_maintenance, load_balance, payload_maintenance, payload_revenue, speed,
     transit_ticks, BalanceConfig, BuildBlocker, BuildPreview, EngineSpec, FleetError, PayloadSpec,
-    PayloadType, Ship, ShipEngine, ShipPayload, ShipState, ShipView, Tier,
+    PayloadType, Ship, ShipEngine, ShipPayload, ShipState, ShipView,
 };
 use crate::context::logistics::{EligibilityBlocker, Line, LineEligibility, LogisticsError};
+use crate::shared::domain::Tier;
 
 /// The body a freshly built ship is placed at (SHB-015).
 const HOME_BODY_ID: &str = "earth";
-
-/// Rank of a route `min_tier` string in the low→high ladder, or `None` for an
-/// unknown tier (turned into a load-time diagnostic by `validate`).
-fn tier_rank_of(min_tier: &str) -> Option<u8> {
-    Tier::from_label(min_tier).map(Tier::rank)
-}
 
 #[derive(Debug, Clone, Deserialize, Serialize, PartialEq, specta::Type)]
 pub struct World {
@@ -280,12 +275,11 @@ impl World {
 
         // Tier (LIN-012): the ship's engine tier must satisfy the line.
         let required_tier = line.required_tier(&self.routes);
-        let required_rank = tier_rank_of(required_tier).expect("route tier validated at boot");
         let ship_tier = self.ship_tier(ship);
-        if ship_tier.rank() < required_rank {
+        if ship_tier < required_tier {
             return Err(LogisticsError::TierTooLow {
-                ship_class: ship_tier.label().to_string(),
-                required_tier: required_tier.to_string(),
+                ship_class: ship_tier,
+                required_tier,
             });
         }
 
@@ -903,12 +897,11 @@ impl World {
         line: &Line,
     ) -> Option<EligibilityBlocker> {
         let required_tier = line.required_tier(&self.routes);
-        let required_rank = tier_rank_of(required_tier).expect("route tier validated at boot");
         let ship_tier = self.ship_tier(ship);
-        if ship_tier.rank() < required_rank {
+        if ship_tier < required_tier {
             return Some(EligibilityBlocker::TierTooLow {
-                ship_class: ship_tier.label().to_string(),
-                required_tier: required_tier.to_string(),
+                ship_class: ship_tier,
+                required_tier,
             });
         }
         if self.outgoing_leg(line, body_id).is_some() {
@@ -988,13 +981,6 @@ impl World {
         for route in &self.routes {
             if route.duration_ticks == 0 {
                 bail!("route {} must have a positive duration", route.id);
-            }
-            if tier_rank_of(&route.min_tier).is_none() {
-                bail!(
-                    "route {} declares unknown min_tier '{}'",
-                    route.id,
-                    route.min_tier
-                );
             }
             if !self.bodies.iter().any(|body| body.id == route.from_body_id) {
                 bail!(
@@ -1091,7 +1077,7 @@ impl World {
 
 #[cfg(test)]
 mod lin_tests {
-    use super::{Credits, FleetShip, ShipState, World};
+    use super::{Credits, FleetShip, ShipState, Tier, World};
     use crate::context::logistics::{EligibilityBlocker, LineEligibility, LogisticsError};
 
     // A valid 2-leg Earth ↔ Station ferry line; ship1 = baseline build
@@ -1217,8 +1203,10 @@ mod lin_tests {
         assert!(
             matches!(
                 err,
-                LogisticsError::TierTooLow { ref ship_class, ref required_tier }
-                if ship_class == "ferry" && required_tier == "lunar"
+                LogisticsError::TierTooLow {
+                    ship_class: Tier::Ferry,
+                    required_tier: Tier::Lunar
+                }
             ),
             "expected TierTooLow{{ferry, lunar}}, got: {err:?}"
         );
@@ -1621,8 +1609,10 @@ mod lin_tests {
         assert!(
             matches!(
                 option.blocker,
-                Some(EligibilityBlocker::TierTooLow { ref ship_class, ref required_tier })
-                if ship_class == "ferry" && required_tier == "lunar"
+                Some(EligibilityBlocker::TierTooLow {
+                    ship_class: Tier::Ferry,
+                    required_tier: Tier::Lunar
+                })
             ),
             "got: {:?}",
             option.blocker
@@ -1804,6 +1794,15 @@ mod lin_tests {
         let err = World::from_seed_json(SEED_BAD_ENGINE)
             .expect_err("unknown engine id must be rejected at load");
         assert!(err.to_string().contains("warp-core"), "got: {err}");
+    }
+
+    // DEBT-003: a route's tier is typed, so one outside the ladder never loads.
+    #[test]
+    fn test_from_seed_json_rejects_unknown_route_tier() {
+        let seed = SEED_WITH_LINE.replacen(r#""min_tier": "ferry""#, r#""min_tier": "warp""#, 1);
+        assert_ne!(seed, SEED_WITH_LINE);
+        let err = World::from_seed_json(&seed).expect_err("unknown tier must be rejected at load");
+        assert!(format!("{err:#}").contains("warp"), "got: {err:#}");
     }
 
     #[test]
@@ -2467,10 +2466,6 @@ mod save_tests {
             (
                 "must have a positive duration",
                 Box::new(|world| world.routes[0].duration_ticks = 0),
-            ),
-            (
-                "unknown min_tier",
-                Box::new(|world| world.routes[0].min_tier = "warp".into()),
             ),
             (
                 "references unknown from body",

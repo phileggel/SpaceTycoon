@@ -3,6 +3,8 @@
 //! rejection reasons of `assign_ship_to_line` for an idle ship, so a disabled
 //! button's reason always matches the error a click would have produced.
 
+use crate::shared::domain::Tier;
+
 /// Why a ship cannot be assigned to a line. `None`-as-eligible is
 /// expressed by `LineEligibility.blocker == None` (no sentinel variant).
 /// Serialized with a `kind` tag in kebab-case so the FE narrows on
@@ -12,8 +14,8 @@
 pub enum EligibilityBlocker {
     /// Ship's class tier is below the line's required tier (LIN-012).
     TierTooLow {
-        ship_class: String,
-        required_tier: String,
+        ship_class: Tier,
+        required_tier: Tier,
     },
     /// Ship's current body is not one of the line's stops (LIN-014).
     ShipNotAtLineStop {

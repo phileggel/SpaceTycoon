@@ -78,7 +78,7 @@ struct ShipView {
 
 // Fitted engine as the view renders it (SHB-062): catalog display fields +
 // in-service age. `tier` is the route tier the engine qualifies the ship for
-// (SHB-013) — the fleet `Tier` value object that supersedes today's tier strings.
+// (SHB-013).
 struct ShipEngine {
     id: EngineId,
     brand: String,
@@ -104,8 +104,9 @@ enum PayloadType {
 }
 
 // Route tier an engine qualifies a ship for (SHB-013), ordered low → high.
-// The fleet `Tier` value object that supersedes the tier strings logistics
-// uses today (see note below). V1 populates only `Ferry`.
+// A shared-kernel type (`shared/domain`): cartography asks it of a route and
+// logistics reports it in `TierTooLow`. V1 populates only `Ferry`.
+// Wire: lowercase (`"ferry"`, `"lunar"`, `"planetar"`, `"system"`, `"intergalactic"`).
 enum Tier {
     Ferry,
     Lunar,
@@ -166,13 +167,6 @@ struct WorldSnapshot {
 > `build_ship` / `scrap_ship` return the full updated `WorldSnapshot` (the
 > player's credits, fleet, and catalogs in one projection), matching every
 > other mutating command in the project.
->
-> **Cross-contract reconciliation**: introducing `Tier` as an enum supersedes
-> the tier `String`s in the logistics contract
-> (`EligibilityBlocker::TierTooLow { ship_class, required_tier }`). Since
-> SHB-013 has the engine's tier feed LIN-012 eligibility, the logistics
-> contract must adopt `Tier` in lockstep when this lands — tracked with the
-> LIN amendment work noted in the SHB spec.
 
 ## Events
 
@@ -190,3 +184,4 @@ struct WorldSnapshot {
 - 2026-10-04 — `ShipView` gains `leg_progress_percent` (LIN-026): the progress bar shows the backend's figure (LIN-061).
 - 2026-10-04 — `begin_build` and `end_build` answer a `Cadence` — the speed with its tick period (ENG-032) — so the map paces ship markers on the backend's figure (ENG-027).
 - 2026-10-04 — `Cadence` gains `speeds` (ENG-034): the speed control lists what the backend sends.
+- 2026-10-11 — `Tier` is a shared-kernel type: `Route.min_tier` and the logistics `TierTooLow` carry it too. No command and no wire string changes.

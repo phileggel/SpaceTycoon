@@ -1,3 +1,5 @@
+use crate::shared::domain::Tier;
+
 /// Typed error enum for the `logistics` bounded context (error-model.md).
 /// Every variant the BC can raise — aggregate-invariant violations and
 /// service-layer lookup/state errors — live flat in this single enum.
@@ -27,8 +29,8 @@ pub enum LogisticsError {
     /// Ship's class tier is below the line's required tier (LIN-012).
     #[error("ship class {ship_class} is below the required tier {required_tier}")]
     TierTooLow {
-        ship_class: String,
-        required_tier: String,
+        ship_class: Tier,
+        required_tier: Tier,
     },
 
     /// Attempt to unassign a ship that is not assigned to any line (LIN-043).
@@ -78,8 +80,8 @@ mod tests {
 
         assert_eq!(
             to_value(LogisticsError::TierTooLow {
-                ship_class: "ferry".into(),
-                required_tier: "lunar".into()
+                ship_class: Tier::Ferry,
+                required_tier: Tier::Lunar
             })
             .unwrap(),
             json!({ "code": "TierTooLow", "ship_class": "ferry", "required_tier": "lunar" })

@@ -181,10 +181,9 @@ export type Cadence = { speed: SimSpeed; tick_period_ms: number | null;
  */
 speeds: SimSpeed[] }
 /**
- * Monetary value the player accumulates. V0 newtype over `i64` —
- * negative values are not produced today (no spending surface) but
- * the underlying type leaves room for future deductions before a
- * `Wallet` aggregate or non-negative invariant is introduced.
+ * Monetary value the player accumulates: whole credits over an `i64`. The
+ * balance may go below zero — operating costs can leave the player in debt
+ * (SHB-036).
  */
 export type Credits = number
 /**
@@ -202,7 +201,7 @@ export type EligibilityBlocker =
 /**
  * Ship's class tier is below the line's required tier (LIN-012).
  */
-{ kind: "tier-too-low"; ship_class: string; required_tier: string } | 
+{ kind: "tier-too-low"; ship_class: Tier; required_tier: Tier } | 
 /**
  * Ship's current body is not one of the line's stops (LIN-014).
  */
@@ -347,7 +346,7 @@ export type LogisticsError = { code: "ShipNotFound"; ship_id: string } | { code:
 /**
  * Ship's class tier is below the line's required tier (LIN-012).
  */
-{ code: "TierTooLow"; ship_class: string; required_tier: string } | 
+{ code: "TierTooLow"; ship_class: Tier; required_tier: Tier } | 
 /**
  * Attempt to unassign a ship that is not assigned to any line (LIN-043).
  */
@@ -381,10 +380,9 @@ export type PayloadType = "passenger" | "freight"
 /**
  * A directed traversal between two bodies, with a transit duration
  * and a minimum capability tier the ship's class must meet or
- * exceed. Tier validation lives in the world validator (B5
- * rules will move this into a dedicated value object later).
+ * exceed. A tier outside the ladder does not deserialize.
  */
-export type Route = { id: string; name: string; from_body_id: string; to_body_id: string; duration_ticks: number; min_tier: string }
+export type Route = { id: string; name: string; from_body_id: string; to_body_id: string; duration_ticks: number; min_tier: Tier }
 /**
  * Why a save or a load was refused.
  */
@@ -500,11 +498,11 @@ export type TickWorldTask =
 { code: "UnknownError" }
 /**
  * Capability tiers, ordered low → high. A ship of tier N may fly any route
- * whose required tier rank ≤ N (SHB-013, consumed by LIN-012). V1 populates
- * only `Ferry`; the higher rungs await later route/engine content.
+ * whose required tier is N or lower (SHB-013, consumed by LIN-012). V1
+ * populates only `Ferry`; the higher rungs await later route/engine content.
  * 
- * Serializes lowercase (`"ferry"`) to match the seed/config strings and the
- * existing logistics tier vocabulary.
+ * Serializes lowercase (`"ferry"`), which is what the seed, the balance file
+ * and a saved game hold.
  */
 export type Tier = "ferry" | "lunar" | "planetar" | "system" | "intergalactic"
 /**

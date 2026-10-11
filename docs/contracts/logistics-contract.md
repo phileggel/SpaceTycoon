@@ -48,7 +48,8 @@ struct LineEligibility {
 // that is not idle is offered no line at all, so "ship busy" is only ever a
 // rejection of the command (`LogisticsError::ShipBusy`, LIN-013), never a blocker.
 enum EligibilityBlocker {
-    TierTooLow { ship_class: String, required_tier: String },
+    // both are `Tier`, declared in the fleet contract; on the wire, its lowercase label
+    TierTooLow { ship_class: Tier, required_tier: Tier },
     // ship's body is not a stop on the line; named for display (LIN-028)
     ShipNotAtLineStop { ship_body_id: BodyId, ship_body_name: String },
 }
@@ -157,7 +158,8 @@ struct WorldSnapshot {
 
 > `TierTooLow.required_tier` is the line's **derived** required tier — the
 > highest `min_tier` across its legs (LIN-012 / LIN-051) — not a single
-> route's `min_tier`.
+> route's `min_tier`. The `TierTooLow` error of `assign_ship_to_line` carries
+> the same two `Tier` fields as the blocker.
 
 ## Events
 
@@ -175,3 +177,4 @@ struct WorldSnapshot {
 - 2026-10-04 — The snapshot carries the names the view shows: `FleetShip.activity` (`ShipActivity`) and `line_name` (LIN-027, LIN-044), `LineEligibility.line_name` and the blocker's `ship_body_name` (LIN-028), `LineCard.leg_count` (LIN-054). The view looks up no name in the snapshot and counts nothing.
 - 2026-10-04 — The `ShipNotAtLineStop` error of `assign_ship_to_line` carries `ship_body_name` beside `ship_body_id`, so the refusal is worded without a lookup.
 - 2026-10-04 — Added by `market` (MKT): `WorldSnapshot` gains `market` (`MarketView`, `MarketRow`, `Flow`, `Trend`, `Delivery`) and `FleetShip` gains `cargo_units` (MKT-040 to MKT-042). The market takes no command: it advances with the tick and a delivery is reported as snapshot state.
+- 2026-10-11 — `TierTooLow` carries `ship_class` and `required_tier` as `Tier`, in the blocker and in the `assign_ship_to_line` error; the wire strings are unchanged (`"ferry"`, `"lunar"`, …).

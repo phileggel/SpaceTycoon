@@ -325,7 +325,7 @@ describe("blockerReason", () => {
     const blocker: EligibilityBlocker = {
       kind: "tier-too-low",
       ship_class: "ferry",
-      required_tier: "freighter",
+      required_tier: "lunar",
     };
     expect(blockerReason(blocker)).toBe("main.blocker.tier-too-low");
   });

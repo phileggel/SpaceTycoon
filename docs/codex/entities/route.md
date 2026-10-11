@@ -28,7 +28,7 @@ station ↔ Moon — both directions each).
 | `from_body_id`   | string    | Origin [`BodyId`](../identifiers/body-id.md)                                                                                      | `"earth"`            |
 | `to_body_id`     | string    | Destination [`BodyId`](../identifiers/body-id.md)                                                                                 | `"earth-station"`    |
 | `duration_ticks` | number    | Transit-only time (excludes 1-tick loading at origin)                                                                             | `5`                  |
-| `min_tier`       | string    | Minimum ship-class tier required to use this route (see [glossary § Ship capability tiers](../glossary.md#ship-capability-tiers)) | `"ferry"`            |
+| `min_tier`       | `Tier`    | Minimum ship-class tier required to use this route (see [glossary § Ship capability tiers](../glossary.md#ship-capability-tiers)) | `"ferry"`            |
 
 ---
 

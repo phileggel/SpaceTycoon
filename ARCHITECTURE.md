@@ -5,7 +5,7 @@ codebase **actually is right now**, not what it will be. For target
 layout and gold standard, see [`docs/repo-layout.md`](docs/repo-layout.md)
 and [`docs/backend-rules.md`](docs/backend-rules.md). Locked
 decisions are at the end of this file; what V0 still lacks is in
-[`docs/todo.md`](docs/todo.md).
+[`docs/v0-scope.md`](docs/v0-scope.md).
 
 This document is updated whenever a new module / file / data-flow
 boundary lands. Doc-only edits (refining wording without changing the
@@ -414,7 +414,7 @@ decides nothing, derives no game figure, mirrors no rule and holds no game state
 Godot, a headless test, a replay — gets the whole game from the Rust core and has
 nothing to re-implement. It also keeps every rule testable in one place. When a screen
 needs something the snapshot does not carry, the snapshot grows. The places where the
-interface still decides today are entries in `docs/techdebt.md`; `scripts/arch-check.py`
+interface still decides today are entries in `docs/work/debt/`; `scripts/arch-check.py`
 freezes them in `arch-allowlist.json` and fails when a new one appears.
 
 ### Front/back transport — intents, not CRUD
@@ -434,7 +434,7 @@ palette `deep #0A1628` + `accent #FF8C42`. The what and the how are in
 
 ## What lives where (one-liner index)
 
-- **V0 scope and what is left of it** → `docs/todo.md`
+- **V0 scope and what is left of it** → `docs/v0-scope.md`, `docs/work/todo/`
 - **Locked decisions** → § Locked decisions above
 - **How work moves** → `docs/workflow.md`
 - **Code layout target** → `docs/repo-layout.md`

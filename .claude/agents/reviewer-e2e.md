@@ -177,7 +177,7 @@ Pre-existing issues on unchanged lines go in a separate section per file — no 
 - Line 12: `browser.pause(2000)` in legacy scenario
 - Line 27: scenario covers `get_user` happy path — duplicates gateway-tier coverage
 
-> Add to `docs/todo.md` if not already tracked.
+> File it as a debt entry (`docs/work/debt/`) if not already tracked.
 ```
 
 Omit the pre-existing section entirely when none.

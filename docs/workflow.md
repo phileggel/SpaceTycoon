@@ -1,66 +1,85 @@
 # Workflow — the owner sets the queue, the agent ships it
 
-How work moves from `docs/todo.md` to a release, and the conventions the agents and
+How work moves from an entry in `docs/work/` to a release, and the conventions the agents and
 skills rely on. This document is the rule set; git history records how it was built.
 
 ## 1. Who owns what
 
 - **Owner** — the **queue**: validates the order `/whats-next` proposes, or edits
-  `docs/todo.md` § Next by hand.
+  `docs/work/queue.md` by hand.
 - **Owner** — confirming a **screenshot** before anything the player sees changes (§ 4).
 - **Owner** — cutting a **release**; several merged entries may wait for one.
 - **Agent** — everything else, end to end: branch, tests, code, review, commit, pull
   request, merge on green. **No pull request waits for a human.**
-- **Agent** — `docs/techdebt.md`: every observation, smell and proposal.
+- **Agent** — the debt and flow entries: every observation, smell and proposal.
 - **Checks** — the git hooks and CI prove the code mechanically (§ 5). Nothing merges
   that is not green.
 
 Three owner touchpoints, plus answering open questions. Everything else is the agent's
 job or a machine gate.
 
-## 2. Ids and the three files
+## 2. Ids, entries and the queue
 
-| Id         | Names                   |
-| ---------- | ----------------------- |
-| `TODO-NNN` | an entry in todo.md     |
-| `DEBT-NNN` | an entry in techdebt.md |
-| `FLOW-NNN` | an entry in flow.md     |
-| `gh#NN`    | a GitHub issue or PR    |
-| `TRI-NNN`  | a spec rule (below)     |
+| Id         | Names                    |
+| ---------- | ------------------------ |
+| `TODO-NNN` | an entry in `work/todo/` |
+| `DEBT-NNN` | an entry in `work/debt/` |
+| `FLOW-NNN` | an entry in `work/flow/` |
+| `gh#NN`    | a GitHub issue or PR     |
+| `TRI-NNN`  | a spec rule (below)      |
 
 `#NNN` is never used for an entry: GitHub turns it into a link to PR NNN.
 
-### `docs/todo.md` — the owner's
+### Entries — one file each
 
-- `## Next` holds the queue: `TODO-NNN` and `DEBT-NNN` references in the order to work
-  them. The agent takes the first **ready** one and removes a reference only in the
-  pull request that ships its entry. It adds to or reorders the list only in
-  `/whats-next`, writing the order the owner validated.
-- Every entry is `## TODO-NNN — (domain) — title` and ends with `**User value:**`,
-  `**Done when:**`, `**Design:**` and `**Open questions:**`.
+- An entry is one file named by its id, in the folder of its kind:
+  `docs/work/todo/TODO-NNN.md`, `docs/work/debt/DEBT-NNN.md`,
+  `docs/work/flow/FLOW-NNN.md`. Its first line is its heading; `just rule-homes` fails
+  when the name, the folder and the heading do not say the same id, or when an entry
+  lacks a line of its kind.
+- An entry that ships is deleted (`just queue close <id>`) in the pull request that
+  ships it, so two pull requests never meet in a file.
+- Ids are permanent and never reused: `just queue next-id <TODO|DEBT|FLOW>` prints the
+  next free one, counting the entries already deleted.
+- `just queue new <todo|debt|flow> "<title>"` creates an entry with its id, the date and
+  the lines of its kind. The overview is `just queue`.
+
+### The queue — `docs/work/queue.md`, the owner's
+
+- The references of one batch (`TODO-NNN`, `DEBT-NNN`, `FLOW-NNN`) in the order to work
+  them, one per line. Written once per batch, in `/whats-next`, as the owner validated
+  it; the owner may also edit it by hand.
+- No pull request that ships an entry touches it: a queued reference whose file is gone
+  has shipped, and `just queue remaining` lists what is left. The agent takes the first
+  **ready** one.
+
+### Todo entries — the owner's
+
+- An entry is `# TODO-NNN — (domain) — title` and ends with `**User value:**`,
+  `**Done when:**`, `**Design:**` and `**Open questions:**`. What V0 is, and what stays
+  out of it, is in `docs/v0-scope.md`.
 - **Ready** means: queued, a User value and a Done when are written,
   `Open questions: none`, and `Design` is `none` or `validated`.
-- The agent writes to this file in four places only: it sets `Design` to
-  `proposed (…)` or `validated`, it adds open questions, it removes an entry in the
-  pull request that ships it together with its reference in `## Next`, and in
-  `/whats-next` it writes the queue and the User value and Done when the owner
-  validated. A new entry is the owner's: dictated in chat or written by hand.
+- The agent writes to a todo entry in three places only: it sets `Design` to
+  `proposed (…)` or `validated`, it adds open questions, and in `/whats-next` it writes
+  the User value and Done when the owner validated. It deletes the entry in the pull
+  request that ships it. A new entry is the owner's: dictated in chat or written by hand.
 
-### `docs/flow.md` — the agent's
+### Flow entries and the audits — the agent's
 
-- What the way of working itself owes: what was observed about the checks, the
-  reviewers, the waits and the owner's part, each with its figure, what is proposed (or
-  the verdict to keep things as they are), what it costs and what it protects.
-- Written after a release, from the batch's figures. It also holds the debt entries
-  that are about how work moves; each keeps its `DEBT-NNN` id.
+- `docs/work/audits.md` holds what each batch measured: the checks, the reviewers, the
+  waits and the owner's part, each with its figure. Written after a release.
+- A hard point the audit finds is a flow entry, `# FLOW-NNN — title`: what was observed,
+  what is proposed (or the verdict to keep things as they are), what it costs and what
+  it protects.
 - The same audit reads each generic piece of `docs/agentic-setup.md` against its line
   and reports any that no longer does what the line says.
-- The owner promotes one by queuing its reference in `## Next`, like any other.
+- The owner promotes a flow entry by queuing its reference, like any other.
 
-### `docs/techdebt.md` — the agent's
+### Debt entries — the agent's
 
-- Every entry carries a permanent id: `## YYYY-MM-DD — DEBT-NNN — title`, newest first.
-  Numbers are never reused.
+- An entry is `# YYYY-MM-DD — DEBT-NNN — title` with `**Found by:**`, `**Where:**` and
+  `**Observation:**`.
 - The agent files here: reviewer findings it did not fix, smells met on the way,
   proposals for new work, coverage holes.
 - Entries are observations, not commitments. The owner promotes one by queuing its
@@ -94,8 +113,8 @@ waits on the owner.
 9. **Merge:** `just merge` once every check is green — it refuses otherwise. A fix after
    the first push is a `git commit --fixup <sha>`; `just merge` folds it, so the entry
    lands on `main` as one commit.
-10. **Closure**, in the same pull request: the entry removed from `docs/todo.md` or
-    `docs/techdebt.md` with its reference in `## Next`; techdebt filed; `ARCHITECTURE.md`
+10. **Closure**, in the same pull request: the entry's file deleted
+    (`just queue close <id>`); techdebt filed; `ARCHITECTURE.md`
     if a module appeared; the spec if a rule changed. The closing brief says what
     changed for the player and what the project gained.
 
@@ -181,7 +200,7 @@ request body:
 - An entry that turns out larger than one pull request (§ 10) → open question "larger
   than estimated: split?", stop that entry.
 - **Never:** commit or push to `main` directly, force-push, bypass a hook
-  (`--no-verify`), cut a release, edit a released changelog line, change `## Next`
+  (`--no-verify`), cut a release, edit a released changelog line, change `docs/work/queue.md`
   without the owner's yes, raise a count in `arch-allowlist.json`, put AI attribution in a commit or a pull request.
 
 ## 9. Gold for new code, bit by bit for existing

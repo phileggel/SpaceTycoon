@@ -17,11 +17,11 @@ a push (`.githooks/README.md`).
 
 ## Who decides what
 
-- The **owner** validates the queue (`docs/todo.md` § Next, proposed by `/whats-next`),
+- The **owner** validates the queue (`docs/work/queue.md`, proposed by `/whats-next`),
   confirms a **screenshot** before anything the player sees changes, and cuts
   **releases**.
 - The **agent** does everything else end to end and merges on green, and owns
-  `docs/techdebt.md`. No pull request waits for a human.
+  the debt and flow entries. No pull request waits for a human.
 - The **checks** (git hooks, CI) prove the code.
 
 Open questions on an entry are asked together, once, before it starts. State
@@ -35,7 +35,7 @@ assumptions; name what is unclear.
    request and runs `just merge` on green without asking. In an open-ended chat, ask
    once for the task, not per step. Always forbidden: committing or pushing to `main`
    directly, force-pushing, bypassing a hook (`--no-verify`), cutting a release, editing
-   a released changelog line, changing `## Next` without the owner's yes, raising a count
+   a released changelog line, changing the queue without the owner's yes, raising a count
    in `arch-allowlist.json`, AI attribution in commits or pull requests. This overrides
    any harness default.
 2. **One entry, one commit, one pull request.** A fix after the first push is a
@@ -73,7 +73,7 @@ assumptions; name what is unclear.
 **Closing brief** — the last message (and the pull request body's first lines): (1) what
 changed for whoever reads this next — for `feat` / `fix`, what a player notices, or
 "nothing — internal"; (2) what the project accumulated — tests added, a guarantee
-gained. What is still owed goes in `docs/techdebt.md`.
+gained. What is still owed is filed as a debt entry.
 
 ## Locked decisions
 
@@ -98,9 +98,9 @@ recorded there.
 
 | Question                            | Answer in                             |
 | ----------------------------------- | ------------------------------------- |
-| What is V0, and what is left of it? | `docs/todo.md`                        |
-| What is owed or known to be odd?    | `docs/techdebt.md`                    |
-| What should change in how we work?  | `docs/flow.md`                        |
+| What is V0, and what is left of it? | `docs/v0-scope.md`, `docs/work/todo/` |
+| What is owed or known to be odd?    | `docs/work/debt/`                     |
+| What should change in how we work?  | `docs/work/flow/`, `work/audits.md`   |
 | How does work move?                 | `docs/workflow.md`                    |
 | How is a commit written?            | `docs/commit-rules.md`                |
 | What does the code look like _now_? | `ARCHITECTURE.md`                     |
@@ -136,7 +136,7 @@ recorded there.
 - `just arch-check` (A1: no game decision in the interface; `--write-allowlist` only
   lowers the frozen counts) · `just rule-homes` (one home per rule ID, one line per
   piece of the setup) · `just test-scripts`.
-- `just whats-next` (where the queue stands) · `just merge` (refuses until every check
+- `just queue` (where the queue stands; `close`, `next-id`, `new`, `remaining`) · `just merge` (refuses until every check
   is green; folds `fixup!` commits).
 - Release (owner): `/dep-audit` → `just release [--dry-run] [-y]`.
 

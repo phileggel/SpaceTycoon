@@ -68,7 +68,7 @@ Filter out deleted paths (their content can't be read): for each candidate, conf
 
 ### Step 2 — Load conventions
 
-Read `docs/frontend-rules.md` and `docs/i18n-rules.md` if present, and `docs/techdebt.md` for the sites already recorded against a rule. Apply project-specific rules on top of those below. If any doc is absent, proceed with the rules in this file only. (E-rules in `docs/e2e-rules.md` belong to `reviewer-e2e` — not loaded here.)
+Read `docs/frontend-rules.md` and `docs/i18n-rules.md` if present, and `docs/work/debt/` for the sites already recorded against a rule. Apply project-specific rules on top of those below. If any doc is absent, proceed with the rules in this file only. (E-rules in `docs/e2e-rules.md` belong to `reviewer-e2e` — not loaded here.)
 
 ### Step 3 — Identify changed lines per file
 
@@ -133,7 +133,7 @@ All game logic lives in Rust. In `src/features/**`, `src/ui/**` and `src/infra/*
 
 Not a finding: view state (open panel, picked block, busy, error), formatting, a code → i18n key mapping, looking a name up by id for display, and the pixel transform of a position the backend sent (scaling to the canvas, easing between two ticks). Where something sits is game state; only how it is drawn is the interface's.
 
-Sites already recorded in `docs/techdebt.md` follow the usual scope rule: a changed line gets its severity, an untouched one goes under pre-existing tech debt.
+Sites already recorded in `docs/work/debt/` follow the usual scope rule: a changed line gets its severity, an untouched one goes under pre-existing tech debt.
 
 ### Gateway encapsulation (F3)
 
@@ -293,7 +293,7 @@ Pre-existing issues on unchanged lines go in a separate section per file — no 
 - Line 12: `aria-label="Save"` literal string
 - Line 27: `src/hooks/useFuzzy.ts` referenced — F0 layout uses `src/ui/hooks/`
 
-> Add to `docs/todo.md` if not already tracked.
+> File it as a debt entry (`docs/work/debt/`) if not already tracked.
 ```
 
 Omit the pre-existing section entirely when none.
@@ -335,7 +335,7 @@ The main agent only sees your terminal message; the file ensures `/review-triage
 
 ## Critical Rules
 
-1. **Read-only on reviewed files.** The `Write` grant is reserved for the `.review/` report path per `## Save report` — never `Write` to any other path (source files, configs, tests, docs including `docs/todo.md`, migrations, or tooling). Pre-existing tech-debt notes are reported in the output for the main agent to file, not written here.
+1. **Read-only on reviewed files.** The `Write` grant is reserved for the `.review/` report path per `## Save report` — never `Write` to any other path (source files, configs, tests, docs including `docs/work/`, migrations, or tooling). Pre-existing tech-debt notes are reported in the output for the main agent to file, not written here.
 2. **Severity labels apply only to changed lines.** Issues on unchanged lines go under `Pre-existing tech debt` without severity labels.
 3. **One pass across all files.** Do not request a follow-up turn; review every modified file in one go.
 4. **Lead with the headline summary.** The consumer reads the verdict first; per-file detail follows.

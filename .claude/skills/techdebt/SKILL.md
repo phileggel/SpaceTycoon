@@ -1,6 +1,6 @@
 ---
 name: techdebt
-description: Produces a normalized tech-debt entry in chat — date-stamped, with the next free `DEBT-NNN` id and auto-filled git context (branch + short commit). The entry is text-only output; the main agent inserts it at the top of `docs/techdebt.md` (agent-owned, `docs/workflow.md` § 2). Use when a reviewer surfaces a `[DECISION]` critical or pre-existing tech-debt observation worth recording, or when the main agent notices a non-actionable smell during work.
+description: Produces a normalized tech-debt entry in chat — date-stamped, with the next free `DEBT-NNN` id and auto-filled git context (branch + short commit). The entry is text-only output; the main agent writes it as `docs/work/debt/DEBT-NNN.md` (agent-owned, `docs/workflow.md` § 2). Use when a reviewer surfaces a `[DECISION]` critical or pre-existing tech-debt observation worth recording, or when the main agent notices a non-actionable smell during work.
 tools: Bash
 ---
 
@@ -8,7 +8,7 @@ tools: Bash
 
 Produces a normalized tech-debt entry. Output-only — the skill never writes to disk.
 
-This skill owns the **format**; the main agent (governed by `CLAUDE.md`) owns the **destination**. Convention: insert at the top of `docs/techdebt.md` (newest first), sibling to `docs/todo.md`.
+This skill owns the **format**; the main agent (governed by `CLAUDE.md`) owns the **destination**. Convention: one file per entry, `docs/work/debt/DEBT-NNN.md`.
 
 ---
 
@@ -46,26 +46,24 @@ git rev-parse --short HEAD 2>/dev/null
 ```
 
 ```bash
-git log -p --format= -- docs/techdebt.md
+python3 scripts/work-queue.py next-id DEBT
 ```
 
-The next id is the highest `DEBT-NNN` in that history (which includes every entry ever
-added, even one since resolved and removed) or in the working copy of
-`docs/techdebt.md`, plus one; `DEBT-001` when there is none. Ids are permanent and never
-reused.
+That is the next id: it counts every entry ever filed, even one since resolved and
+deleted. Ids are permanent and never reused.
 
 If not a git repo → the context line reads `(no git context)`. If detached HEAD → use the commit hash only.
 
 ### Step 3 — Validate the observation isn't a fix
 
-If `obs` reads like an instruction (`refactor X`, `replace Y with Z`, `extract`, `move`, `delete`, `add`, `fix`, etc.) → ask the user to rephrase as a description of _what's wrong_, not _what to do_. Tech-debt entries lose their value when they prescribe a fix that may turn out to be wrong on closer look — and overlap with `docs/todo.md`.
+If `obs` reads like an instruction (`refactor X`, `replace Y with Z`, `extract`, `move`, `delete`, `add`, `fix`, etc.) → ask the user to rephrase as a description of _what's wrong_, not _what to do_. Tech-debt entries lose their value when they prescribe a fix that may turn out to be wrong on closer look — and overlap with the todo entries.
 
 ### Step 4 — Emit the normalized block
 
 Output **as plain markdown text in the chat** (the main agent should be able to copy it verbatim into a file or paste into an issue tracker). Schema:
 
 ```
-## {YYYY-MM-DD} — DEBT-{NNN} — {title}
+# {YYYY-MM-DD} — DEBT-{NNN} — {title}
 
 **Found by:** {found-by} (branch `{branch}` @ `{short-commit}`)
 
@@ -80,9 +78,9 @@ Omit the `Severity:` line entirely when no severity was provided. Replace the Co
 
 After the block, append one short follow-up line:
 
-> Convention: insert at the top of `docs/techdebt.md`, under the entries marker (newest first), followed by `---`.
+> Convention: save as `docs/work/debt/DEBT-{NNN}.md`.
 
-Do not write to any file. Do not ask the user where to put it — the main agent inserts it at the top of `docs/techdebt.md` (`docs/workflow.md` § 2).
+Do not write to any file. Do not ask the user where to put it — the main agent saves it as `docs/work/debt/DEBT-NNN.md` (`docs/workflow.md` § 2).
 
 ---
 

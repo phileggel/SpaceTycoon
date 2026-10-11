@@ -31,7 +31,7 @@ When you add or change an entity:
 
 ## Related docs
 
-- [`../todo.md`](../todo.md) — V0 scope and what is left of it
+- [`../v0-scope.md`](../v0-scope.md) — V0 scope and what is left of it
 - [`../../ARCHITECTURE.md`](../../ARCHITECTURE.md) — current code state, locked decisions
 - [`../repo-layout.md`](../repo-layout.md) — where things live in code
 - [`../asset-pipeline.md`](../asset-pipeline.md) — art workflow

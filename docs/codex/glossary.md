@@ -55,4 +55,4 @@ hook (you need a `lunar` ferry to reach the Moon from the station).
 - **Stockpile** — quantity of a resource held at a body. (Deferred.)
   See [`runtime/stockpile.md`](runtime/stockpile.md).
 - **Tycoon loop** — the closed price ↔ flow cycle V0 must exhibit;
-  defined in [`../todo.md`](../todo.md).
+  defined in [`../v0-scope.md`](../v0-scope.md).

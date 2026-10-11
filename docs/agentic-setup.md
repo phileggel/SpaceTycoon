@@ -6,7 +6,7 @@ This document is complete on its own: no command reads a second repository.
 
 `scripts/rule-homes.py` fails when a script, a skill, an agent prompt or a git hook
 exists without a line here, or when a line names a path that is gone. The audit written
-after a release (`docs/flow.md`) reads each generic piece against its line. A piece is a
+after a release (`docs/work/audits.md`) reads each generic piece against its line. A piece is a
 list item opened by its path.
 
 ## Generic
@@ -23,12 +23,10 @@ Written to read the same in every repository that works this way.
   in a hook's message beyond the line that failed.
 - `docs/codex/` — what the domain words and concepts mean. Never: a business rule,
   which a spec holds.
-- `docs/todo.md` — the entries owed to the player and, under `## Next`, the batch in
-  the order the owner validated. Never: reordered or extended without the owner's yes.
-- `docs/techdebt.md` — what the code owes itself, written by the agent. Never: a
-  commitment before the owner queues it.
-- `docs/flow.md` — the measured section of the last batch and what it says to change in
-  how work moves. Never: a figure nothing counted.
+- `docs/work/queue.md` — the batch, in the order the owner validated. Never: edited by
+  a pull request that ships an entry.
+- `docs/work/audits.md` — the measured section of each batch. Never: a figure nothing
+  counted.
 - `ARCHITECTURE.md` — where code lives, and the locked decisions with their reasons.
   Never: a rule on how code is written, which a rules document holds.
 - `justfile` — the one entry point to every command. Never: holds logic a script
@@ -69,16 +67,16 @@ Written to read the same in every repository that works this way.
 
 ### Scripts
 
-- `scripts/whats-next.py` — classifies the entries, the queue and the open pull
-  requests. Never: ranks or recommends.
+- `scripts/work-queue.py` — classifies the entries, the queue and the open pull
+  requests; files and closes an entry. Never: ranks or recommends.
 - `scripts/branch.sh` — where the branch left the main branch, and its diff, log and
   files. Never: changes the tree.
 - `scripts/check.py` — the quality checks of each layer, fast or full. Never: fixes
   what it reports unless asked to format.
 - `scripts/arch-check.py` — enforces the architecture rules a machine can check.
   Never: lets the allowlist grow.
-- `scripts/rule-homes.py` — one home per rule, one line here per piece. Never: judges
-  what a document says.
+- `scripts/rule-homes.py` — one home per rule, one file per entry, one line here per
+  piece. Never: judges what a document says.
 - `scripts/review-path.sh` — where a reviewer writes its report. Never: writes it.
 - `scripts/merge.py` — rebases a branch whose checks are all green, merges it and
   deletes it. Never: merges on a red or missing check, nor force-pushes.
@@ -111,7 +109,7 @@ The pieces only this repository has: the reviewers of its stack, the tools of it
 - `.claude/skills/review-triage/` — grades every reviewer finding before one is
   applied. Never: applies a fix, nor waits for the owner.
 - `.claude/skills/techdebt/` — writes one debt entry in the format, with the next free
-  id. Never: inserts it in the file itself.
+  id. Never: saves it itself.
 - `.claude/skills/prune/` — reports code that could be removed or simplified, from a
   coverage report. Never: edits code, nor touches the architecture.
 - `.claude/skills/session-reflect/` — proposes what a session earned or contradicted in

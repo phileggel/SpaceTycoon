@@ -35,7 +35,7 @@ This skill is designed to survive an in-session `/compact`. After a compact, Cla
 1. `git log --since="1 day ago"` and `git log main..HEAD` — commits authored this session (never lost).
 2. `ls -lt {memory_dir}/feedback_*.md` — memory entries added/updated (file mtimes reveal session activity). Skip if the project has no auto-memory directory.
 3. `git diff main..HEAD CLAUDE.md` — rules already added/changed this session.
-4. `docs/techdebt.md` entries dated today — tech-debt filed (if the project tracks tech debt there).
+4. `docs/work/debt/` entries dated today — tech-debt filed (if the project tracks tech debt there).
 5. Conversation context (verbatim quotes, reviewer texture) — **supplement only**, not required.
 
 Throughout, `main` stands for your repo's default branch — substitute if it differs (`master`, `trunk`, …).
@@ -67,7 +67,7 @@ ls -lt {memory_dir}/ 2>/dev/null | head -10
 ```
 
 ```bash
-grep -n "^## {today}" docs/techdebt.md 2>/dev/null
+grep -l "^# {today}" docs/work/debt/
 ```
 
 From the conversation (supplement only): user preferences expressed verbatim ("I will NEVER…", "from now on…", "always…", "stop doing…"), reviewer findings applied vs rejected, repeated decisions across multiple tasks.

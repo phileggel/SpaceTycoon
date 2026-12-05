@@ -11,3 +11,6 @@
   monthly.
 - Costs: a config file and a pull request a month to merge. Protects: pins whose label
   can be trusted.
+- Owner, 2026-12-05: the weekly audit is the shared one of phileggel/tauri-ci, which
+  leaves dev dependencies out (`--omit=dev`), undoing gh#28's part; `/dep-audit` before
+  a release still audits them. Its action pins are tauri-ci's, kept by its Dependabot.

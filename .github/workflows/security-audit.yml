@@ -1,62 +1,17 @@
 name: Security Audit
 
+# The shared audit of phileggel/tauri-ci: npm (moderate and above, devDependencies left
+# out) and Cargo, weekly.
+
 on:
   schedule:
     - cron: "0 8 * * 1" # every Monday at 08:00 UTC
   workflow_dispatch: # allow manual trigger
 
-concurrency:
-  group: security-audit
-  cancel-in-progress: false
-
-permissions:
-  contents: read
+permissions: {}
 
 jobs:
-  npm-audit:
-    name: npm audit
-    runs-on: ubuntu-latest
-    timeout-minutes: 10
+  audit:
+    uses: phileggel/tauri-ci/.github/workflows/security-audit.yml@e6b0d006af20a0f94f7561ca7bf4456f96c84fdf # security-audit branch, under test
     permissions:
       contents: read
-
-    steps:
-      - uses: actions/checkout@df4cb1c069e1874edd31b4311f1884172cec0e10 # v6.0.3
-
-      - name: Setup Node.js
-        uses: actions/setup-node@48b55a011bda9f5d6aeb4c2d9c7362e8dae4041e # v6.4.0
-        with:
-          node-version: 22
-
-      - name: Run npm audit
-        shell: bash
-        # --audit-level=moderate: fail on moderate, high, and critical CVEs.
-        # Low-severity issues are informational only and do not block.
-        # devDependencies are audited too: the build and test tooling runs on
-        # the developer's machine and in CI.
-        # No `npm ci` needed — `npm audit` reads package-lock.json directly.
-        run: npm audit --audit-level=moderate
-
-  cargo-audit:
-    name: cargo audit
-    runs-on: ubuntu-latest
-    timeout-minutes: 15
-    permissions:
-      contents: read
-
-    steps:
-      - uses: actions/checkout@df4cb1c069e1874edd31b4311f1884172cec0e10 # v6.0.3
-
-      - name: Setup Rust
-        uses: dtolnay/rust-toolchain@stable
-
-      - name: Install cargo-audit
-        # Pinned to full SHA for v2.81.6 — mutable tags are a supply-chain risk
-        uses: taiki-e/install-action@59012be0884e296ca2da49b530610e72c49039ad
-        with:
-          tool: cargo-audit
-
-      - name: Run cargo audit
-        shell: bash
-        working-directory: src-tauri
-        run: cargo audit

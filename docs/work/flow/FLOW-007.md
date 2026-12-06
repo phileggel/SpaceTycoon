@@ -9,3 +9,7 @@
   branch first would need the force-push the rules forbid.)
 - Costs: a few lines in `merge.py` and its tests. Protects: the pull request list as a
   truthful history.
+
+**User value:** none directly — the pull request list says where each piece of work landed.
+
+**Done when:** after a merge that folded `fixup!` commits, `merge.py` comments on the pull request with the commit it landed as; tested in `scripts/tests/`.

@@ -14,3 +14,7 @@
 - Owner, 2026-12-05: the weekly audit is the shared one of phileggel/tauri-ci, which
   leaves dev dependencies out (`--omit=dev`), undoing gh#28's part; `/dep-audit` before
   a release still audits them. Its action pins are tauri-ci's, kept by its Dependabot.
+
+**User value:** none directly — a new tauri-ci version, or a new version of an action pinned here, arrives as a pull request.
+
+**Done when:** `.github/dependabot.yml` watches `github-actions` monthly; its run lists the `phileggel/tauri-ci` pins.

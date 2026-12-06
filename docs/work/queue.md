@@ -6,5 +6,9 @@ request that ships an entry touches it. `just queue` says what has shipped.
 
 <!-- One reference per line, as a plain list: `- TODO-NNN`, `- DEBT-NNN`, `- FLOW-NNN`. -->
 
-- TODO-007
-- TODO-004
+- DEBT-056
+- FLOW-011
+- DEBT-055
+- FLOW-007
+- DEBT-015
+- DEBT-039

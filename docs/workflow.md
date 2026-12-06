@@ -171,6 +171,10 @@ need for it, not before.
   its line in `docs/agentic-setup.md`.
 - **`just merge`** — refuses unless the pull request is open and every check is green.
 - **Dependency advisories** — `security-audit.yml`, on a schedule.
+- **Action pins** — Dependabot (`.github/dependabot.yml`), monthly: one grouped pull
+  request moves the pins, the `phileggel/tauri-ci` ones included. The scheduled audit
+  runs on no pull request: when the pin of `security-audit.yml` moves, it is run on the
+  branch (`gh workflow run security-audit.yml --ref <branch>`) before the merge.
 
 ## 6. The right way to code
 

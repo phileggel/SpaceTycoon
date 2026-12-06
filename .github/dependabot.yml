@@ -1,0 +1,16 @@
+version: 2
+updates:
+  # The action pins of the workflows, the shared phileggel/tauri-ci workflows among
+  # them: a newer tag opens one grouped pull request, which the checks prove like any
+  # other. npm and Cargo stay with /dep-audit, before a release.
+  - package-ecosystem: github-actions
+    directory: /
+    schedule:
+      interval: monthly
+    cooldown:
+      default-days: 7
+    commit-message:
+      prefix: ci
+    groups:
+      actions:
+        patterns: ["*"]

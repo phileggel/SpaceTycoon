@@ -11,11 +11,11 @@ tmp/
 # Python bytecode from scripts/ (check.py runs in git hooks)
 __pycache__/
 
-# Coverage reports (tarpaulin + vitest --coverage)
+# Coverage reports (cargo llvm-cov + vitest --coverage)
 coverage/
 
 # Reviewer agent reports — local outputs from reviewer-* agents, consumed by
 # /review-triage (see docs/workflow.md § Reviewer reports). Never committed.
 .review/
 screenshots/.console-errors.json
-e2e/.logs/
+e2e-output/

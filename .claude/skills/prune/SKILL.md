@@ -55,7 +55,7 @@ pipeline would prompt for permission on every invocation.)
 ❌ No coverage report found. /prune cannot safely suggest simplifications without one.
 
 Generate a report first:
-  Rust:    cargo install cargo-tarpaulin && SQLX_OFFLINE=true cargo tarpaulin --out Lcov Html --output-dir coverage/rust --lib --exclude-files "build.rs"
+  Rust:    just coverage-be   (cargo-llvm-cov; writes coverage/backend/lcov.info)
   Jest:    jest --coverage
   Vitest:  vitest run --coverage
 

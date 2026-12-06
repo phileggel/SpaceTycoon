@@ -42,7 +42,7 @@ visual-proof *STATES:
     node scripts/visual-proof-capture.mjs {{STATES}}
 
 # Build the game and drive it through its real window (e2e/**/*.test.ts), on a virtual display.
-# Needs tauri-driver (`cargo install tauri-driver`), webkit2gtk-driver and xvfb; not part of check-full: CI runs it.
+# Needs tauri-driver (`cargo install tauri-driver --version 2.2.0 --locked`, as CI), webkit2gtk-driver, xvfb and dbus; not part of check-full: CI runs it.
 e2e:
     npm run test:e2e:ci
 
@@ -63,9 +63,9 @@ generate-types:
 coverage-fe:
     npm run test:coverage
 
-# Backend coverage report (outputs coverage/backend/lcov.info)
+# Backend coverage report (outputs coverage/backend/lcov.info); needs `cargo install cargo-llvm-cov --version 0.9.2 --locked`, as CI
 coverage-be:
-    mkdir -p coverage/backend && cd src-tauri && cargo tarpaulin --out Lcov --output-dir ../coverage/backend --lib --tests --exclude-files "build.rs" --exclude-files "dev/generate_bindings.rs"
+    mkdir -p coverage/backend && cd src-tauri && cargo llvm-cov --locked --lib --tests --lcov --output-path ../coverage/backend/lcov.info --ignore-filename-regex '(^|/)(build\.rs|dev/)'
 
 # Generate both coverage reports (run before /prune)
 coverage: coverage-fe coverage-be
@@ -75,6 +75,23 @@ coverage: coverage-fe coverage-be
 # `just queue remaining` the queued references not shipped yet; `just queue new debt "<title>"` files an entry
 queue *ARGS:
     python3 scripts/work-queue.py {{ARGS}}
+
+# The ci-* recipes are what the shared Quality workflow of phileggel/tauri-ci runs, one per job.
+
+# Frontend job (Node, npm ci done): build, lint, format, types, A1, rule homes, then the tests with coverage
+ci-frontend:
+    python3 scripts/check.py --frontend --skip-tests
+    npm run test:coverage
+
+# Backend job (Rust of rust-toolchain.toml, the Linux packages): clippy and fmt; ci-coverage runs the tests
+ci-backend:
+    python3 scripts/check.py --backend --skip-tests
+
+# Backend job, after ci-backend (cargo-llvm-cov installed): the Rust tests under coverage
+ci-coverage: coverage-be
+
+# E2E job (Rust, Node, WebKitWebDriver, Xvfb, dbus, tauri-driver): the built game through its window
+ci-e2e: e2e
 
 # Refuses unless the pull request is open and every check is green; folds fixup! commits.
 # Rebase, fast-forward merge the current branch into main, push, delete the branch

@@ -2,7 +2,7 @@
 // window by WebDriver. `just e2e` builds it and runs `e2e/**/*.test.ts`.
 //
 // Needs, once per machine: `cargo install tauri-driver` and, on Linux,
-// `webkit2gtk-driver` (WebKitWebDriver) and `xvfb`.
+// `webkit2gtk-driver` (WebKitWebDriver), `xvfb` and `dbus`.
 import { type ChildProcess, spawn, spawnSync } from "node:child_process";
 import { existsSync, mkdtempSync, rmSync } from "node:fs";
 import { connect } from "node:net";
@@ -75,8 +75,8 @@ export const config: WebdriverIO.Config = {
   hostname: "127.0.0.1",
   port: DRIVER_PORT,
   logLevel: "warn",
-  // What the runner and the driver said, kept for a failed CI run.
-  outputDir: resolve(ROOT, "e2e/.logs"),
+  // What the runner and the driver said; CI keeps e2e-output/ as an artifact.
+  outputDir: resolve(ROOT, "e2e-output"),
   framework: "mocha",
   specs: ["./e2e/**/*.test.ts"],
   maxInstances: 1,

@@ -1,0 +1,5 @@
+# The toolchain the CI installs (tauri-ci's setup-rust) and rustup uses here. The
+# coverage (cargo llvm-cov) needs llvm-tools-preview.
+[toolchain]
+channel = "stable"
+components = ["rustfmt", "clippy", "llvm-tools-preview"]

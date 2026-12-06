@@ -9,6 +9,6 @@
 - Proposal: a `just patch-coverage` recipe — the changed lines of the branch against the
   two lcov reports, the lines not hit listed, the percentage beside the project's
   current one — run by the agent before the first push of an entry that touches code.
-- Costs: one small script with its tests; a tarpaulin run (about three minutes) on
+- Costs: one small script with its tests; a backend coverage run (`just coverage-be`) on
   backend entries. Protects: a CI round an entry, and coverage found by reading rather
   than by guessing.

@@ -81,7 +81,8 @@ Written to read the same in every repository that works this way.
   the push hook and CI. Never: calls a range it cannot read docs-only.
 - `scripts/review-path.sh` — where a reviewer writes its report. Never: writes it.
 - `scripts/merge.py` — rebases a branch whose checks are all green, merges it and
-  deletes it. Never: merges on a red or missing check, nor force-pushes.
+  deletes it; a pull request whose fixups it folded gets a comment naming the landed
+  commit. Never: merges on a red or missing check, nor force-pushes.
 - `scripts/release.py` — computes the version, writes the changelog, tags and pushes,
   for the owner, from a clean main level with origin. Never: run by the agent.
 

@@ -89,13 +89,16 @@ async fn run(
     }
 }
 
-/// Parse the tick-rate table from the bundled balance config. A malformed table
-/// is a build-time data error, so panicking here is correct (it cannot happen at
-/// runtime with a valid bundle).
-pub fn load_tick_rates() -> TickRates {
-    let parsed: BalanceFile =
-        serde_json::from_str(BALANCE_JSON).expect("balance.json has a valid simulation block");
-    parsed.simulation.tick_rates_hz
+/// The tick-rate table of the bundled balance config. A malformed table is an
+/// error the game's start reports, not a panic (DEBT-015).
+pub fn load_tick_rates() -> anyhow::Result<TickRates> {
+    parse_tick_rates(BALANCE_JSON)
+}
+
+fn parse_tick_rates(json: &str) -> anyhow::Result<TickRates> {
+    let parsed: BalanceFile = serde_json::from_str(json)
+        .map_err(|error| anyhow::anyhow!("balance.json has no valid simulation block: {error}"))?;
+    Ok(parsed.simulation.tick_rates_hz)
 }
 
 #[cfg(test)]
@@ -107,10 +110,17 @@ mod tests {
     // period is whole milliseconds.
     #[test]
     fn test_bundled_rates_give_whole_millisecond_periods() {
-        let rates = load_tick_rates();
+        let rates = load_tick_rates().expect("the bundled balance parses");
         assert_eq!(rates.period_ms(SimSpeed::Pause), None);
         assert_eq!(rates.period_ms(SimSpeed::Slow), Some(1000));
         assert_eq!(rates.period_ms(SimSpeed::Medium), Some(500));
         assert_eq!(rates.period_ms(SimSpeed::Fast), Some(250));
+    }
+
+    // DEBT-015: a table that does not parse is an error, not a panic.
+    #[test]
+    fn test_a_malformed_simulation_block_is_an_error() {
+        assert!(parse_tick_rates("{}").is_err());
+        assert!(parse_tick_rates(r#"{"simulation": {"tick_rates_hz": "fast"}}"#).is_err());
     }
 }

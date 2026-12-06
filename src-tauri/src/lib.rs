@@ -6,9 +6,6 @@ pub mod use_cases;
 pub fn run() {
     tracing_subscriber::fmt::init();
 
-    let world = use_cases::tick_world::load_initial_world()
-        .expect("V0 world seed should load before app startup");
-
     let builder = shared::infrastructure::create_specta_builder();
 
     // Auto-export TypeScript bindings in debug builds so `just dev` keeps
@@ -28,11 +25,19 @@ pub fn run() {
             .expect("failed to export typescript bindings");
     }
 
-    tauri::Builder::default()
+    // A bundled data file that does not load ends the start with an error, not a
+    // panic (DEBT-015).
+    let started = tauri::Builder::default()
         .invoke_handler(builder.invoke_handler())
-        .setup(move |app| Ok(start_engine(app.handle(), world)?))
-        .run(tauri::generate_context!())
-        .expect("error while running tauri application");
+        .setup(|app| {
+            let world = use_cases::tick_world::load_initial_world()?;
+            Ok(start_engine(app.handle(), world)?)
+        })
+        .run(tauri::generate_context!());
+    if let Err(error) = started {
+        tracing::error!("the game could not start: {error:#}");
+        std::process::exit(1);
+    }
 }
 
 /// Start the engine on `app`, on `world`: the looper (world actor) and the
@@ -51,10 +56,10 @@ pub fn start_engine<R: tauri::Runtime>(
     use use_cases::tick_world::SpeedControl;
 
     let save_dir = app.path().app_data_dir()?;
+    let tick_rates = shared::infrastructure::scheduler::load_tick_rates()?;
 
     let (speed_tx, speed_rx) = tokio::sync::watch::channel(SpeedControl::default());
     let (cmd_tx, mut world_rx) = use_cases::tick_world::spawn(world, speed_rx.clone());
-    let tick_rates = shared::infrastructure::scheduler::load_tick_rates();
     shared::infrastructure::scheduler::spawn(cmd_tx.clone(), speed_rx, tick_rates);
 
     let handle = app.clone();

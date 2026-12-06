@@ -12,6 +12,6 @@ permissions: {}
 
 jobs:
   audit:
-    uses: phileggel/tauri-ci/.github/workflows/security-audit.yml@a0595fc978999f6cd14d821248973b6353ec0ed6 # v0.1.0
+    uses: phileggel/tauri-ci/.github/workflows/security-audit.yml@9dd0788730195cfc522fca5271216c3df14f9eb5 # v0.4.1
     permissions:
       contents: read

@@ -13,7 +13,9 @@ unpushed commit is refused.
 One entry lands as one commit: a fix pushed after the first push is a
 `fixup!` commit (`git commit --fixup <sha>`), and the rebase folds it into the
 commit it names. Only `fixup!` is supported: `squash!` / `amend!` commits are
-refused, and so is a `fixup!` that names no commit of the branch. Folding
+refused, and so is a `fixup!` that names no commit of the branch. A folded branch
+lands as a commit GitHub never saw, so the pull request shows as closed: the
+script comments on it with the commit it landed as. Folding
 leaves the tree as CI tested it; when the target moved, the rebased tree is
 new, and the pre-push hook runs the full suite on it before the target is
 pushed.
@@ -69,11 +71,61 @@ def _check_passed(check: dict) -> bool:
     return check.get("state") == "SUCCESS"
 
 
-def refuse_unless_green(branch: str) -> None:
-    """Refuse the merge unless `branch` heads an open pull request with every check green."""
+def _check_key(check: dict) -> tuple[str, str]:
+    return (
+        check.get("workflowName") or "",
+        check.get("name") or check.get("context") or "?",
+    )
+
+
+def _started(check: dict) -> str:
+    """When a run started; one not started yet (queued) counts as the newest."""
+    started = check.get("startedAt") or ""
+    return "9999" if not started or started.startswith("0001-") else started
+
+
+def _superseded(check: dict, checks: list[dict]) -> bool:
+    """A cancelled run with a newer run of the same check: a pull request run again on
+    the same commit (its body edited) cancels the run already going, and the newer run
+    is the one that counts (DEBT-055). A failure is never superseded."""
+    return check.get("conclusion") == "CANCELLED" and any(
+        other is not check
+        and _check_key(other) == _check_key(check)
+        and _started(other) > _started(check)
+        for other in checks
+    )
+
+
+def failing_checks(checks: list[dict]) -> list[str]:
+    """The names of the checks that did not pass, superseded cancelled runs aside."""
+    return sorted(
+        c.get("name") or c.get("context") or "?"
+        for c in checks
+        if not _check_passed(c) and not _superseded(c, checks)
+    )
+
+
+def landed_comment(target: str, sha: str) -> str:
+    """What the pull request says once its folded commit landed (FLOW-007)."""
+    return (
+        f"Landed on `{target}` as {sha}. `just merge` folded the fixup commits, "
+        "so GitHub shows this pull request as closed rather than merged."
+    )
+
+
+def refuse_unless_green(branch: str) -> int:
+    """Refuse the merge unless `branch` heads an open pull request with every check
+    green; return the pull request's number."""
     try:
         result = subprocess.run(
-            ["gh", "pr", "view", branch, "--json", "state,headRefOid,statusCheckRollup"],
+            [
+                "gh",
+                "pr",
+                "view",
+                branch,
+                "--json",
+                "number,state,headRefOid,statusCheckRollup",
+            ],
             capture_output=True,
             text=True,
             check=False,
@@ -112,14 +164,13 @@ def refuse_unless_green(branch: str) -> None:
             f"No check has run on the pull request for `{branch}`.",
             "Wait for CI: gh pr checks --watch",
         )
-    not_green = sorted(
-        c.get("name") or c.get("context") or "?" for c in checks if not _check_passed(c)
-    )
+    not_green = failing_checks(checks)
     if not_green:
         fail(
             f"Checks not green on `{branch}`: {', '.join(not_green)}.",
             "Wait for CI or fix the failure: gh pr checks --watch",
         )
+    return pull["number"]
 
 
 def main() -> int:
@@ -233,10 +284,13 @@ def main() -> int:
             "Carry the change as `git commit --fixup <sha>` instead, then re-run.",
         )
 
+    folds = any(t.startswith("fixup! ") for t in subjects)
+
     # Pre-flight 7 — the pull request is open and green (skip only when the
     # repository has no remote at all).
+    pull_number = None
     if git("remote", "get-url", "origin", check=False).returncode == 0:
-        refuse_unless_green(branch)
+        pull_number = refuse_unless_green(branch)
 
     # Step 1 — sync local target with origin (skip if no GitHub remote).
     result = git("checkout", target, check=False)
@@ -358,6 +412,35 @@ def main() -> int:
                 f"  git rebase origin/{target}",
                 f"  git push origin {target}",
             )
+        # A folded branch lands as a commit GitHub never saw: say where it went, by
+        # number, before the branch is deleted. A failure here merges all the same.
+        if folds and pull_number is not None:
+            sha = git("rev-parse", "--short", "HEAD").stdout.strip()
+            try:
+                commented = (
+                    subprocess.run(
+                        [
+                            "gh",
+                            "pr",
+                            "comment",
+                            str(pull_number),
+                            "--body",
+                            landed_comment(target, sha),
+                        ],
+                        capture_output=True,
+                        text=True,
+                        check=False,
+                        timeout=60,
+                    ).returncode
+                    == 0
+                )
+            except (FileNotFoundError, subprocess.TimeoutExpired):
+                commented = False
+            if not commented:
+                print(
+                    f"{BLUE}ℹ Could not comment on #{pull_number}; landed as {sha}.{NC}",
+                    file=sys.stderr,
+                )
 
     # Step 5 — delete the remote feature branch (if it exists).
     # Restores the "atomic shortcut" property: one command cleans up both

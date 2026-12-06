@@ -230,39 +230,44 @@ impl World {
         Ok(world)
     }
 
-    /// What a ship can do: the capabilities its engine gives (SHB-013).
-    fn ship_capabilities(&self, ship: &Ship) -> &Capabilities {
-        &self
-            .config
-            .engine(&ship.engine.engine_id)
-            .expect("ship engine validated at boot")
-            .capabilities
+    /// The catalog blocks `ship` is fitted with. `validate` proves both exist on
+    /// the start and the load path, and every command checks the ids it fits; a
+    /// ship whose block is missing all the same is left out of what needs the
+    /// block, rather than ending the looper (DEBT-039).
+    fn ship_specs(&self, ship: &Ship) -> Option<(&EngineSpec, &PayloadSpec)> {
+        Some((
+            self.config.engine(&ship.engine.engine_id)?,
+            self.config.payload(&ship.payload.payload_id)?,
+        ))
     }
 
     /// The capabilities `line` needs that `ship` lacks (LIN-012); none when
-    /// the ship may fly every leg.
+    /// the ship may fly every leg. A ship whose engine is not in the catalog
+    /// can do nothing (SHB-013).
     fn missing_capabilities(&self, ship: &Ship, line: &Line) -> Capabilities {
-        missing(
-            &line.required_capabilities(&self.routes),
-            self.ship_capabilities(ship),
-        )
+        let none = Capabilities::default();
+        let capabilities = self
+            .config
+            .engine(&ship.engine.engine_id)
+            .map_or(&none, |engine| &engine.capabilities);
+        missing(&line.required_capabilities(&self.routes), capabilities)
+    }
+
+    /// Park the ship at `index` at `body_id`: the world no longer holds `what` it
+    /// needs to leave (DEBT-039). Logged once, as the ship parks.
+    fn park_broken_ship(&mut self, index: usize, body_id: String, what: &str) {
+        tracing::warn!(
+            ship = %self.ships[index].id,
+            "the world no longer holds {what}; the ship parks at {body_id}"
+        );
+        self.ships[index].state = ShipState::IdleAtBody { body_id };
     }
 
     /// `(power, size)` of the ship at `index` — the inputs to speed and the
-    /// operating economy. Both resolved from the catalog.
-    fn ship_power_size(&self, index: usize) -> (u32, u32) {
-        let ship = &self.ships[index];
-        let power = self
-            .config
-            .engine(&ship.engine.engine_id)
-            .expect("ship engine validated at boot")
-            .power;
-        let size = self
-            .config
-            .payload(&ship.payload.payload_id)
-            .expect("ship payload validated at boot")
-            .size;
-        (power, size)
+    /// operating economy — from the catalog.
+    fn ship_power_size(&self, index: usize) -> Option<(u32, u32)> {
+        let (engine, payload) = self.ship_specs(&self.ships[index])?;
+        Some((engine.power, payload.size))
     }
 
     /// Assign a ship to a line (LIN-010/011). Rejection precedence: capabilities
@@ -472,7 +477,9 @@ impl World {
         // or moving (SHB-030/032/034/035). Maintenance may push credits below
         // zero (SHB-036).
         for index in 0..self.ships.len() {
-            let (power, size) = self.ship_power_size(index);
+            let Some((power, size)) = self.ship_power_size(index) else {
+                continue;
+            };
             let maintenance =
                 engine_maintenance(power, self.ships[index].engine.age, &self.config.economy)
                     + payload_maintenance(
@@ -571,14 +578,17 @@ impl World {
                 continue;
             }
 
-            let route = self
-                .routes
-                .iter()
-                .find(|route| route.id == route_id)
-                .expect("Loading ship references a route validated at boot");
-            let to_body_id = route.to_body_id.clone();
-            let base_travel = route.duration_ticks;
-            let (power, size) = self.ship_power_size(index);
+            // A leg or a block the world no longer holds: the ship parks where
+            // it is, as one whose line is gone does (DEBT-039).
+            let Some(route) = self.routes.iter().find(|route| route.id == route_id) else {
+                self.park_broken_ship(index, body_id, "its leg");
+                continue;
+            };
+            let (to_body_id, base_travel) = (route.to_body_id.clone(), route.duration_ticks);
+            let Some((power, size)) = self.ship_power_size(index) else {
+                self.park_broken_ship(index, body_id, "a fitted block");
+                continue;
+            };
             self.credits = self
                 .credits
                 .spend(Credits::new(engine_fuel(power, &self.config.economy)));
@@ -608,14 +618,16 @@ impl World {
             ships: self
                 .ships
                 .iter()
-                .map(|ship| FleetShip {
-                    ship: self.resolve_ship(ship),
-                    position: self.ship_position(ship),
-                    activity: self.ship_activity(ship),
-                    line_name: ship.line_id().map(|line_id| self.line_name(line_id)),
-                    parks_on_arrival: self.parks_on_arrival(ship),
-                    cargo_units: self.cargo.get(&ship.id).map(|cargo| cargo.units),
-                    line_options: self.line_options_for(ship),
+                .filter_map(|ship| {
+                    Some(FleetShip {
+                        ship: self.resolve_ship(ship)?,
+                        position: self.ship_position(ship),
+                        activity: self.ship_activity(ship),
+                        line_name: ship.line_id().map(|line_id| self.line_name(line_id)),
+                        parks_on_arrival: self.parks_on_arrival(ship),
+                        cargo_units: self.cargo.get(&ship.id).map(|cargo| cargo.units),
+                        line_options: self.line_options_for(ship),
+                    })
                 })
                 .collect(),
             lines: self
@@ -733,7 +745,9 @@ impl World {
     /// unloads, and nothing when its hold is empty.
     fn settle_arrival(&mut self, index: usize, body_id: &str) {
         if !self.carries_freight(index) {
-            let size = self.ship_power_size(index).1;
+            let Some((_, size)) = self.ship_power_size(index) else {
+                return;
+            };
             self.credits = self
                 .credits
                 .add(Credits::new(payload_revenue(size, &self.config.economy)));
@@ -885,27 +899,21 @@ impl World {
 
     /// Resolve a ship's fitted blocks to their catalog attributes for display
     /// (SHB-062).
-    fn resolve_ship(&self, ship: &Ship) -> ShipView {
-        let engine = self
-            .config
-            .engine(&ship.engine.engine_id)
-            .expect("ship engine validated at boot");
-        let payload = self
-            .config
-            .payload(&ship.payload.payload_id)
-            .expect("ship payload validated at boot");
-        ShipView {
+    /// None for a ship whose block is not in the catalog (DEBT-039).
+    fn resolve_ship(&self, ship: &Ship) -> Option<ShipView> {
+        let (engine, payload) = self.ship_specs(ship)?;
+        Some(ShipView {
             id: ship.id.clone(),
             name: ship.name.clone(),
             engine: ShipEngine::resolve(engine, ship.engine.age),
             payload: ShipPayload::resolve(payload, ship.payload.age),
             state: ship.state.clone(),
-            capabilities: self.ship_capabilities(ship).clone(),
+            capabilities: engine.capabilities.clone(),
             line_id: ship.line_id().map(str::to_string),
             can_scrap: ship.can_scrap(),
             can_unassign: ship.runs_a_line() && !self.parks_on_arrival(ship),
             leg_progress_percent: ship.leg_progress_percent(),
-        }
+        })
     }
 
     /// Whether `ship`, unassigned in transit, is to park when it arrives
@@ -2013,6 +2021,115 @@ mod lin_tests {
         let err = World::from_seed_json(SEED_OPEN_CYCLE)
             .expect_err("open-cycle line must be rejected (LIN-050)");
         assert!(err.to_string().contains("not a closed cycle"), "got: {err}");
+    }
+
+    // ---- DEBT-039: a block or a leg the world no longer holds --------------
+    // `validate` refuses such a world on start and load; these break it after,
+    // as a command that skipped `validate` would, and the looper goes on.
+
+    #[test]
+    fn test_a_ship_whose_engine_is_gone_pays_and_ages_nothing() {
+        let mut world = World::from_seed_json(SEED_WITH_LINE).expect("seed must load");
+        world.ships[0].engine.engine_id = "gone".to_string();
+        let credits = world.credits;
+        world.advance_tick();
+        assert_eq!(world.credits, credits);
+        assert_eq!(world.ships[0].engine.age, 0);
+        assert_eq!(world.tick, 1);
+    }
+
+    #[test]
+    fn test_a_loading_ship_whose_leg_is_gone_parks_where_it_is() {
+        let mut world = World::from_seed_json(SEED_WITH_LINE).expect("seed must load");
+        world
+            .assign_ship_to_line("ship1", "ferry-line")
+            .expect("assign");
+        world.routes.retain(|route| route.id != "earth-to-station");
+        for _ in 0..4 {
+            world.advance_tick();
+        }
+        assert_eq!(
+            world.ships[0].state,
+            ShipState::IdleAtBody {
+                body_id: "earth".to_string()
+            },
+        );
+    }
+
+    #[test]
+    fn test_a_loading_ship_whose_payload_is_gone_parks_where_it_is() {
+        let mut world = World::from_seed_json(SEED_WITH_LINE).expect("seed must load");
+        world
+            .assign_ship_to_line("ship1", "ferry-line")
+            .expect("assign");
+        world.ships[0].payload.payload_id = "gone".to_string();
+        for _ in 0..4 {
+            world.advance_tick();
+        }
+        assert_eq!(
+            world.ships[0].state,
+            ShipState::IdleAtBody {
+                body_id: "earth".to_string()
+            },
+        );
+    }
+
+    #[test]
+    fn test_an_arriving_ship_whose_payload_is_gone_earns_no_fare() {
+        let mut world = World::from_seed_json(SEED_WITH_LINE).expect("seed must load");
+        world
+            .assign_ship_to_line("ship1", "ferry-line")
+            .expect("assign");
+        for _ in 0..4 {
+            world.advance_tick();
+        }
+        assert!(matches!(world.ships[0].state, ShipState::InTransit { .. }));
+        world.ships[0].payload.payload_id = "gone".to_string();
+        let credits = world.credits;
+        for _ in 0..3 {
+            world.advance_tick();
+        }
+        assert_eq!(world.credits, credits);
+    }
+
+    #[test]
+    fn test_the_snapshot_leaves_out_a_ship_whose_block_is_gone() {
+        let mut world = World::from_seed_json(SEED_WITH_LINE).expect("seed must load");
+        world.ships[0].engine.engine_id = "gone".to_string();
+        assert!(world.snapshot().ships.is_empty());
+    }
+
+    // A line that asks for no capability takes the ship; it parks before it
+    // leaves instead of flying without an engine.
+    #[test]
+    fn test_a_ship_whose_engine_is_gone_never_leaves_a_line_that_asks_nothing() {
+        let mut world = World::from_seed_json(SEED_WITH_LINE).expect("seed must load");
+        for route in &mut world.routes {
+            route.requires = Default::default();
+        }
+        world.ships[0].engine.engine_id = "gone".to_string();
+        world
+            .assign_ship_to_line("ship1", "ferry-line")
+            .expect("a line that asks nothing takes any ship");
+        for _ in 0..4 {
+            world.advance_tick();
+        }
+        assert_eq!(
+            world.ships[0].state,
+            ShipState::IdleAtBody {
+                body_id: "earth".to_string()
+            },
+        );
+    }
+
+    #[test]
+    fn test_a_ship_whose_engine_is_gone_takes_no_line() {
+        let mut world = World::from_seed_json(SEED_WITH_LINE).expect("seed must load");
+        world.ships[0].engine.engine_id = "gone".to_string();
+        assert!(matches!(
+            world.assign_ship_to_line("ship1", "ferry-line"),
+            Err(LogisticsError::MissingCapabilities { .. })
+        ));
     }
 }
 

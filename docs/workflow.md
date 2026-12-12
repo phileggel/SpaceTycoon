@@ -153,7 +153,8 @@ need for it, not before.
   `pre-push` (the full suite: tests, build, lint, types).
 - **CI on every pull request** (`.github/workflows/quality.yml`) — commit hygiene, then
   the shared Quality workflow of `phileggel/tauri-ci` (frontend, backend with coverage,
-  E2E), which runs the justfile's `ci-*` recipes. Scripts only: no agent runs in CI.
+  E2E, the Windows build), which runs the justfile's `ci-*` recipes. A pull request that
+  changes a lockfile runs the dependency audit too. Scripts only: no agent runs in CI.
 - **The game is played, not only tested in parts** — `src-tauri/tests/game_session.rs`
   plays a whole session against the real backend on a fast-forwarded clock, and
   `just e2e` (`e2e/`, `wdio.conf.ts`) launches the built game and drives its real window

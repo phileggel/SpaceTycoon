@@ -5,6 +5,14 @@ All notable changes to this project will be documented in this file.
 The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.0.0/),
 and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 
+## [0.4.0] - 2026-12-12
+
+### Added
+
+- the Moon, a stronger engine and a deep-space ship to reach it
+- a ship says what it can do and a line what it needs
+- a ship unassigned in transit says it will park on arrival
+
 ## [0.3.0] - 2026-10-04
 
 ### Added

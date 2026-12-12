@@ -12,9 +12,9 @@ on:
   workflow_dispatch:
 
 concurrency:
-  group: quality-${{ github.ref }}
-  # A run of main is never cancelled: a release requires `quality / Quality` green on
-  # the tagged commit.
+  # One group per pull request, one per commit of main: no run of main is cancelled,
+  # not even a waiting one, so every commit keeps its own `quality / Quality`.
+  group: quality-${{ github.event_name == 'pull_request' && github.ref || github.sha }}
   cancel-in-progress: ${{ github.event_name == 'pull_request' }}
 
 permissions:

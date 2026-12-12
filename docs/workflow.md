@@ -171,6 +171,10 @@ need for it, not before.
   defined in one document only, and every script, skill, agent prompt and git hook has
   its line in `docs/agentic-setup.md`.
 - **`just merge`** — refuses unless the pull request is open and every check is green.
+- **Release** (`.github/workflows/release.yml`) — a version tag calls the shared release of
+  `phileggel/tauri-ci`: it refuses a commit off `main`, without a green
+  `quality / Quality`, or whose version files disagree with the tag; then it builds the
+  Windows installer and drafts the signed release.
 - **Dependency advisories** — `security-audit.yml`, on a schedule.
 - **Action pins** — Dependabot (`.github/dependabot.yml`), monthly: one grouped pull
   request moves the pins, the `phileggel/tauri-ci` ones included. The scheduled audit

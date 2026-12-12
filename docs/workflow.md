@@ -153,7 +153,8 @@ need for it, not before.
   `pre-push` (the full suite: tests, build, lint, types).
 - **CI on every pull request** (`.github/workflows/quality.yml`) — commit hygiene, then
   the shared Quality workflow of `phileggel/tauri-ci` (frontend, backend with coverage,
-  E2E), which runs the justfile's `ci-*` recipes. Scripts only: no agent runs in CI.
+  E2E, the Windows build), which runs the justfile's `ci-*` recipes. A pull request that
+  changes a lockfile runs the dependency audit too. Scripts only: no agent runs in CI.
 - **The game is played, not only tested in parts** — `src-tauri/tests/game_session.rs`
   plays a whole session against the real backend on a fast-forwarded clock, and
   `just e2e` (`e2e/`, `wdio.conf.ts`) launches the built game and drives its real window
@@ -161,8 +162,8 @@ need for it, not before.
   it is not part of `check-full`: `just merge` waits for its CI job. The owner does not
   test: that the game runs is proven here.
 - **A change that is Markdown only** (`scripts/docs-only.py`) runs lint, format and rule
-  homes, in `pre-push` and in CI, and skips the tests, the build and the coverage: none
-  of them reads a document.
+  homes, in `pre-push` and on a pull request, and skips the tests, the build and the
+  coverage: none of them reads a document. A push to `main` runs everything in CI.
 - **Architecture rule A1** (`scripts/arch-check.py`, in the hooks and CI) — the interface
   gains no game decision; today's sites are frozen in `arch-allowlist.json` and may only
   shrink. The scripts' own unit tests (`just test-scripts`) run in CI.

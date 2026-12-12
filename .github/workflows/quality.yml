@@ -12,8 +12,10 @@ on:
   workflow_dispatch:
 
 concurrency:
-  group: quality-${{ github.ref }}
-  cancel-in-progress: true
+  # One group per pull request, one per commit of main: no run of main is cancelled,
+  # not even a waiting one, so every commit keeps its own `quality / Quality`.
+  group: quality-${{ github.event_name == 'pull_request' && github.ref || github.sha }}
+  cancel-in-progress: ${{ github.event_name == 'pull_request' }}
 
 permissions:
   contents: read
@@ -153,11 +155,12 @@ jobs:
 
   quality:
     # The shared checks of phileggel/tauri-ci, through the ci-* recipes of the justfile:
-    # frontend, backend with coverage, E2E, summed up in one check.
-    needs: changes
-    if: needs.changes.outputs.docs_only != 'true'
-    uses: phileggel/tauri-ci/.github/workflows/quality.yml@9dd0788730195cfc522fca5271216c3df14f9eb5 # v0.4.1
+    # frontend, backend with coverage, E2E, the Windows build, summed up in one check. It
+    # skips those jobs itself on a documents-only pull request, and still reports.
+    uses: phileggel/tauri-ci/.github/workflows/quality.yml@3c20c5522347bddc6370ab6537c18b3b2ae9c967 # v0.6.4
     permissions:
       contents: read
+    with:
+      platforms: windows # the release's platform, built on each pull request
     secrets:
       CODECOV_TOKEN: ${{ secrets.CODECOV_TOKEN }}

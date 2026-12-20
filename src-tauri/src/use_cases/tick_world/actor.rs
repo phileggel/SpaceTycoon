@@ -234,11 +234,12 @@ mod tests {
     #[tokio::test]
     async fn test_build_surfaces_typed_fleet_error() {
         let (tx, _world_rx) = spawn_test_actor();
-        // The seed starts at 0 credits, so any build is rejected — proves the
-        // `Result<(), FleetError>` reply path round-trips through the queue.
+        // The starting credits pay for the cheapest engine, not for the Tide:
+        // the refusal proves the `Result<(), FleetError>` reply path
+        // round-trips through the queue.
         let (reply, rx) = oneshot::channel();
         tx.send(WorldCommand::Build {
-            engine_id: "chemical-mk1".into(),
+            engine_id: "tide-mk1".into(),
             payload_id: "passenger-1".into(),
             reply,
         })
@@ -247,7 +248,7 @@ mod tests {
         let err = rx
             .await
             .unwrap()
-            .expect_err("0 credits cannot afford a build");
+            .expect_err("a new game cannot afford the Tide");
         assert!(matches!(err, FleetError::InsufficientCredits { .. }));
     }
 }

@@ -8,8 +8,7 @@ import { $, browser, expect } from "@wdio/globals";
  *
  * Elements are found by id and states by the controls they offer, never by
  * wording (E4). The clock is the real one, so every wait is on a state that
- * lasts seconds: the ship runs on Slow, one tick a second. A freighter is out
- * of reach here: it takes half an hour of play (#93).
+ * lasts seconds: the ship runs on Slow, one tick a second.
  */
 
 const SHIP = "ship1";
@@ -89,6 +88,21 @@ describe("a game session in the real window", () => {
     await $(`#main-line-requires-${MOON_RUN}`).waitForExist({ timeout: 5000 });
     await $(`#main-blocker-reason-${SHIP}-${MOON_RUN}`).waitForExist({ timeout: 5000 });
     expect(await $(`#main-assign-${SHIP}-${MOON_RUN}`).isEnabled()).toBe(false);
+
+    // A new game can pay for its first freighter (SHB-054).
+    await $("#build-fab").click();
+    await $("#shipyard-build-view").waitForExist({ timeout: 5000 });
+    await $("#build-slot-payload").click();
+    await $("#build-option-freight-1").waitForExist({ timeout: 5000 });
+    await $("#build-option-freight-1").click();
+    await $("#build-slot-engine").click();
+    await $("#build-option-chemical-mk1").waitForExist({ timeout: 5000 });
+    await $("#build-option-chemical-mk1").click();
+    await $("#build-confirm").waitForEnabled({ timeout: 5000 });
+    await $("#build-confirm").click();
+    await $("#shipyard-build-view").waitForExist({ timeout: 5000, reverse: true });
+    await $("#main-ship-ship2").waitForExist({ timeout: 5000 });
+    await nothingRefused();
     const startingCredits = await $("#main-credits").getText();
 
     // The ship takes the line it is offered and the clock is started.

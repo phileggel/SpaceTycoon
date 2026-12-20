@@ -9,9 +9,9 @@ clock. There is one slot. A saved game is a snapshot of the engine's world
 The format is the locked one (`ARCHITECTURE.md` § Locked decisions): JSON, one
 file per slot in the application's data folder, with a format version.
 
-Loading a saved game is not the "world load" of SHB-016, LIN-050, LIN-051 and
-LIN-053: those describe the start of a new game. A load grants no baseline
-ship; what it checks is stated here (SAV-023).
+Loading a saved game is not the "world load" of SHB-016, SHB-054, LIN-050,
+LIN-051 and LIN-053: those describe the start of a new game. A load grants no
+baseline ship and no starting credits; what it checks is stated here (SAV-023).
 
 A load is the one message that carries a world to the looper (ENG-011 says a
 message never does): the world is not computed by the sender but read from the

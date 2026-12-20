@@ -42,7 +42,6 @@ pub struct TimeConfig {
 
 #[derive(Debug, Clone, Default, Deserialize, Serialize, PartialEq, Eq, specta::Type)]
 pub struct EconomyConfig {
-    pub starting_credits: i64,
     pub base_fare: i64,
     pub fuel_leg_factor: i64,
     pub engine_maint_base: i64,

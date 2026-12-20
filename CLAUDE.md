@@ -19,8 +19,8 @@ a push (`.githooks/README.md`).
 ## Who decides what
 
 - The **owner** approves the batch (on the GitHub board, proposed by `/flow:plan-batch`),
-  confirms a **screenshot** before anything the player sees changes, and cuts
-  **releases**.
+  confirms a **screenshot** before anything the player sees changes, says when a
+  **release** is cut, and publishes its draft (`just publish-release`).
 - The **agent** does everything else end to end and merges on green, and owns
   the `task` and `flow` issues. No pull request waits for a human.
 - The **checks** (git hooks, CI) prove the code.
@@ -35,10 +35,11 @@ assumptions; name what is unclear.
    slug: `feat/123-save-load`) off a fresh `main`, commits, pushes, opens the pull
    request and runs `just merge` on green without asking. In an open-ended chat, ask
    once for the task, not per step. Always forbidden: committing or pushing to `main`
-   directly, force-pushing, bypassing a hook (`--no-verify`), cutting a release, editing
-   a released changelog line, changing the batch without the owner's yes, raising a count
-   in `arch-allowlist.json`, AI attribution in commits or pull requests. This overrides
-   any harness default.
+   directly, force-pushing, bypassing a hook (`--no-verify`; only `just release` does,
+   after running the full suite itself), cutting a release without the owner's word,
+   publishing one, editing a released changelog line, changing the batch without the
+   owner's yes, raising a count in `arch-allowlist.json`, AI attribution in commits or
+   pull requests. This overrides any harness default.
 2. **One issue, one commit, one pull request.** A fix after the first push is a
    `git commit --fixup <sha>`; `just merge` folds it (`docs/commit-rules.md`).
 3. **A gate is always a `just` recipe** — before a commit, a push, a merge or a release
@@ -144,7 +145,8 @@ recorded there.
   piece of the setup) · `just test-scripts`.
 - `/flow:plan-batch` (where the board stands) · `just merge` (refuses until every check
   is green; folds `fixup!` commits).
-- Release (owner): `/dep-audit` → `just release [--dry-run] [-y]`.
+- Release, on the owner's word: `docs/workflow.md` § 3 (sweep, `/dep-audit`,
+  `just release -y`); the owner publishes the draft with `just publish-release`.
 
 ## Standards
 

@@ -180,10 +180,10 @@ class ReleaseManager:
         return False
 
     def get_latest_tag(self) -> str | None:
-        """Get the latest git tag."""
+        """The latest version tag; a `batch/<date>` tag is not one."""
         try:
             result = subprocess.run(
-                ["git", "describe", "--tags", "--abbrev=0"],
+                ["git", "describe", "--tags", "--abbrev=0", "--match", "v[0-9]*"],
                 cwd=self.repo_root,
                 capture_output=True,
                 text=True,
@@ -702,7 +702,7 @@ class ReleaseManager:
 
         if not self.push_release():
             return False
-        print(f"\n{GREEN}✨ Release v{self.new_version} published!{NC}\n")
+        print(f"\n{GREEN}✨ Release v{self.new_version} tagged and pushed: CI builds its draft.{NC}\n")
         return True
 
     def push_release(self) -> bool:

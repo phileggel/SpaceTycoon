@@ -92,6 +92,10 @@ ci-e2e: e2e
 merge:
     python3 scripts/merge.py
 
-# Release new version (interactive)
+# Cut a release, on the owner's word: version, changelog, tag; CI then builds the draft
 release *ARGS:
     python3 scripts/release.py {{ARGS}}
+
+# Publish the newest draft release, after checking it and asking: the owner's alone
+publish-release:
+    python3 scripts/publish_release.py

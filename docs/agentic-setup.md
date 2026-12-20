@@ -75,7 +75,9 @@ Written to read the same in every repository that works this way.
   deletes it; a pull request whose fixups it folded gets a comment naming the landed
   commit. Never: merges on a red or missing check, nor force-pushes.
 - `scripts/release.py` — computes the version, writes the changelog, tags and pushes,
-  for the owner, from a clean main level with origin. Never: run by the agent.
+  from a clean main level with origin. Never: run without the owner's word.
+- `scripts/publish_release.py` — the owner publishes the newest draft, its packages and
+  its run checked, on a yes. Never: run by the agent, or without a terminal.
 
 ### Git hooks
 

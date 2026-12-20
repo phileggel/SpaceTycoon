@@ -7,8 +7,6 @@ project's own, and the differences § 1 lists win over the method.
 
 ## 1. Where this project differs from the method
 
-- **Release** — the owner cuts it (`just release`), not only publishes it: the agent never
-  makes a `v*` tag nor a draft.
 - **Force-push** — never, not even by the landing script on the task's own branch.
 - **Design and rules** — settled issue by issue (§ 3), not for the whole batch at its
   start.
@@ -66,9 +64,16 @@ empty or every remaining issue waits on the owner.
     `gh issue close 123 --comment "Landed as <sha>"`. The closing brief says what
     changed for the player and what the project gained.
 
-**Release** — `just release` computes the version
-from the merged titles, writes the changelog (`feat` → Added, `fix` → Fixed), tags and
-pushes; CI builds the draft; the owner publishes it.
+**Release** — on the owner's word, the agent:
+
+1. runs the release sweep and `/dep-audit` (§ 7), and waits for `main`'s head to be green;
+   a known vulnerability in what ships stops the release;
+2. runs `just release -y`: it computes the version from the merged titles, writes the
+   changelog (`feat` → Added, `fix` → Fixed), tags and pushes;
+3. once CI has built the draft, gives it the changelog's section as notes
+   (`gh release edit vX.Y.Z --notes-file <file>`) and says it is ready.
+
+The owner publishes it with `just publish-release`.
 
 ## 4. Screenshot first
 

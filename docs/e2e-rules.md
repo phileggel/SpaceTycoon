@@ -154,3 +154,18 @@ await modal.waitForExist({ timeout: 8000, reverse: true });
 ```
 
 Never rely on the WebdriverIO default timeout — always be explicit.
+
+---
+
+## When the suite does not start
+
+`wdio.conf.ts` avoids each of these; look here when one comes back.
+
+- **The session hangs** — a `tauri-driver` left by an earlier run holds port 4444.
+- **"Failed to match capabilities"** — WebdriverIO asked for BiDi, which WebKitWebDriver
+  refuses: keep `wdio:enforceWebDriverClassic`, and name no `browserName`.
+- **The session fails at once** — `tauri-driver` was started in `onPrepare`, outside the
+  worker: it belongs in `beforeSession`.
+- **A blank window (`about:blank`)** — the binary came from `cargo build`, which embeds no
+  interface: build with `tauri build --debug --no-bundle`.
+- **The binary is not found** — its name is the `[[bin]]` one, not the product name.

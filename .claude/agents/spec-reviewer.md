@@ -50,7 +50,7 @@ Read for comparison (skip silently if a file or directory is absent):
 - `ARCHITECTURE.md` or `docs/ARCHITECTURE.md` (try root first; skip silently if neither exists) — if present, verify that the feature belongs to the right bounded context and that entity relationships follow the defined data flow; if absent, note it as a missing reference in findings.
 - `docs/backend-rules.md` — factory methods, service layer conventions, repository traits.
 - `docs/frontend-rules.md` — gateway, hook, component patterns, colocated tests.
-- `docs/adr/` — if present, read all ADRs to ensure the spec doesn't violate a past technical decision (e.g., storage formats, deletion strategies).
+- `ARCHITECTURE.md` § Locked decisions — ensure the spec doesn't violate one.
 - `docs/spec/*.md` (excluding `todo.md` and `*-rules.md`) — if present, to detect functional conflicts between features.
 
 ### Step 3 — Apply review checks
@@ -91,8 +91,8 @@ Read for comparison (skip silently if a file or directory is absent):
 
 - 🔴 **Context Violation**: Feature or entity described in the spec conflicts with its context defined in `ARCHITECTURE.md` / `docs/ARCHITECTURE.md`.
 - 🔴 Spec requires reading data from another bounded context without going through a use case (cross-context leak).
-- 🔴 **ADR Violation**: A rule contradicts an active ADR (e.g., spec uses f64 for price but ADR-001 mandates i64).
-- 🔵 **Possible ADR candidate**: The spec introduces a decision that is genuinely complex, not obvious from context, and costly to reverse — consider whether an `ADR-SUGGESTED` item belongs in Open Questions. ADRs are rare; do not flag this unless all three criteria clearly hold.
+- 🔴 **Locked decision violated**: A rule contradicts one (e.g., the interface computes a game figure).
+- 🔵 **Possible locked decision**: The spec introduces a decision that is genuinely complex, not obvious from context, and costly to reverse — consider whether a `LOCKED-SUGGESTED` item belongs in Open Questions. They are rare; do not flag this unless all three criteria clearly hold.
 - 🟡 **Trigram Collision**: Trigram already registered in `docs/spec-index.md` for a different spec.
 - 🟡 New entity could be a value object rather than an aggregate (has no lifecycle of its own).
 - 🟡 Spec describes behavior that already exists in another context — possible duplication.

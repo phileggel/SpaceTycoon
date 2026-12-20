@@ -166,7 +166,7 @@ remains. The lanes follow the paths the branch touches:
 | documentation only                                                 | none                                  |
 
 Also: `spec-reviewer` on the draft of the rules, before the code (§ 3);
-`contract-reviewer` / `adr-reviewer` when those documents change; `spec-checker` before
+`contract-reviewer` when a contract changes; `spec-checker` before
 closing an issue that carries spec rules.
 
 Every finding is graded with `/review-triage` and the outcome recorded in the pull
@@ -223,8 +223,7 @@ number never changes; a removed rule leaves its number vacant.
 A reviewer critical tagged `[DECISION]` needs an architectural choice, not a mechanical
 fix. It is never fixed unilaterally: it becomes a question on the issue, or goes
 to the owner in chat, and the pull request stays open. Once the choice is made, record
-it in `ARCHITECTURE.md` § Locked decisions (or with `/adr-writer` → `adr-reviewer` when
-it is costly to reverse) before applying the fix.
+it in `ARCHITECTURE.md` § Locked decisions before applying the fix.
 
 ### Reviewer reports — `.review/`
 

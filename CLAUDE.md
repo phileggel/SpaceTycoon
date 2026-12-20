@@ -128,7 +128,7 @@ recorded there.
 - **Agents**: the reviewer lanes in `docs/workflow.md` § 7, run locally until no 🔴;
   `reviewer-security` in `release-sweep` mode before a release; `spec-reviewer` on
   the draft of the rules; `spec-checker` before closing an issue with spec rules;
-  `contract-reviewer` / `adr-reviewer` when those documents change.
+  `contract-reviewer` when a contract changes.
 - **Task tracking**: `TaskCreate` / `TaskUpdate` for any task of more than one file or
   step.
 

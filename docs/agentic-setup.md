@@ -42,8 +42,6 @@ Written to read the same in every repository that works this way.
   rules. Never: documents existing code, nor invents a rule.
 - `.claude/skills/contract/` — derives the record of a domain's commands from a
   validated spec. Never: overwrites a command it was not asked to change.
-- `.claude/skills/adr-writer/` — records a technical choice that is costly to reverse.
-  Never: a functional decision, nor a tentative one.
 - `.claude/skills/dep-audit/` — checks the dependencies for outdated versions and known
   vulnerabilities before a release. Never: upgrades by itself.
 
@@ -59,8 +57,6 @@ Written to read the same in every repository that works this way.
   and tested. Never: judges the spec itself.
 - `.claude/agents/contract-reviewer.md` — checks a contract against its spec. Never:
   amends it.
-- `.claude/agents/adr-reviewer.md` — checks an ADR's structure, gate and status.
-  Never: writes one.
 
 ### Scripts
 
@@ -109,12 +105,6 @@ The pieces only this repository has: the reviewers of its stack, the tools of it
   applied. Never: applies a fix, nor waits for the owner.
 - `.claude/skills/techdebt/` — files one observation as a `task` issue, or folds it into an
   open one. Never: prescribes the fix.
-- `.claude/skills/prune/` — reports code that could be removed or simplified, from a
-  coverage report. Never: edits code, nor touches the architecture.
-- `.claude/skills/session-reflect/` — proposes what a session earned or contradicted in
-  `CLAUDE.md`. Never: applies a proposal the owner has not confirmed.
-- `.claude/skills/setup-e2e/` — installs the WebDriver test infrastructure, once.
-  Never: writes a test.
 - `scripts/list-fresh-reviews.sh` — lists the reviewer reports newer than the last
   commit, for `/review-triage`. Never: reads them.
 - `scripts/report-path.sh` — where a skill writes its one-shot report. Never: writes

@@ -23,7 +23,7 @@ The user normally passes the spec path explicitly. If no document is specified, 
 2. Extract their scope (`frontend`, `backend`, or `frontend + backend`) and description.
 3. Read the following for project conventions (skip silently if absent):
    - `ARCHITECTURE.md` or `docs/ARCHITECTURE.md` (try root first; skip silently if neither exists) — bounded contexts, module layout, naming conventions (required for the Context alignment check in the output).
-   - `docs/adr/` — global technical constraints (storage types, soft-delete, event naming).
+   - `ARCHITECTURE.md` § Locked decisions — global technical constraints.
    - `docs/backend-rules.md` — factory methods, service layer, repository traits.
    - `docs/frontend-rules.md` — gateway, hook, component patterns.
 
@@ -36,7 +36,7 @@ For each backend rule:
 - Search for relevant code in the backend module path using Grep/Glob
 - Verify the logic matches the spec (status transitions, field values, constraints)
 - Check: factory methods used, correct service called, correct event published
-- **ADR Audit**: Verify that the technical implementation (data types, library usage, patterns) respects the active ADRs identified in Step 1.
+- **Locked decisions**: Verify that the technical implementation (data types, library usage, patterns) respects the decisions read in Step 1.
 
 ### Step 3 — Check frontend implementation
 
@@ -85,10 +85,10 @@ Output the findings to the conversation using `## Output format` below.
 
 ## Output format
 
-**Architecture & ADR Check:**
+**Architecture Check:**
 
 - 🔴/✅ **Context alignment**: Is the code located in the correct directory according to `ARCHITECTURE.md` / `docs/ARCHITECTURE.md`?
-- 🔴/✅ **ADR Compliance**: Does the implementation follow active ADRs (e.g., i64 for amounts)?
+- 🔴/✅ **Locked decisions**: Does the implementation follow them?
 
 **Rules coverage:**
 For each rule, output one line:
@@ -120,7 +120,7 @@ Action required: list rules and commands needing attention.
 ## Critical Rules
 
 1. **Be Pedantic & Exact** — If a rule says "read-only" and the code allows editing, or if a validation is missing a constraint defined in the TRIGRAM-NNN rule, it must be flagged as `⚠️ partial`.
-2. **ADR is Law** — Even if a business rule (TRIGRAM-NNN) is functional, if the code violates an active ADR (e.g., uses `f64` instead of `i64`, or omits `soft-delete`), it is a **🔴 Critical violation**.
+2. **A locked decision is law** — Even if a business rule (TRIGRAM-NNN) is functional, if the code violates a decision of `ARCHITECTURE.md` § Locked decisions (e.g., `serde_json` inside a `domain/` folder), it is a **🔴 Critical violation**.
 3. **Context Integrity** — Verify the physical location of the code. If a feature for context 'Billing' is implemented inside the 'Inventory' folder, flag it as a 🔴 Critical architectural misalignment.
 4. **No "Ghost" Tests** — Do not assume a rule is tested because the file exists. You must find the specific test case exercising the logic. If no match is found, mark it as `⚠️ no test`.
 5. **Strict Traceability** — Always link findings to the file name and line number using tools.

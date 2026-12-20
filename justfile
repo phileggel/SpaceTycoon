@@ -67,7 +67,7 @@ coverage-fe:
 coverage-be:
     mkdir -p coverage/backend && cd src-tauri && cargo llvm-cov --locked --lib --tests --lcov --output-path ../coverage/backend/lcov.info --ignore-filename-regex '(^|/)(build\.rs|dev/)'
 
-# Generate both coverage reports (run before /prune)
+# Generate both coverage reports
 coverage: coverage-fe coverage-be
 
 # The ci-* recipes are what the shared Quality workflow of phileggel/tauri-ci runs, one per job.

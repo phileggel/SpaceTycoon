@@ -54,7 +54,7 @@ Before asking anything, read:
 - Read `ARCHITECTURE.md` to extract bounded contexts, data flow, and naming conventions. If it does not exist, note it in the Open Questions section and proceed.
 - List all files in `docs/spec/` with Glob to understand what spec documents already exist.
 - Read the most recently modified spec in `docs/spec/` (excluding `todo.md`, `*-rules.md`) to internalize the exact format and writing style.
-- Read `docs/adr/` (if it exists) to identify historical architectural decisions (e.g., amount storage format, soft-delete strategy, state management) that MUST be respected in the new TRIGRAM-NNN rules.
+- Read `ARCHITECTURE.md` § Locked decisions for the decisions that MUST be respected in the new TRIGRAM-NNN rules.
 
 This avoids asking the user what the codebase already answers.
 
@@ -204,9 +204,9 @@ and the main entities involved.}
 
 ---
 
-### 4.1 Architecture Decision (ADR) Detection
+### 4.1 Architecture Decision Detection
 
-ADRs are rare. Only flag one when **all three** conditions hold simultaneously:
+Locked decisions are rare. Only flag one when **all three** conditions hold simultaneously:
 
 1. **Genuinely complex** — real trade-offs exist, not just a preference between two reasonable options.
 2. **Not obvious from context** — a future developer could not infer the reasoning from the spec or existing patterns.
@@ -214,9 +214,9 @@ ADRs are rare. Only flag one when **all three** conditions hold simultaneously:
 
 If you believe a decision clears this bar, **do not mandate it** — add it as a suggested open question and let the user decide:
 
-- [ ] `ADR-SUGGESTED`: {Briefly describe the decision and why it may warrant an ADR — the user decides whether to proceed}.
+- [ ] `LOCKED-SUGGESTED`: {Briefly describe the decision and why it may belong in `ARCHITECTURE.md` § Locked decisions — the user decides whether to proceed}.
 
-Do **not** flag an ADR for: minor preferences, standard framework patterns, choices already self-evident from the spec, or anything reversible with a normal refactor.
+Do **not** flag one for: minor preferences, standard framework patterns, choices already self-evident from the spec, or anything reversible with a normal refactor.
 
 ---
 
@@ -255,7 +255,7 @@ After writing the spec, check the `## Open Questions` section for unchecked item
    - If the answer resolves the question: update the affected `{TRIGRAM}-NNN` rule(s) in the spec, then mark the item `[x]` (or remove it if the answer makes the question moot).
    - If the answer reveals a new unknown: add a new `[ ]` item for it.
    - **If the user has no preference** ("doesn't matter", "up to you", "I don't know", or similar): do NOT decide silently. Instead:
-     1. Reason from DDD/UX best practices and the patterns visible in `docs/` specs and ADRs (no code search).
+     1. Reason from DDD/UX best practices and the patterns visible in `docs/` specs and the locked decisions (no code search).
      2. Propose 2–3 concrete options (each one sentence, no implementation detail), with a recommended default clearly marked. Present them via **AskUserQuestion** so the user explicitly picks one.
      3. Once a choice is made, apply it and close the question.
    - **If the user remains indecisive after options have been proposed** (still no preference on a second pass): apply the recommended default, close the question, and annotate the resulting rule with `<!-- AI-Decision -->` so the user can spot and revisit it later. Never loop more than twice on the same open question.
@@ -298,10 +298,10 @@ Show the user:
 - Path of the spec: `docs/spec/{feature}.md`
 - Trigram assigned: `{TRIGRAM}`
 - List of `{TRIGRAM}-NNN` rules extracted
-- **Architectural Alert**: If an `ADR-SUGGESTED` was flagged in Open Questions, explicitly tell the user:
-  > "A potential architectural decision was identified. Consider running `adr-writer` if you agree it warrants documentation — it is not required to proceed."
+- **Architectural Alert**: If a `LOCKED-SUGGESTED` was flagged in Open Questions, explicitly tell the user:
+  > "A potential architectural decision was identified. If you agree, I record it in `ARCHITECTURE.md` § Locked decisions — it is not required to proceed."
 
-Then ask: **"Validate, refine, or write the ADR?"**
+Then ask: **"Validate, refine, or record the decision?"**
 
 Next steps after validation:
 
@@ -313,10 +313,10 @@ Next steps after validation:
 
 ## Critical Rules
 
-1. Read design docs BEFORE asking (`ARCHITECTURE.md`, `docs/`, ADRs) — never ask what the docs already answer. Do NOT read source code: this skill is for new features only.
+1. Read design docs BEFORE asking (`ARCHITECTURE.md`, `docs/`) — never ask what the docs already answer. Do NOT read source code: this skill is for new features only.
 2. **Trigram is mandatory** — assign it in Round 1. Create or update `docs/spec-index.md` in step 3 to register it (prevents collisions).
 3. Interview is capped at 3 rounds (Round 1: max 4 questions, Round 2: max 3, Round 3: max 2) — stop earlier if all blocking unknowns are resolved; remaining unknowns go into `## Open Questions` for step 5
-4. Open Questions section is mandatory — never decide silently; the step 4.2 coverage scan is the forcing function that populates it (grade the business-behaviour taxonomy Clear/Partial/Missing; every Partial/Missing cell touching a rule becomes a `[ ]` item). If the user then has no preference, search `docs/` specs and ADRs for similar patterns, propose 2–3 options with a recommended default, and let the user pick
+4. Open Questions section is mandatory — never decide silently; the step 4.2 coverage scan is the forcing function that populates it (grade the business-behaviour taxonomy Clear/Partial/Missing; every Partial/Missing cell touching a rule becomes a `[ ]` item). If the user then has no preference, search `docs/` specs and the locked decisions for similar patterns, propose 2–3 options with a recommended default, and let the user pick
 5. **Never leave `[ ]` items unresolved** — step 5 loops until all opens are closed
 6. **Step 6 is mechanical-only** — verify structural integrity (template sections, rule ID format, trigram registered, file path); defer coherence and completeness judgment to `spec-reviewer`
 7. **What & why, never how** — the spec describes observable behaviour and business intent only. Anti-list: no SQL, no file paths, no function names, no component names, no library choices, no data structures. **Contract territory also stays out**: no command names (e.g. `record_asset_price`), no error variant names (e.g. `NotFound`, `Unknown`) — mention errors as concepts ("the action is rejected with a specific error"), not as variants; no return types (e.g. `()`, `Vec<AssetPrice>`); no caller / request / DTO / payload framing — these describe the wire, not the behaviour; no threading or job mechanisms ("background job", "frontend store", "thread", "worker") — these describe the runtime. Use ubiquitous-language behaviour terms. Examples:
@@ -337,7 +337,7 @@ Next steps after validation:
 12. **Minimum friction** — do not ask about what the project's existing patterns already answer (navigation, success feedback, network error handling); generate a rule aligned with those patterns directly. Questions are reserved for genuinely new business decisions.
 13. **No implicit behaviour** — every observable behaviour must be covered by an explicit `{TRIGRAM}-NNN` rule. If a behaviour is described in the workflow or UX section but has no corresponding rule, add the rule. Common implicit gaps: default values in forms, sort toggle behaviour, modal-stays-open-on-error, empty-state vs no-search-results distinction.
 14. **Rule IDs are permanent** — once a rule number is assigned it never changes for the lifetime of the project. Tests reference rules by ID (e.g., `// REF-010 — ...`). If a rule is removed, leave the number vacant. New rules in the same theme increment by 1 (REF-010, REF-011, REF-012...). Never renumber existing rules.
-15. **ADR Consistency** — If a choice is already documented in `docs/adr/` (e.g., storing amounts in i64), you MUST apply it in the TRIGRAM-NNN rules without asking the user. You only ask if the new feature explicitly requires breaking a past ADR.
+15. **Locked decisions** — If a choice is already in `ARCHITECTURE.md` § Locked decisions, you MUST apply it in the TRIGRAM-NNN rules without asking the user. You only ask if the new feature explicitly requires breaking one.
 
 ---
 

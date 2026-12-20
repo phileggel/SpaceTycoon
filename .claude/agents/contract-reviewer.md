@@ -32,7 +32,7 @@ If no path is given, list files in `docs/contracts/` and ask which to review.
 2. Extract the source spec name from the contract's `> Last updated by:` line; read that spec
    from `docs/spec/{feature}.md`
 3. Read `ARCHITECTURE.md` (or `docs/ARCHITECTURE.md` if not at root; skip silently if neither exists) — bounded contexts and aggregate boundaries are needed for Section H scope checks
-4. Read `docs/adr/` if present — ADRs constrain valid types (e.g. `i64` for amounts)
+4. Read `ARCHITECTURE.md` § Locked decisions — they constrain valid types (e.g. `i64` for amounts)
 5. Run `Glob docs/contracts/*-contract.md` and read every contract file other than the one under review — needed for Section H cross-contract checks
 
 ### Step 2 — Extract reference data
@@ -69,7 +69,7 @@ From the **contract**: collect every command (name, args, return, errors) and ev
 - 🔴 A return type is too vague (`String`, `Value`, `serde_json::Value`) when the spec's Entity
   Definition implies a named struct — Specta cannot generate a useful TypeScript type
 - 🔴 A type name referenced in Args or Return is not defined in the Shared Types section
-- 🟡 A shared type field contradicts an active ADR (e.g. `f64` for a monetary amount when an ADR
+- 🟡 A shared type field contradicts a locked decision (e.g. `f64` for a monetary amount when one
   mandates `i64`)
 
 #### E — Naming conventions

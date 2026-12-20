@@ -144,6 +144,24 @@ async fn test_a_whole_game_session_plays_through() {
     tokio::time::sleep(Duration::from_secs(5)).await;
     assert_eq!(tick(&world(&app).await), 0, "a paused world does not tick");
 
+    // Before any income, the starting credits pay for exactly one ship: the
+    // cheapest freighter (SHB-054).
+    let preview = preview_build(app.state(), "chemical-mk1".into(), "freight-1".into())
+        .await
+        .expect("the pair previews");
+    assert!(preview.blocker.is_none(), "got {:?}", preview.blocker);
+    assert_eq!(credits(&start), preview.build_cost);
+    begin_build(app.state()).expect("the build view opens");
+    build_ship(app.state(), "chemical-mk1".into(), "freight-1".into())
+        .await
+        .expect("the freighter is built");
+    end_build(app.state()).expect("the build view closes");
+    let built = world(&app).await;
+    assert_eq!(tick(&built), 0);
+    assert_eq!(credits(&built), 0);
+    assert_eq!(built["ships"].as_array().expect("ships").len(), 2);
+    assert_eq!(ship(&built, "ship2")["payload"]["payload_type"], "freight");
+
     // The first ship takes the line it is offered, and the clock is started.
     let offered = &ship(&start, "ship1")["line_options"][0];
     assert_eq!(offered["line_id"], LINE);
@@ -183,31 +201,6 @@ async fn test_a_whole_game_session_plays_through() {
         credits(&arrived)
     );
 
-    // The player saves up for a freighter, composes it with the world paused,
-    // and builds it.
-    let afforded = until(&app, "a freighter can be afforded", |world| {
-        credits(world) >= 570_000
-    })
-    .await;
-    let composing = begin_build(app.state()).expect("the build view opens");
-    assert_eq!(composing.speed, SimSpeed::Pause);
-    let preview = preview_build(app.state(), "chemical-mk1".into(), "freight-1".into())
-        .await
-        .expect("the pair previews");
-    assert!(preview.blocker.is_none(), "got {:?}", preview.blocker);
-    // The world is paused while a ship is composed, so the credits hold still.
-    let paid = credits(&world(&app).await);
-    build_ship(app.state(), "chemical-mk1".into(), "freight-1".into())
-        .await
-        .expect("the freighter is built");
-    let built = world(&app).await;
-    assert_eq!(credits(&built), paid - preview.build_cost);
-    assert_eq!(built["ships"].as_array().expect("ships").len(), 2);
-    assert_eq!(ship(&built, "ship2")["payload"]["payload_type"], "freight");
-    let resumed = end_build(app.state()).expect("the build view closes");
-    assert_eq!(resumed.speed, SimSpeed::Fast);
-    assert!(tick(&built) >= tick(&afforded));
-
     // The freighter runs the line and its first delivery earns the price gap.
     assign_ship_to_line(app.state(), "ship2".into(), LINE.into())
         .await
@@ -237,13 +230,18 @@ async fn test_a_whole_game_session_plays_through() {
         credits(world) >= lunar_cost
     })
     .await;
-    assert!(tick(&moon_afforded) > tick(&afforded));
-    begin_build(app.state()).expect("the build view opens");
+    assert!(tick(&moon_afforded) > tick(&delivered));
+    let composing = begin_build(app.state()).expect("the build view opens");
+    assert_eq!(composing.speed, SimSpeed::Pause);
+    // The world is paused while a ship is composed, so the credits hold still.
+    let paid = credits(&world(&app).await);
     build_ship(app.state(), "tide-mk1".into(), "freight-1".into())
         .await
         .expect("the deep-space freighter is built");
-    end_build(app.state()).expect("the build view closes");
     let orbit = world(&app).await;
+    assert_eq!(credits(&orbit), paid - lunar_cost);
+    let resumed = end_build(app.state()).expect("the build view closes");
+    assert_eq!(resumed.speed, SimSpeed::Fast);
     assert_eq!(
         ship(&orbit, "ship3")["capabilities"],
         serde_json::json!(["deep-space"])

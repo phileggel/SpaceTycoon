@@ -2554,7 +2554,7 @@ mod build_tests {
 
 #[cfg(test)]
 mod tests {
-    use super::{Credits, ShipState, World};
+    use super::{Credits, PayloadType, ShipState, World};
 
     // The real shipped seed. Guards `assets/data/v0_world.json` against
     // malformed reference data.
@@ -2833,9 +2833,21 @@ mod tests {
     }
 
     #[test]
-    fn test_credits_start_at_zero_in_seed_world() {
+    fn test_shb_054_a_new_game_holds_the_cost_of_the_cheapest_freighter() {
         let world = World::from_seed_json(SEED).expect("seed world should be valid");
-        assert_eq!(world.credits, Credits::zero());
+        let balance = &world.config;
+        let engine = balance.engines.iter().map(|e| e.build_cost).min();
+        let freight = balance
+            .payloads
+            .iter()
+            .filter(|p| p.payload_type == PayloadType::Freight)
+            .map(|p| p.build_cost)
+            .min();
+        assert_eq!(
+            world.credits.value(),
+            engine.expect("an engine in the catalog")
+                + freight.expect("a freight payload in the catalog")
+        );
     }
 
     #[test]

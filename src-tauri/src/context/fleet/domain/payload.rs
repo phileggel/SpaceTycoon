@@ -79,7 +79,6 @@ mod tests {
 
     fn econ() -> EconomyConfig {
         EconomyConfig {
-            starting_credits: 0,
             base_fare: 1000,
             fuel_leg_factor: 200,
             engine_maint_base: 20,

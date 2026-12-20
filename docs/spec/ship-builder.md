@@ -108,7 +108,7 @@ freight.
 
 **SHB-015 — A new ship is delivered where its engine can be (backend)**: A freshly built ship is placed idle and unassigned at the body whose id is `earth` when its engine gives `atmospheric`, and at the body whose id is `earth-station` otherwise: a ship that cannot climb out of Earth's gravity is built in orbit.
 
-**SHB-016 — The player starts with a pre-built baseline ship (backend)**: At world load the player owns one ship pre-assembled from the baseline engine (the power-1 Chemical Mk I) and a passenger payload of size 1; its blocks begin at age zero. It is granted directly at world load — not built via SHB-010 — and is therefore exempt from the up-front build debit (SHB-011), which is why the economy can bootstrap from zero credits.
+**SHB-016 — The player starts with a pre-built baseline ship (backend)**: At world load the player owns one ship pre-assembled from the baseline engine (the power-1 Chemical Mk I) and a passenger payload of size 1; its blocks begin at age zero. It is granted directly at world load — not built via SHB-010 — and is therefore exempt from the up-front build debit (SHB-011).
 
 **SHB-017 — Preview a candidate build (backend)**: Given a candidate engine and payload, the system reports the resulting ship's derived speed, payload capacity, combined build cost, and operating costs (per-tick maintenance and per-leg fuel) without creating a ship or charging credits, together with whether the candidate can be built right now and, if not, why. In V1 the only reason is insufficient credits, by the same rule that rejects the build (SHB-012): current credits are below the combined build cost. The builder preview (SHB-060) consumes this; the frontend mirrors no derivation of its own.
 
@@ -161,6 +161,8 @@ freight.
 **SHB-052 — Route base travel time is the configured per-route value (backend)**: Each leg's base travel time (before the speed divisor of SHB-021) is taken from route configuration; the Earth↔Station legs are retuned accordingly.
 
 **SHB-053 — A game does not start without the bodies ships are delivered at (backend)** _(Amends SAV-023)_: A world is rejected, when a game starts and when a saved game is loaded, if it holds no body whose id is `earth` or none whose id is `earth-station` (SHB-015).
+
+**SHB-054 — A new game can pay for its first freighter (backend)**: A new game starts with credits equal to the build cost (SHB-011) of the cheapest ship with a freight payload that the catalogs allow, so that ship can be built before the first tick. The amount is a figure of the world's data: a catalog cost that changes must change it too. It leaves no margin: from the first tick, maintenance (SHB-030, SHB-032) counts against it like any credits.
 
 ### UX behavior (060–079)
 
@@ -280,7 +282,7 @@ ship's capabilities (SHB-069), engine (brand/model/mark), payload
 - [x] Build location & spawn — building is available anytime; a new ship is delivered idle at Earth, or at the station when its engine does not give `atmospheric` (SHB-015).
 - [x] Negative credits — operating costs may push credits into debt; no clamp, no bankruptcy in V1 (SHB-036).
 - [x] Removing aged ships — a scrap action removes an idle ship with no refund (SHB-040/041).
-- [x] Starting fleet — the player begins with one pre-built baseline ship (Chemical Mk I + Passenger size 1) since starting credits are zero (SHB-016).
+- [x] Starting fleet — the player begins with one pre-built baseline ship (Chemical Mk I + Passenger size 1), beside the credits for a first freighter (SHB-016, SHB-054).
 - [x] Fuel timing — fuel is charged once per leg at departure, not per transit tick (SHB-033).
 - [x] Payload capacity role — a passenger payload's revenue scales with `size` (SHB-023); a freight payload's `capacity` is its hold and it earns the price difference (MKT-031, MKT-034).
 - [x] Scrapping a busy ship — disallowed; the ship must be unassigned and come to rest first (SHB-041), mirroring LIN-011.

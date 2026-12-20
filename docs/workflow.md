@@ -57,7 +57,9 @@ empty or every remaining issue waits on the owner.
    `docs/contracts/<domain>-contract.md` (`/contract`). Confirm red.
 
 4. **Implement** to green, the right way (§ 6).
-5. **Self-check:** `just check-full`.
+5. **Self-check:** `just check-full`; for a change to code, once it is committed and before
+   the first push, `just coverage-fe` and/or `just coverage-be` (the sides it touches),
+   then `just patch-coverage`: it lists the changed lines `codecov/patch` would refuse.
 6. **Self-review:** the reviewer agents the diff needs (§ 7), run locally, again on the
    fixes until no 🔴 remains.
 7. **Evidence:** `/visual-proof` for every changed component.

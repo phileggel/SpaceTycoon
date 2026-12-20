@@ -136,7 +136,8 @@ recorded there.
 ## Commands
 
 - `just dev` · `just check` (lint, format) · `just check-full` (tests, build, lint) ·
-  `just format` · `just generate-types` · `just coverage`.
+  `just format` · `just generate-types` · `just coverage` · `just patch-coverage` (before
+  the first push of a code change).
 - Inner loop: `just test-rust [filter]` · `just test-fe [path]` · `just visual-proof [states]`
   (the committed preview, state by state) · `just e2e` (the built game, driven through its
   real window).

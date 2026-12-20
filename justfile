@@ -70,6 +70,10 @@ coverage-be:
 # Generate both coverage reports
 coverage: coverage-fe coverage-be
 
+# The committed lines of the branch no test reaches, against the reports of coverage-fe / coverage-be
+patch-coverage:
+    python3 scripts/patch-coverage.py
+
 # The ci-* recipes are what the shared Quality workflow of phileggel/tauri-ci runs, one per job.
 
 # Frontend job (Node, npm ci done): build, lint, format, types, A1, rule homes, then the tests with coverage

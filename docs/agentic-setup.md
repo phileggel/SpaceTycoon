@@ -70,6 +70,8 @@ Written to read the same in every repository that works this way.
   piece. Never: judges what a document says.
 - `scripts/docs-only.py` — says whether a range of commits changes Markdown only, for
   the push hook and CI. Never: calls a range it cannot read docs-only.
+- `scripts/patch-coverage.py` — the changed lines of the branch no test reaches, and
+  their share beside the project's. Never: runs the tests, nor trusts a stale report.
 - `scripts/review-path.sh` — where a reviewer writes its report. Never: writes it.
 - `scripts/merge.py` — rebases a branch whose checks are all green, merges it and
   deletes it; a pull request whose fixups it folded gets a comment naming the landed

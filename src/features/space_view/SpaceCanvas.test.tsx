@@ -7,6 +7,7 @@ const pixi = vi.hoisted(() => ({
   frames: new Set<FrameCallback>(),
   screen: { width: 1000, height: 400 },
   resizeListeners: new Set<() => void>(),
+  isInitialised: true,
 }));
 
 vi.mock("@/infra/logger", () => ({
@@ -37,7 +38,7 @@ vi.mock("@pixi/react", async () => {
         };
       }, [frame]);
     },
-    useApplication: () => ({ app, isInitialised: true }),
+    useApplication: () => ({ app, isInitialised: pixi.isInitialised }),
   };
 });
 
@@ -151,6 +152,7 @@ describe("SpaceCanvas", () => {
   beforeEach(() => {
     pixi.frames.clear();
     pixi.resizeListeners.clear();
+    pixi.isInitialised = true;
     pixi.screen.width = 1000;
     // React reports Pixi's element names and function props as unknown DOM;
     // any other error is a real one and fails the test.
@@ -325,6 +327,20 @@ describe("SpaceCanvas", () => {
     expect(Number(station?.getAttribute("x"))).toBeCloseTo(1700);
     expect(markers(container)[0]?.x).toBeCloseTo(650);
     expect(routeEnds(container)).toEqual([300, 1700]);
+  });
+
+  it("#80: draws nothing and listens to nothing until the canvas is ready", () => {
+    pixi.isInitialised = false;
+    const world = worldWith([]);
+    const { container, rerender } = render(<SpaceCanvas world={world} tickPeriodMs={null} />);
+    expect(container.querySelector("pixitext")).toBeNull();
+    expect(pixi.resizeListeners.size).toBe(0);
+
+    pixi.isInitialised = true;
+    rerender(<SpaceCanvas world={world} tickPeriodMs={null} />);
+
+    expect(container.querySelector("pixitext")).not.toBeNull();
+    expect(pixi.resizeListeners.size).toBe(1);
   });
 
   it("#80: stops listening to the canvas once the map is gone", () => {

@@ -265,7 +265,10 @@ godot/
 ```
 
 `just dev-godot` opens it, `just test-godot` loads every script and runs the tests;
-`just check` loads the scripts. `scripts/godot.py` fetches Godot 4.8 into `tools/`,
+`just check` loads the scripts. `just package-godot` exports it for Linux
+(`export_presets.cfg`, the tests left out) into `build/godot/`, the bridge's release build
+beside it; CI's `Godot (linux)` job runs the tests, makes that package and starts it until
+the first screen says it shows the world, and keeps it for 14 days. `scripts/godot.py` fetches Godot 4.8 into `tools/`,
 checked against its checksum; Linux on x86_64 only, as the `.gdextension` lists. What crosses the bridge: `docs/contracts/engine-contract.md`.
 
 ---

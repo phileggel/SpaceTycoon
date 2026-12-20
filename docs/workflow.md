@@ -198,7 +198,7 @@ the pull request as the task plus a migration, the migration is a `task` issue.
 ## 10. Size
 
 One issue is one pull request of at most about 1000 lines of churn (insertions plus
-deletions). An issue that cannot fit is split into sub-issues before work starts — backend
+deletions), tests and documents not counted. An issue that cannot fit is split into sub-issues before work starts — backend
 and bindings first, then the frontend — each mergeable on its own; the split is the
 owner's to validate, like any change to the batch. One that turns out
 larger during the work stops on the question "larger than estimated: split?".

@@ -61,8 +61,8 @@ assumptions; name what is unclear.
    branch; do not sweep coverage elsewhere.
 5. **Challenge reviewer returns** — graded with `/review-triage` and recorded in the
    pull request body (`docs/workflow.md` § 7).
-6. **Size ≤ 1000 lines of churn** per pull request as a target; an issue that cannot
-   fit is split into sub-issues (`docs/workflow.md` § 10).
+6. **Size ≤ 1000 lines of churn** per pull request as a target, tests and documents not
+   counted; an issue that cannot fit is split into sub-issues (`docs/workflow.md` § 10).
 
 ## Opening and closing a piece of work
 

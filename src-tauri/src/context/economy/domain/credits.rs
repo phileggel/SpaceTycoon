@@ -20,6 +20,11 @@ impl Credits {
         self.0
     }
 
+    /// Below zero (SHB-036).
+    pub const fn is_debt(self) -> bool {
+        self.0 < 0
+    }
+
     pub const fn add(self, other: Credits) -> Credits {
         Credits(self.0 + other.0)
     }

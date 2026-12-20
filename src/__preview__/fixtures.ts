@@ -175,6 +175,7 @@ function world(ships: FleetShip[], rest: Partial<WorldSnapshot> = {}): WorldSnap
   return {
     tick: 42,
     credits: 1250000,
+    in_debt: false,
     bodies: [
       { id: "earth", name: "Earth", position: [0, 0] },
       { id: "earth-station", name: "Earth Space Station", position: [40, 0] },
@@ -352,6 +353,20 @@ export const STATES: Record<string, PreviewState> = {
     slot: EMPTY_SLOT,
     clicks: ["build-fab", "build-slot-engine"],
   },
+  // Both blocks chosen: the orange marks the selection and the Build action.
+  "build-ready": {
+    world: MIXED,
+    slot: EMPTY_SLOT,
+    clicks: [
+      "build-fab",
+      "build-slot-engine",
+      "build-option-chemical-mk1",
+      "build-slot-payload",
+      "build-option-freight-1",
+    ],
+  },
+  // Operating costs took the balance below zero (SHB-071).
+  debt: { world: { ...MIXED, credits: -12400, in_debt: true }, slot: EMPTY_SLOT },
   // Ship 1 was asked to unassign in transit and is finishing its leg (LIN-047).
   parking: {
     world: world([

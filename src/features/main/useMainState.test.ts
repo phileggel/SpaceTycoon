@@ -124,6 +124,7 @@ function makeSnapshot(overrides: Partial<WorldSnapshot> = {}): WorldSnapshot {
   return {
     tick: 0,
     credits: 0,
+    in_debt: false,
     bodies: [
       { id: "earth", name: "Earth", position: [0, 0] },
       { id: "earth-station", name: "Earth Space Station", position: [40, 0] },

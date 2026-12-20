@@ -3,13 +3,18 @@
 @theme {
   --color-deep: #0a1628;
   --color-accent: #ff8c42;
+  --color-gain: #4ade80;
+  --color-loss: #f87171;
+  --color-transit: #60a5fa;
+  --color-loading: #c084fc;
+  --color-idle: #94a3b8;
 
   --font-sans: system-ui, sans-serif;
 }
 
 @layer base {
   body {
-    @apply bg-deep text-accent min-h-screen m-0;
+    @apply bg-deep text-slate-100 min-h-screen m-0;
     color-scheme: dark;
   }
 }

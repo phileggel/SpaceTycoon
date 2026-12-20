@@ -43,6 +43,7 @@ vi.mock("@pixi/react", async () => {
 });
 
 import type { FleetShip, WorldSnapshot } from "@/infra/gateway/world";
+import { palette } from "@/ui/theme";
 import { SpaceCanvas } from "./SpaceCanvas";
 
 const SHUTTLE = "earth-station-shuttle";
@@ -87,6 +88,7 @@ function worldWith(ships: FleetShip[]): WorldSnapshot {
   return {
     tick: 0,
     credits: 0,
+    in_debt: false,
     bodies: [
       { id: "earth-station", name: "Earth Space Station", position: [40, 0] },
       { id: "earth", name: "Earth", position: [0, 0] },
@@ -112,24 +114,33 @@ function markers(container: HTMLElement): Array<{ x: number; y: number }> {
 }
 
 /**
- * The x of both ends of the first route. A route is only drawn, so its `draw`
- * runs here on a pen that records; jsdom keeps it nowhere but in React's props.
+ * What a `pixiGraphics` draws, as the calls it makes. It is only drawn, so its
+ * `draw` runs here on a pen that records; jsdom keeps it nowhere but in React's
+ * props.
  */
-function routeEnds(container: HTMLElement): number[] {
-  const line = container.querySelector("pixicontainer > pixigraphics") as unknown as Record<
-    string,
-    { draw: (pen: unknown) => void }
-  >;
-  const props = Object.keys(line).find((key) => key.startsWith("__reactProps"));
-  const ends: number[] = [];
-  const pen = {
-    clear: () => pen,
-    stroke: () => pen,
-    moveTo: (x: number) => (ends.push(x), pen),
-    lineTo: (x: number) => (ends.push(x), pen),
-  };
-  line[props ?? ""]?.draw(pen);
-  return ends;
+function drawn(node: Element | null): Array<[call: string, ...args: unknown[]]> {
+  const props = Object.entries(node ?? {}).find(([key]) => key.startsWith("__reactProps"))?.[1];
+  const calls: Array<[string, ...unknown[]]> = [];
+  const pen: object = new Proxy(
+    {},
+    {
+      get:
+        (_, call: string) =>
+        (...args: unknown[]) => {
+          calls.push([call, ...args]);
+          return pen;
+        },
+    },
+  );
+  (props as { draw: (pen: object) => void }).draw(pen);
+  return calls;
+}
+
+/** The x of both ends of the first route. */
+function routeEnds(container: HTMLElement): unknown[] {
+  return drawn(container.querySelector("pixicontainer > pixigraphics"))
+    .filter(([call]) => call === "moveTo" || call === "lineTo")
+    .map(([, x]) => x);
 }
 
 /** What React logged as an error, apart from the Pixi element warnings. */
@@ -221,6 +232,53 @@ describe("SpaceCanvas", () => {
     runFrame();
 
     expect(markers(container).map((marker) => Math.round(marker.x))).toEqual([150, 850, 325]);
+  });
+
+  it("#123: a body is drawn in none of the colours that have a role", () => {
+    const { container } = render(<SpaceCanvas world={worldWith([])} tickPeriodMs={null} />);
+
+    const body = container.querySelector("pixitext")?.parentElement ?? null;
+    const colours = drawn(body?.querySelector("pixigraphics") ?? null)
+      .filter(([call]) => call === "fill" || call === "stroke")
+      .map(([, style]) => (style as { color: string }).color);
+
+    const { deep, ...roles } = palette;
+    expect(colours[0]).toBe(deep);
+    expect(colours).toHaveLength(2);
+    for (const role of Object.values(roles)) expect(colours).not.toContain(role);
+  });
+
+  it("#123: a ship's marker has the colour of what the ship is doing", () => {
+    const fleet = [
+      idleAt([0, 0]),
+      {
+        ...idleAt([10, 0]),
+        id: "ship2",
+        activity: { kind: "loading", body_name: "Earth", route_name: "Earth -> Station" } as const,
+      },
+      {
+        ...idleAt([20, 0]),
+        id: "ship3",
+        activity: {
+          kind: "in-transit",
+          from_name: "Earth",
+          to_name: "Earth Space Station",
+          progress_ticks: 1,
+          duration_ticks: 3,
+        } as const,
+      },
+    ];
+    const { container } = render(<SpaceCanvas world={worldWith(fleet)} tickPeriodMs={null} />);
+
+    const fills = [...container.querySelectorAll("pixicontainer > pixicontainer")]
+      .filter((node) => node.querySelector("pixitext") === null)
+      .map((node) => drawn(node.querySelector("pixigraphics")).find(([call]) => call === "fill"));
+
+    expect(fills).toEqual([
+      ["fill", { color: palette.idle }],
+      ["fill", { color: palette.loading }],
+      ["fill", { color: palette.transit }],
+    ]);
   });
 
   it("ENG-026: glides the marker to the next reported place over the reported tick period", () => {

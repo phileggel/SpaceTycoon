@@ -82,9 +82,9 @@ export function BuildView({ engineCatalog, payloadCatalog, credits, onClose }: B
     >
       <header className="flex items-end justify-between border-b border-white/10 pb-5">
         <h1 className="text-3xl font-bold">{t("shipyard.builder.title")}</h1>
-        <div className="rounded border border-accent/40 px-4 py-2 text-right">
+        <div className="rounded border border-white/20 px-4 py-2 text-right">
           <p className="text-xs uppercase text-slate-400">{t("main.credits.label")}</p>
-          <p className="text-2xl font-bold text-accent">{formatCredits(credits)}</p>
+          <p className="text-2xl font-bold text-slate-100">{formatCredits(credits)}</p>
         </div>
       </header>
 
@@ -111,7 +111,7 @@ export function BuildView({ engineCatalog, payloadCatalog, credits, onClose }: B
 
         {/* Characteristics, upper-right. */}
         <aside className="md:justify-self-end md:text-right">
-          <p className="text-xs font-semibold uppercase tracking-wide text-accent">
+          <p className="text-xs font-semibold uppercase tracking-wide text-slate-400">
             {t("shipyard.builder.characteristics")}
           </p>
           {preview ? (
@@ -138,7 +138,7 @@ export function BuildView({ engineCatalog, payloadCatalog, credits, onClose }: B
       </div>
 
       {failure && (
-        <p role="alert" className="mt-4 text-sm text-red-200">
+        <p role="alert" className="mt-4 text-sm text-loss">
           {t(failure.key, failure.params)}
         </p>
       )}
@@ -155,14 +155,14 @@ export function BuildView({ engineCatalog, payloadCatalog, credits, onClose }: B
         </button>
         <div className="flex items-center gap-3">
           {reason && (
-            <span data-testid="build-reason" className="text-xs text-slate-500">
+            <span data-testid="build-reason" className="text-xs text-slate-400">
               {t(reason)}
             </span>
           )}
           <button
             id="build-confirm"
             data-testid="build-confirm"
-            className="border border-accent bg-accent px-6 py-2 font-semibold text-deep disabled:cursor-not-allowed disabled:border-white/20 disabled:bg-transparent disabled:text-slate-500"
+            className="border border-accent bg-accent px-6 py-2 font-semibold text-deep disabled:cursor-not-allowed disabled:border-white/20 disabled:bg-transparent disabled:text-slate-400"
             disabled={!canBuild || isBusy}
             onClick={() => void confirm()}
             type="button"

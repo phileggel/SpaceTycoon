@@ -13,7 +13,7 @@
   the variation. One shader serves Earth, the Moon and any body added later.
 - **Background:** a simple gradient for V0; a procedural nebula is deferred.
 - **No portraits, no station art, no animation in V0.**
-- The palette is locked — see § Palette.
+- Each colour has one role — see § Palette.
 
 ---
 
@@ -47,15 +47,26 @@ CC-BY 3.0 attributions go in `assets/CREDITS.md`.
 
 ## Palette
 
-Locked: **`deep = #0A1628`** (navy) + **`accent = #FF8C42`** (warm
-orange). Sci-fi propaganda-poster vibe; warm-on-cold contrast pairs
-cleanly with vector silhouettes. Both land in code as
-`theme.palette.deep` / `theme.palette.accent`. Two colors only;
-everything in V0 respects them:
+One role per colour; a colour is never used outside its role. Held in
+`src/styles/index.css` (`@theme`) and mirrored in `src/ui/theme.ts`.
+
+| Role      | Hex       | Marks                                                                     |
+| --------- | --------- | ------------------------------------------------------------------------- |
+| `deep`    | `#0A1628` | The background (navy)                                                     |
+| `accent`  | `#FF8C42` | The main action, and what the player selected (warm orange); nothing else |
+| `gain`    | `#4ADE80` | Money earned                                                              |
+| `loss`    | `#F87171` | A debt, an error, a destructive confirmation                              |
+| `transit` | `#60A5FA` | A ship in transit, and its progress                                       |
+| `loading` | `#C084FC` | A ship loading                                                            |
+| `idle`    | `#94A3B8` | An idle ship                                                              |
+
+Text, titles, frames and the bodies of the map are white or slate. Every role
+reads at 4.5 to 1 or more on a panel (`src/ui/theme.test.ts`), and a colour never
+says something alone: a sign or a word goes with it in the panels.
 
 - Icons recolor via CSS `currentColor` for React, or tinted Pixi
   sprites for the space view.
-- Shader output quantizes to the two colors via uniforms.
+- Shader output quantizes to two colors via uniforms.
 - Background = `linear-gradient(deep → slightly-darker-deep)`.
 
 ---

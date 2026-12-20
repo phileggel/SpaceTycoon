@@ -546,7 +546,11 @@ export type Trend = "up" | "down" | "steady"
  * line with the ships running it, and the build catalog. Read-only projection
  * — serialized to the FE, never deserialized.
  */
-export type WorldSnapshot = { tick: number; credits: Credits; bodies: Body[]; routes: Route[]; ships: FleetShip[]; lines: LineCard[]; engine_catalog: EngineSpec[]; payload_catalog: PayloadSpec[]; market: MarketView }
+export type WorldSnapshot = { tick: number; credits: Credits; 
+/**
+ * Whether the player is in debt (SHB-036).
+ */
+in_debt: boolean; bodies: Body[]; routes: Route[]; ships: FleetShip[]; lines: LineCard[]; engine_catalog: EngineSpec[]; payload_catalog: PayloadSpec[]; market: MarketView }
 
 /** tauri-specta globals **/
 

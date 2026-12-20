@@ -144,7 +144,7 @@ freight.
 
 **SHB-035 — Block age advances each tick (backend)**: Each tick, the `age` of a ship's engine and payload increases by one. Age starts at zero when the ship is built.
 
-**SHB-036 — Credits may go negative (backend)**: Operating costs (maintenance and fuel) may reduce credits below zero, leaving the player in debt; there is no clamping and no bankruptcy state in V1. A build remains rejected when unaffordable (SHB-012) — the player may operate at a loss but may not purchase what they cannot afford.
+**SHB-036 — Credits may go negative (backend)**: Operating costs (maintenance and fuel) may reduce credits below zero, leaving the player in debt; there is no clamping and no bankruptcy state in V1. The world reports whether the player is in debt: the balance is below zero, and zero is not a debt. A build remains rejected when unaffordable (SHB-012) — the player may operate at a loss but may not purchase what they cannot afford.
 
 ### Scrapping (040–049)
 
@@ -187,6 +187,8 @@ freight.
 **SHB-069 — A ship shows what it can do (frontend)**: A ship shows each capability it reports (SHB-018), named from the interface's translations; a ship that reports none shows none.
 
 **SHB-070 — The builder says what each engine gives (frontend)**: In the build view each engine is offered with the capabilities it reports giving (SHB-019), named from the interface's translations; an engine that gives none is offered without any.
+
+**SHB-071 — A debt is marked (frontend)**: While the world reports the player in debt (SHB-036), the balance in the main view is shown in the colour of a loss. The frontend shows that verdict and does not judge it from the amount.
 
 ---
 

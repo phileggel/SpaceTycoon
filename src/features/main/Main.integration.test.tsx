@@ -122,6 +122,7 @@ function makeSnapshot(overrides: Partial<WorldSnapshot> = {}): WorldSnapshot {
   return {
     tick: 1,
     credits: 1000,
+    in_debt: false,
     bodies: [
       { id: "earth", name: "Earth", position: [0, 0] },
       { id: "earth-station", name: "Earth Space Station", position: [40, 0] },
@@ -901,10 +902,61 @@ describe("Main component", () => {
     render(<Main />);
 
     expect(await screen.findByTestId("main-market-delivery")).toHaveTextContent(
-      "Last delivery: Ship 2 sold 50 helium-3 at Earth Space Station — bought at $40, sold at $310, earned $13,499",
+      "Last delivery: Ship 2 sold 50 helium-3 at Earth Space Station — bought at $40, sold at $310 +$13,499",
     );
     expect(screen.getByTestId("main-market")).toHaveTextContent("Market — helium-3");
     expect(screen.getByTestId("main-ship-cargo-ship1")).toHaveTextContent("Carrying 7 helium-3");
+  });
+
+  it.each([
+    [false, -1, "text-slate-100"],
+    [true, 1, "text-loss"],
+  ])(
+    "SHB-071: reported in debt %s, the balance of %i is in %s",
+    async (in_debt, credits, colour) => {
+      // Each balance contradicts the verdict: only the verdict may count.
+      vi.mocked(gateway.getWorldSnapshot).mockResolvedValue(
+        makeSnapshot({
+          ships: [makeShip({ kind: "IdleAtBody", body_id: "earth" })],
+          credits,
+          in_debt,
+        }),
+      );
+
+      const { container } = render(<Main />);
+      await screen.findByTestId("main-ship-ship1");
+
+      expect(container.querySelector("#main-credits")).toHaveClass(colour);
+    },
+  );
+
+  it.each([
+    [{ kind: "idle", body_name: "Ceres" } as const, "■", "text-idle"],
+    [
+      { kind: "loading", body_name: "Ceres", route_name: "Ceres -> Vesta" } as const,
+      "◆",
+      "text-loading",
+    ],
+    [
+      {
+        kind: "in-transit",
+        from_name: "Ceres",
+        to_name: "Vesta",
+        progress_ticks: 1,
+        duration_ticks: 3,
+      } as const,
+      "▶",
+      "text-transit",
+    ],
+  ])("#123: a ship that is $kind has its sign and its colour", async (activity, sign, colour) => {
+    vi.mocked(gateway.getWorldSnapshot).mockResolvedValue(
+      makeSnapshot({ ships: [makeShip({ kind: "IdleAtBody", body_id: "earth" }, { activity })] }),
+    );
+
+    render(<Main />);
+
+    const state = within(await screen.findByTestId("main-ship-status-ship1")).getByText(sign);
+    expect(state.parentElement).toHaveClass(colour);
   });
 
   it("MKT-063: a ship card says what the ship carries, and nothing when its hold is empty", async () => {

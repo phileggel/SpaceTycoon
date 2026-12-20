@@ -368,6 +368,13 @@ export const STATES: Record<string, PreviewState> = {
   // The other two tabs of the side panel (LIN-067).
   market: { world: MIXED, slot: EMPTY_SLOT, clicks: ["main-tab-market"] },
   lines: { world: MIXED, slot: EMPTY_SLOT, clicks: ["main-tab-lines"] },
+  // A body, then a ship, chosen from the panel: ringed on the map (LIN-073).
+  "body-chosen": {
+    world: MIXED,
+    slot: EMPTY_SLOT,
+    clicks: ["main-tab-market", "main-market-choose-earth-station"],
+  },
+  "ship-chosen": { world: MIXED, slot: EMPTY_SLOT, clicks: ["main-ship-choose-ship-1"] },
   // A scrap waiting for its confirmation, where the action was (LIN-068).
   "scrap-confirm": { world: MIXED, slot: EMPTY_SLOT, clicks: ["main-scrap-ship-2"] },
   // Operating costs took the balance below zero (SHB-071).

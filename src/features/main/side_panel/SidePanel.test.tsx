@@ -1,14 +1,22 @@
 import { fireEvent, render, screen } from "@testing-library/react";
+import { useState } from "react";
 import { describe, expect, it } from "vitest";
-import { SidePanel } from "./SidePanel";
+import { SidePanel, type Tab } from "./SidePanel";
 
-function renderPanel() {
-  render(
+function Panel() {
+  const [tab, setTab] = useState<Tab>("fleet");
+  return (
     <SidePanel
+      selected={tab}
+      onSelect={setTab}
       tabs={{ fleet: <p>ships</p>, market: <p>prices</p>, lines: <p>routes</p> }}
       foot={<button type="button">build</button>}
-    />,
+    />
   );
+}
+
+function renderPanel() {
+  render(<Panel />);
 }
 
 const CONTENT = { fleet: "ships", market: "prices", lines: "routes" } as const;

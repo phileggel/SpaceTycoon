@@ -5,9 +5,17 @@ import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 type FrameCallback = (ticker: { elapsedMS: number }) => void;
 const pixi = vi.hoisted(() => ({
   frames: new Set<FrameCallback>(),
-  screen: { width: 1000, height: 400 },
+  screen: {
+    width: 1000,
+    height: 400,
+    contains(x: number, y: number) {
+      return x >= 0 && x < this.width && y >= 0 && y < this.height;
+    },
+  },
   resizeListeners: new Set<() => void>(),
   isInitialised: true,
+  isStarted: true,
+  start: () => {},
 }));
 
 vi.mock("@/infra/logger", () => ({
@@ -17,7 +25,7 @@ vi.mock("@/infra/logger", () => ({
 // The PixiJS canvas needs WebGL. Under jsdom its elements render as plain tags
 // that keep their props as attributes, and the frame callbacks are run by hand.
 vi.mock("@pixi/react", async () => {
-  const { useEffect } = await import("react");
+  const { useEffect, useRef } = await import("react");
   // One application for the life of the canvas, as the real hook gives.
   const app = {
     screen: pixi.screen,
@@ -27,7 +35,12 @@ vi.mock("@pixi/react", async () => {
     },
   };
   return {
-    Application: ({ children }: { children: ReactNode }) => <>{children}</>,
+    // Like the real one, it holds the scene of its first render until it has started.
+    Application: ({ children, onInit }: { children: ReactNode; onInit: () => void }) => {
+      const first = useRef(children);
+      pixi.start = onInit;
+      return <>{pixi.isStarted ? children : first.current}</>;
+    },
     extend: () => {},
     // Like the real hook: the callback is registered again whenever it changes.
     useTick: (frame: FrameCallback) => {
@@ -44,6 +57,17 @@ vi.mock("@pixi/react", async () => {
 
 import type { FleetShip, WorldSnapshot } from "@/infra/gateway/world";
 import { palette } from "@/ui/theme";
+// What the renderer loads in the game: the events of the Pixi objects.
+import "pixi.js/events";
+import {
+  Container,
+  EventBoundary,
+  type EventMode,
+  FederatedPointerEvent,
+  Graphics,
+  type IHitArea,
+  updateRenderGroupTransforms,
+} from "pixi.js";
 import { SpaceCanvas } from "./SpaceCanvas";
 
 const SHUTTLE = "earth-station-shuttle";
@@ -106,6 +130,9 @@ function worldWith(ships: FleetShip[]): WorldSnapshot {
   };
 }
 
+/** For the tests the choice does not matter to. */
+const NOTHING_CHOSEN = { chosen: null, onChoose: () => {} };
+
 /** The ship markers, in fleet order: the child containers without a label. */
 function markers(container: HTMLElement): Array<{ x: number; y: number }> {
   return [...container.querySelectorAll("pixicontainer > pixicontainer")]
@@ -136,6 +163,58 @@ function drawn(node: Element | null): Array<[call: string, ...args: unknown[]]> 
   return calls;
 }
 
+/** The props React gave an element of the canvas. */
+function propsOf(node: Element): Partial<SceneProps> {
+  return Object.entries(node).find(([key]) => key.startsWith("__reactProps"))?.[1] ?? {};
+}
+
+interface SceneProps {
+  eventMode: EventMode;
+  hitArea: IHitArea;
+  onPointerDown: (event: FederatedPointerEvent) => void;
+  draw: (pen: Graphics) => void;
+}
+
+/** The real Pixi object an element of the canvas stands for, with what it contains. */
+function pixiObject(node: Element): Container {
+  const { eventMode, hitArea, onPointerDown, draw } = propsOf(node);
+  const object = draw ? new Graphics() : new Container();
+  if (draw) draw(object as Graphics);
+  if (eventMode) object.eventMode = eventMode;
+  if (hitArea) object.hitArea = hitArea;
+  if (onPointerDown) object.onpointerdown = onPointerDown;
+  const { x = 0, y = 0 } = node as unknown as { x?: number; y?: number };
+  object.position.set(x, y);
+  for (const child of node.children) object.addChild(pixiObject(child));
+  return object;
+}
+
+/** Presses the pointer at a place of the canvas: Pixi itself finds what is there. */
+function press(container: HTMLElement, x: number, y: number, button = 0) {
+  const scene = container.querySelector("pixicontainer");
+  if (!scene) throw new Error("no scene");
+  const stage = new Container({ isRenderGroup: true });
+  stage.addChild(pixiObject(scene));
+  updateRenderGroupTransforms(stage.renderGroup, true);
+  const boundary = new EventBoundary(stage);
+  const event = new FederatedPointerEvent(boundary);
+  event.type = "pointerdown";
+  event.pointerType = "mouse";
+  event.button = button;
+  event.global.set(x, y);
+  boundary.mapEvent(event);
+}
+
+/** What a node draws in the colour of the selection. */
+function rings(node: Element | null | undefined): number {
+  return [...(node?.querySelectorAll("pixigraphics") ?? [])]
+    .flatMap(drawn)
+    .filter(
+      ([call, style]) =>
+        call === "stroke" && (style as { color: unknown }).color === palette.accent,
+    ).length;
+}
+
 /** The x of both ends of the first route. */
 function routeEnds(container: HTMLElement): unknown[] {
   return drawn(container.querySelector("pixicontainer > pixigraphics"))
@@ -164,12 +243,16 @@ describe("SpaceCanvas", () => {
     pixi.frames.clear();
     pixi.resizeListeners.clear();
     pixi.isInitialised = true;
+    pixi.isStarted = true;
     pixi.screen.width = 1000;
-    // React reports Pixi's element names and function props as unknown DOM;
+    // React reports Pixi's element names, props and events as unknown DOM;
     // any other error is a real one and fails the test.
     unexpected.length = 0;
     vi.spyOn(console, "error").mockImplementation((...args: unknown[]) => {
-      const aboutPixi = args.some((arg) => typeof arg === "string" && /^pixi[A-Z]/.test(arg));
+      const aboutPixi = args.some(
+        (arg) =>
+          typeof arg === "string" && /^(pixi[A-Z]|(onPointerDown|eventMode|hitArea)$)/.test(arg),
+      );
       if (!aboutPixi) unexpected.push(args);
     });
   });
@@ -179,7 +262,9 @@ describe("SpaceCanvas", () => {
   });
 
   it("LIN-062: draws each body where the backend reports it, whatever their order", () => {
-    const { container } = render(<SpaceCanvas world={worldWith([])} tickPeriodMs={null} />);
+    const { container } = render(
+      <SpaceCanvas {...NOTHING_CHOSEN} world={worldWith([])} tickPeriodMs={null} />,
+    );
 
     const earth = container.querySelector('pixitext[text="Earth"]');
     const station = container.querySelector('pixitext[text="Earth Space Station"]');
@@ -189,7 +274,7 @@ describe("SpaceCanvas", () => {
 
   it("LIN-062: draws a ship where the backend reports it, whatever its state says", () => {
     const { container } = render(
-      <SpaceCanvas world={worldWith([idleAt([10, 0])])} tickPeriodMs={null} />,
+      <SpaceCanvas {...NOTHING_CHOSEN} world={worldWith([idleAt([10, 0])])} tickPeriodMs={null} />,
     );
 
     runFrame();
@@ -227,15 +312,83 @@ describe("SpaceCanvas", () => {
         [10, 0],
       ),
     ];
-    const { container } = render(<SpaceCanvas world={worldWith(fleet)} tickPeriodMs={null} />);
+    const { container } = render(
+      <SpaceCanvas {...NOTHING_CHOSEN} world={worldWith(fleet)} tickPeriodMs={null} />,
+    );
 
     runFrame();
 
     expect(markers(container).map((marker) => Math.round(marker.x))).toEqual([150, 850, 325]);
   });
 
+  it.each([
+    ["the station's ring, beside the ship", 850 + 15, 0, { kind: "body", id: "earth-station" }],
+    ["the two ships on the station", 850, 0, { kind: "ship", id: "top" }],
+    ["just outside a chosen body", 150 + 25, 0, null],
+    ["the empty map", 500, 0, null],
+    ["a body, with another button", 150, 2, "nothing asked"],
+  ])("LIN-072: a press on %s", (_where, x, button, expected) => {
+    const onChoose = vi.fn();
+    const fleet = ["under", "top"].map((id) =>
+      ship(id, { kind: "IdleAtBody", body_id: "earth-station" }, [40, 0]),
+    );
+    const { container } = render(
+      <SpaceCanvas
+        world={worldWith(fleet)}
+        tickPeriodMs={null}
+        chosen={{ kind: "body", id: "earth" }}
+        onChoose={onChoose}
+      />,
+    );
+    runFrame();
+
+    press(container, x, 200, button);
+
+    expect(onChoose.mock.calls).toEqual(expected === "nothing asked" ? [] : [[expected]]);
+  });
+
+  it.each([
+    [null, [0, 0, 0]],
+    [{ kind: "body", id: "earth-station" } as const, [1, 0, 0]],
+    [{ kind: "ship", id: "ship1" } as const, [0, 0, 1]],
+    // An id alone does not say what it names.
+    [{ kind: "ship", id: "earth-station" } as const, [0, 0, 0]],
+  ])("LIN-073: with %j chosen, only that has a ring", (chosen, expected) => {
+    const { container } = render(
+      <SpaceCanvas
+        world={worldWith([idleAt([0, 0])])}
+        tickPeriodMs={null}
+        chosen={chosen}
+        onChoose={() => {}}
+      />,
+    );
+
+    expect([...container.querySelectorAll("pixicontainer > pixicontainer")].map(rings)).toEqual(
+      expected,
+    );
+  });
+
+  it("LIN-073: what was chosen while the canvas was starting has its ring once it has", () => {
+    pixi.isStarted = false;
+    const world = worldWith([]);
+    const station = () => container.querySelector("pixicontainer > pixicontainer");
+    const { container, rerender } = render(
+      <SpaceCanvas {...NOTHING_CHOSEN} world={world} tickPeriodMs={null} />,
+    );
+    const chosen = { kind: "body", id: "earth-station" } as const;
+    rerender(<SpaceCanvas {...NOTHING_CHOSEN} world={world} tickPeriodMs={null} chosen={chosen} />);
+    expect(rings(station())).toBe(0);
+
+    pixi.isStarted = true;
+    act(() => pixi.start());
+
+    expect(rings(station())).toBe(1);
+  });
+
   it("#123: a body is drawn in none of the colours that have a role", () => {
-    const { container } = render(<SpaceCanvas world={worldWith([])} tickPeriodMs={null} />);
+    const { container } = render(
+      <SpaceCanvas {...NOTHING_CHOSEN} world={worldWith([])} tickPeriodMs={null} />,
+    );
 
     const body = container.querySelector("pixitext")?.parentElement ?? null;
     const colours = drawn(body?.querySelector("pixigraphics") ?? null)
@@ -268,7 +421,9 @@ describe("SpaceCanvas", () => {
         } as const,
       },
     ];
-    const { container } = render(<SpaceCanvas world={worldWith(fleet)} tickPeriodMs={null} />);
+    const { container } = render(
+      <SpaceCanvas {...NOTHING_CHOSEN} world={worldWith(fleet)} tickPeriodMs={null} />,
+    );
 
     const fills = [...container.querySelectorAll("pixicontainer > pixicontainer")]
       .filter((node) => node.querySelector("pixitext") === null)
@@ -283,12 +438,14 @@ describe("SpaceCanvas", () => {
 
   it("ENG-026: glides the marker to the next reported place over the reported tick period", () => {
     const { container, rerender } = render(
-      <SpaceCanvas world={worldWith([idleAt([10, 0])])} tickPeriodMs={500} />,
+      <SpaceCanvas {...NOTHING_CHOSEN} world={worldWith([idleAt([10, 0])])} tickPeriodMs={500} />,
     );
     runFrame();
 
     // The next world moves the ship 10 units: 175 px on this canvas.
-    rerender(<SpaceCanvas world={worldWith([idleAt([20, 0])])} tickPeriodMs={500} />);
+    rerender(
+      <SpaceCanvas {...NOTHING_CHOSEN} world={worldWith([idleAt([20, 0])])} tickPeriodMs={500} />,
+    );
     runFrame(0);
     expect(markers(container)[0]?.x).toBeCloseTo(325);
 
@@ -302,18 +459,22 @@ describe("SpaceCanvas", () => {
 
   it("ENG-028: a marker waits for a tick period, then makes its step with the one reported", () => {
     const { container, rerender } = render(
-      <SpaceCanvas world={worldWith([idleAt([10, 0])])} tickPeriodMs={null} />,
+      <SpaceCanvas {...NOTHING_CHOSEN} world={worldWith([idleAt([10, 0])])} tickPeriodMs={null} />,
     );
     runFrame();
 
     // The world moves the ship before any speed answer came.
-    rerender(<SpaceCanvas world={worldWith([idleAt([20, 0])])} tickPeriodMs={null} />);
+    rerender(
+      <SpaceCanvas {...NOTHING_CHOSEN} world={worldWith([idleAt([20, 0])])} tickPeriodMs={null} />,
+    );
     runFrame(100);
     runFrame(100);
     expect(markers(container)[0]?.x).toBeCloseTo(325);
 
     // The answer arrives: the step starts now and lasts the 500 ms it reports.
-    rerender(<SpaceCanvas world={worldWith([idleAt([20, 0])])} tickPeriodMs={500} />);
+    rerender(
+      <SpaceCanvas {...NOTHING_CHOSEN} world={worldWith([idleAt([20, 0])])} tickPeriodMs={500} />,
+    );
     runFrame(0);
     expect(markers(container)[0]?.x).toBeCloseTo(325);
     runFrame(250);
@@ -324,13 +485,17 @@ describe("SpaceCanvas", () => {
     const built = (position: [number, number]) =>
       ship("built", { kind: "IdleAtBody", body_id: "earth" }, position);
     const { container, rerender } = render(
-      <SpaceCanvas world={worldWith([])} tickPeriodMs={500} />,
+      <SpaceCanvas {...NOTHING_CHOSEN} world={worldWith([])} tickPeriodMs={500} />,
     );
 
     // The world pauses, a ship appears, then is reported elsewhere.
-    rerender(<SpaceCanvas world={worldWith([built([10, 0])])} tickPeriodMs={null} />);
+    rerender(
+      <SpaceCanvas {...NOTHING_CHOSEN} world={worldWith([built([10, 0])])} tickPeriodMs={null} />,
+    );
     runFrame();
-    rerender(<SpaceCanvas world={worldWith([built([20, 0])])} tickPeriodMs={null} />);
+    rerender(
+      <SpaceCanvas {...NOTHING_CHOSEN} world={worldWith([built([20, 0])])} tickPeriodMs={null} />,
+    );
     runFrame(0);
     runFrame(250);
 
@@ -339,25 +504,27 @@ describe("SpaceCanvas", () => {
 
   it("ENG-029: removes the marker of a ship no longer reported at once", () => {
     const { container, rerender } = render(
-      <SpaceCanvas world={worldWith([idleAt([10, 0])])} tickPeriodMs={500} />,
+      <SpaceCanvas {...NOTHING_CHOSEN} world={worldWith([idleAt([10, 0])])} tickPeriodMs={500} />,
     );
     runFrame();
     expect(markers(container)).toHaveLength(1);
 
-    rerender(<SpaceCanvas world={worldWith([])} tickPeriodMs={500} />);
+    rerender(<SpaceCanvas {...NOTHING_CHOSEN} world={worldWith([])} tickPeriodMs={500} />);
 
     expect(markers(container)).toHaveLength(0);
   });
 
   it("LIN-062: re-frames a marker when the camera changes, with no new place", () => {
     const { container, rerender } = render(
-      <SpaceCanvas world={worldWith([idleAt([10, 0])])} tickPeriodMs={500} />,
+      <SpaceCanvas {...NOTHING_CHOSEN} world={worldWith([idleAt([10, 0])])} tickPeriodMs={500} />,
     );
     runFrame();
     expect(markers(container)[0]?.x).toBeCloseTo(325);
 
     pixi.screen.width = 2000;
-    rerender(<SpaceCanvas world={worldWith([idleAt([10, 0])])} tickPeriodMs={500} />);
+    rerender(
+      <SpaceCanvas {...NOTHING_CHOSEN} world={worldWith([idleAt([10, 0])])} tickPeriodMs={500} />,
+    );
     runFrame();
 
     expect(markers(container)[0]?.x).toBeCloseTo(650);
@@ -375,7 +542,9 @@ describe("SpaceCanvas", () => {
         requires: [],
       },
     ];
-    const { container } = render(<SpaceCanvas world={world} tickPeriodMs={null} />);
+    const { container } = render(
+      <SpaceCanvas {...NOTHING_CHOSEN} world={world} tickPeriodMs={null} />,
+    );
     runFrame();
 
     resizeCanvas(2000);
@@ -390,19 +559,23 @@ describe("SpaceCanvas", () => {
   it("#80: draws nothing and listens to nothing until the canvas is ready", () => {
     pixi.isInitialised = false;
     const world = worldWith([]);
-    const { container, rerender } = render(<SpaceCanvas world={world} tickPeriodMs={null} />);
+    const { container, rerender } = render(
+      <SpaceCanvas {...NOTHING_CHOSEN} world={world} tickPeriodMs={null} />,
+    );
     expect(container.querySelector("pixitext")).toBeNull();
     expect(pixi.resizeListeners.size).toBe(0);
 
     pixi.isInitialised = true;
-    rerender(<SpaceCanvas world={world} tickPeriodMs={null} />);
+    rerender(<SpaceCanvas {...NOTHING_CHOSEN} world={world} tickPeriodMs={null} />);
 
     expect(container.querySelector("pixitext")).not.toBeNull();
     expect(pixi.resizeListeners.size).toBe(1);
   });
 
   it("#80: stops listening to the canvas once the map is gone", () => {
-    const { unmount } = render(<SpaceCanvas world={worldWith([])} tickPeriodMs={null} />);
+    const { unmount } = render(
+      <SpaceCanvas {...NOTHING_CHOSEN} world={worldWith([])} tickPeriodMs={null} />,
+    );
     expect(pixi.resizeListeners.size).toBe(1);
 
     unmount();

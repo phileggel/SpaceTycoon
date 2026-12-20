@@ -295,7 +295,8 @@ src/
   panel. The three fill the window; the page never scrolls (LIN-066).
 - **`features/main/side_panel/`** — `SidePanel.tsx` (the tabs, the foot that
   stays in sight) and one component per tab: `FleetPanel.tsx`,
-  `MarketPanel.tsx`, `LinesPanel.tsx`. They render what they are given.
+  `MarketPanel.tsx`, `LinesPanel.tsx`. They render what they are given. What the
+  player chose, on the map or in a tab, is held by `Main.tsx` (LIN-072).
 - **`features/main/useMainState.ts`** — `useMainState` hook. Holds the
   latest `world`, the latest speed answer, the latest `failure` and `isBusy`;
   exposes the intents over the gateway. Its pure presenters (`shipStatus`,

@@ -162,6 +162,16 @@ not author Lines.
 
 **LIN-071 — The build control stays in sight (frontend)**: The control that opens the build view (SHB-060) is at the foot of the side panel under every tab, and hides nothing of the panel.
 
+**LIN-072 — A body or a ship is chosen on the map (frontend)**: A click on a body chooses it and opens the market tab; a click on a ship chooses it and opens the fleet tab. A click on what is already chosen leaves it chosen and opens its tab again. One thing at most is chosen: a new choice replaces the one before, and after a click where the map shows neither a body nor a ship, nothing is chosen any more. Where a ship stands on a body, the ship's marker chooses the ship and the rest of the body chooses the body; of several ships in one place, the one drawn on top is chosen. The main button of the pointer chooses, as soon as it is pressed: a ship under way is chosen where it was pressed, however far it goes before the release.
+
+**LIN-073 — What is chosen is marked on the map and in the panel (frontend)**: The chosen body or ship has a ring around it on the map, in the colour of the selection (`docs/asset-pipeline.md` § Palette), and its row is marked in its tab: the body's in the market (MKT-060), the ship's in the fleet. The row says nothing more than before. It is scrolled into sight once, when it becomes the one chosen, even in a tab left elsewhere (LIN-070). A body with no market has the ring only.
+
+**LIN-074 — The panel chooses too (frontend)**: The name of a ship in the fleet and of a body in the market is a control that chooses it, from the mouse or the keyboard, with the same marks (LIN-073). Used on what is already chosen, it leaves nothing chosen. Assistive technology is told whether it is chosen.
+
+**LIN-075 — A choice changes nothing in the game (frontend)**: What is chosen is known to the main view alone: the game is not told, and no ship, tick or speed changes.
+
+**LIN-076 — A choice ends with what it names (frontend)**: A chosen ship that is scrapped is no longer chosen. Once the player confirms a load (SAV-061), nothing is chosen any more, even when the load is then rejected.
+
 ---
 
 ## Workflow
@@ -210,6 +220,7 @@ number of legs, the capabilities it needs (LIN-065) and the ships running it.
 
 ### States
 
+- **Chosen**: a body or a ship — an orange ring on the map, its row marked in its tab (LIN-073).
 - **Empty**: a ship idle and unassigned — every Line it may take offers an enabled assign button; the others are disabled with a reason.
 - **Loading / running**: a ship assigned — its row shows its position in the cycle and offers no Line; the Line lists it among its ships.
 - **To park**: a ship unassigned in transit — its row keeps its Line and its progress, and shows that it is to park on arrival where the unassign control was.
@@ -221,7 +232,8 @@ number of legs, the capabilities it needs (LIN-065) and the ships running it.
 1. Player sees the ships idle at their stops and, on each, every Line — enabled when the ship may take it.
 2. Player clicks a Line on the ship that should run it.
 3. That ship begins shuttling automatically; credits rise on each arrival.
-4. Player clicks unassign on a ship; it finishes its current leg, showing meanwhile that it is to park on arrival, and parks.
+4. Player clicks the ship on the map: its row is marked in the fleet, whatever tab was open (LIN-072).
+5. Player clicks unassign on a ship; it finishes its current leg, showing meanwhile that it is to park on arrival, and parks.
 
 ---
 

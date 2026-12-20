@@ -1,12 +1,12 @@
 import { BuildView } from "@/features/shipyard";
-import { SpaceCanvas } from "@/features/space_view";
+import { type Chosen, SpaceCanvas } from "@/features/space_view";
 import { t } from "@/infra/i18n";
 import { logger } from "@/infra/logger";
 import { useEffect, useRef, useState } from "react";
 import { FleetPanel } from "./side_panel/FleetPanel";
 import { LinesPanel } from "./side_panel/LinesPanel";
 import { MarketPanel } from "./side_panel/MarketPanel";
-import { SidePanel } from "./side_panel/SidePanel";
+import { SidePanel, type Tab } from "./side_panel/SidePanel";
 import { formatCredits, loadWarning, saveSlotStatus, useMainState } from "./useMainState";
 
 export function Main() {
@@ -35,6 +35,13 @@ export function Main() {
   // failure and show it in the error alert, so the promises are not awaited.
   const [buildOpen, setBuildOpen] = useState(false);
   const [confirmingLoad, setConfirmingLoad] = useState(false);
+  const [tab, setTab] = useState<Tab>("fleet");
+  // What the player chose, on the map or in the panel (LIN-072, LIN-074).
+  const [chosen, setChosen] = useState<Chosen | null>(null);
+  const choose = (next: Chosen | null) => {
+    setChosen(next);
+    if (next) setTab(next.kind === "body" ? "market" : "fleet");
+  };
   const openBuild = () => {
     void beginBuild();
     setBuildOpen(true);
@@ -119,7 +126,11 @@ export function Main() {
             confirming={confirmingLoad}
             onConfirming={setConfirmingLoad}
             onSave={save}
-            onLoad={load}
+            onLoad={() => {
+              // Another game: the same id may name another ship (LIN-076).
+              setChosen(null);
+              load();
+            }}
           />
         )}
       </header>
@@ -127,7 +138,12 @@ export function Main() {
       <div className="flex min-h-0 flex-1">
         <div className="relative min-w-0 flex-1">
           {world ? (
-            <SpaceCanvas world={world} tickPeriodMs={tickPeriodMs} />
+            <SpaceCanvas
+              world={world}
+              tickPeriodMs={tickPeriodMs}
+              chosen={chosen}
+              onChoose={choose}
+            />
           ) : (
             !failure && <p className="p-4 text-slate-300">{t("main.world.loading")}</p>
           )}
@@ -144,6 +160,8 @@ export function Main() {
 
         {world && (
           <SidePanel
+            selected={tab}
+            onSelect={setTab}
             tabs={{
               fleet: (
                 <FleetPanel
@@ -153,9 +171,17 @@ export function Main() {
                   onAssign={assignToLine}
                   onUnassign={unassign}
                   onScrap={scrap}
+                  chosenId={chosen?.kind === "ship" ? chosen.id : null}
+                  onChoose={(id) => choose(id === null ? null : { kind: "ship", id })}
                 />
               ),
-              market: <MarketPanel market={world.market} />,
+              market: (
+                <MarketPanel
+                  market={world.market}
+                  chosenId={chosen?.kind === "body" ? chosen.id : null}
+                  onChoose={(id) => choose(id === null ? null : { kind: "body", id })}
+                />
+              ),
               lines: <LinesPanel lines={world.lines} />,
             }}
             foot={

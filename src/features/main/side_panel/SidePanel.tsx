@@ -1,8 +1,8 @@
 import { t } from "@/infra/i18n";
-import { type KeyboardEvent, type ReactNode, useState } from "react";
+import type { KeyboardEvent, ReactNode } from "react";
 
 const TABS = ["fleet", "market", "lines"] as const;
-type Tab = (typeof TABS)[number];
+export type Tab = (typeof TABS)[number];
 
 /** The tab each key reaches from another, around the ends. */
 const REACHED: Record<Tab, Partial<Record<string, Tab>>> = {
@@ -16,13 +16,22 @@ const REACHED: Record<Tab, Partial<Record<string, Tab>>> = {
  * (LIN-067), over a foot that stays in sight (LIN-071). Every tab stays mounted,
  * so what was begun in one is still there on the way back (LIN-070).
  */
-export function SidePanel({ tabs, foot }: { tabs: Record<Tab, ReactNode>; foot: ReactNode }) {
-  const [selected, setSelected] = useState<Tab>("fleet");
+export function SidePanel({
+  selected,
+  onSelect,
+  tabs,
+  foot,
+}: {
+  selected: Tab;
+  onSelect: (tab: Tab) => void;
+  tabs: Record<Tab, ReactNode>;
+  foot: ReactNode;
+}) {
   const onKeyDown = (event: KeyboardEvent) => {
     const reached = REACHED[selected][event.key];
     if (reached === undefined) return;
     event.preventDefault();
-    setSelected(reached);
+    onSelect(reached);
     document.getElementById(`main-tab-${reached}`)?.focus();
   };
   return (
@@ -46,7 +55,7 @@ export function SidePanel({ tabs, foot }: { tabs: Record<Tab, ReactNode>; foot: 
                 ? "border-accent text-slate-100"
                 : "border-transparent text-slate-400 hover:bg-white/10"
             }`}
-            onClick={() => setSelected(tab)}
+            onClick={() => onSelect(tab)}
             onKeyDown={onKeyDown}
             type="button"
           >

@@ -1,7 +1,7 @@
 import type { FleetShip } from "@/infra/gateway/world";
 import { t } from "@/infra/i18n";
 import { capabilityNames } from "@/infra/i18n/capabilities";
-import { useState } from "react";
+import { type ReactNode, useState } from "react";
 import {
   blockerParams,
   blockerReason,
@@ -9,6 +9,7 @@ import {
   shipPayloadLabel,
   shipStatus,
 } from "../useMainState";
+import { useInSight } from "./useInSight";
 
 /**
  * How each ship state is marked: its colour (docs/asset-pipeline.md § Palette),
@@ -31,6 +32,8 @@ export function FleetPanel({
   onAssign,
   onUnassign,
   onScrap,
+  chosenId,
+  onChoose,
 }: {
   ships: FleetShip[];
   /** What a hold carries. */
@@ -39,22 +42,29 @@ export function FleetPanel({
   onAssign: (shipId: string, lineId: string) => void;
   onUnassign: (shipId: string) => void;
   onScrap: (shipId: string) => void;
+  chosenId: string | null;
+  onChoose: (shipId: string | null) => void;
 }) {
   return (
     <ul>
       {ships.map((ship) => {
         const mark = STATE_MARK[ship.activity.kind];
+        const chosen = ship.id === chosenId;
         return (
-          <li
-            key={ship.id}
-            id={`main-ship-${ship.id}`}
-            data-testid={`main-ship-${ship.id}`}
-            className="border-b border-white/10 px-4 py-3"
-          >
+          <ShipRow key={ship.id} id={ship.id} chosen={chosen}>
             <div className="flex items-start gap-3">
               <div className="min-w-0 flex-1 text-sm text-slate-300">
                 <h3 className="font-semibold text-slate-100">
-                  {ship.name}
+                  <button
+                    id={`main-ship-choose-${ship.id}`}
+                    data-testid={`main-ship-choose-${ship.id}`}
+                    className="hover:underline"
+                    aria-pressed={chosen}
+                    onClick={() => onChoose(chosen ? null : ship.id)}
+                    type="button"
+                  >
+                    {ship.name}
+                  </button>
                   {ship.capabilities.map((capability) => (
                     <span
                       key={capability}
@@ -184,10 +194,26 @@ export function FleetPanel({
                 </ul>
               </div>
             )}
-          </li>
+          </ShipRow>
         );
       })}
     </ul>
+  );
+}
+
+/** A ship's row, marked and in sight when the ship is chosen (LIN-073). */
+function ShipRow({ id, chosen, children }: { id: string; chosen: boolean; children: ReactNode }) {
+  return (
+    <li
+      ref={useInSight<HTMLLIElement>(chosen)}
+      id={`main-ship-${id}`}
+      data-testid={`main-ship-${id}`}
+      className={`border-b border-l-4 border-b-white/10 py-3 pr-4 pl-3 ${
+        chosen ? "border-l-accent bg-accent/10" : "border-l-transparent"
+      }`}
+    >
+      {children}
+    </li>
   );
 }
 

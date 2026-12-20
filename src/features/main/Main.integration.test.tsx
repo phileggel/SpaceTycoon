@@ -26,8 +26,30 @@ vi.mock("@/infra/logger", () => ({
 // The PixiJS canvas needs WebGL; under jsdom a stub stands in for it and shows
 // the tick period Main hands it.
 vi.mock("@/features/space_view", () => ({
-  SpaceCanvas: ({ tickPeriodMs }: { tickPeriodMs: number | null }) => (
-    <div data-testid="space-canvas" data-tick-period={tickPeriodMs ?? "none"} />
+  SpaceCanvas: ({
+    tickPeriodMs,
+    chosen,
+    onChoose,
+  }: {
+    tickPeriodMs: number | null;
+    chosen: object | null;
+    onChoose: (chosen: object | null) => void;
+  }) => (
+    <div
+      data-testid="space-canvas"
+      data-tick-period={tickPeriodMs ?? "none"}
+      data-chosen={JSON.stringify(chosen)}
+    >
+      <button type="button" onClick={() => onChoose({ kind: "body", id: "earth" })}>
+        click on Earth
+      </button>
+      <button type="button" onClick={() => onChoose({ kind: "ship", id: "ship2" })}>
+        click on Ship 2
+      </button>
+      <button type="button" onClick={() => onChoose(null)}>
+        click on the empty map
+      </button>
+    </div>
   ),
 }));
 
@@ -642,6 +664,102 @@ describe("Main component", () => {
 
     expect(screen.getByText("99")).toBeVisible();
     expect(screen.getByTestId("main-tab-lines")).toHaveAttribute("aria-selected", "true");
+  });
+
+  describe("what the player chose", () => {
+    const inSight = vi.fn();
+    beforeEach(() => {
+      inSight.mockClear();
+      // jsdom scrolls nothing: the rows asked into sight are recorded.
+      Element.prototype.scrollIntoView = function (this: Element) {
+        inSight(this.getAttribute("data-testid"));
+      };
+      vi.mocked(gateway.getWorldSnapshot).mockResolvedValue(
+        makeSnapshot({
+          ships: [
+            makeShip({ kind: "IdleAtBody", body_id: "earth" }),
+            makeShip({ kind: "IdleAtBody", body_id: "earth" }, { id: "ship2" }),
+          ],
+          market: {
+            resource_name: "water ice",
+            rows: ["earth", "moon"].map((body_id) => ({
+              body_id,
+              body_name: body_id,
+              flow: { kind: "none" },
+              stock: 0,
+              price: 1,
+              trend: "steady",
+            })),
+            last_delivery: null,
+          },
+        }),
+      );
+    });
+
+    const map = () => screen.getByTestId("space-canvas").getAttribute("data-chosen");
+    const pressed = () =>
+      [...document.querySelectorAll("[aria-pressed=true]")].map((control) => control.id);
+
+    it("LIN-072 / LIN-073: a click on the map opens the tab and marks the row", async () => {
+      render(<Main />);
+
+      fireEvent.click(await screen.findByText("click on Earth"));
+      expect(screen.getByTestId("main-tab-market")).toHaveAttribute("aria-selected", "true");
+      expect(pressed()).toEqual(["main-market-choose-earth"]);
+      expect(inSight.mock.calls).toEqual([["main-market-row-earth"]]);
+
+      fireEvent.click(screen.getByText("click on Ship 2"));
+      expect(screen.getByTestId("main-tab-fleet")).toHaveAttribute("aria-selected", "true");
+      expect(pressed()).toEqual(["main-ship-choose-ship2"]);
+      expect(inSight).toHaveBeenLastCalledWith("main-ship-ship2");
+
+      fireEvent.click(screen.getByText("click on the empty map"));
+      expect(pressed()).toEqual([]);
+      expect(screen.getByTestId("main-tab-fleet")).toHaveAttribute("aria-selected", "true");
+    });
+
+    it("LIN-074: a name in the panel chooses, and chooses nothing when used again", async () => {
+      render(<Main />);
+
+      const name = await screen.findByTestId("main-ship-choose-ship2");
+      fireEvent.click(name);
+      expect(map()).toBe('{"kind":"ship","id":"ship2"}');
+      fireEvent.click(name);
+      expect(map()).toBe("null");
+
+      fireEvent.click(screen.getByTestId("main-market-choose-moon"));
+      expect(map()).toBe('{"kind":"body","id":"moon"}');
+      fireEvent.click(screen.getByTestId("main-market-choose-moon"));
+      expect(map()).toBe("null");
+    });
+
+    it("LIN-076: a chosen ship that leaves the fleet is no longer marked", async () => {
+      render(<Main />);
+      fireEvent.click(await screen.findByText("click on Ship 2"));
+      expect(pressed()).toEqual(["main-ship-choose-ship2"]);
+
+      const pushWorld = vi.mocked(gateway.onWorldUpdated).mock.calls[0]?.[0];
+      act(() =>
+        pushWorld?.(makeSnapshot({ ships: [makeShip({ kind: "IdleAtBody", body_id: "earth" })] })),
+      );
+
+      expect(pressed()).toEqual([]);
+    });
+
+    it("LIN-076: a confirmed load ends the choice", async () => {
+      vi.mocked(gateway.getSaveSlot).mockResolvedValue({
+        state: { kind: "saved", tick: 3 },
+        can_load: true,
+      });
+      render(<Main />);
+      fireEvent.click(await screen.findByText("click on Ship 2"));
+
+      fireEvent.click(await screen.findByTestId("main-load"));
+      expect(map()).not.toBe("null");
+      fireEvent.click(screen.getByTestId("main-load-confirm"));
+      expect(map()).toBe("null");
+      await vi.waitFor(() => expect(gateway.loadGame).toHaveBeenCalledTimes(1));
+    });
   });
 
   it("LIN-068: every action of a ship is in the same place of its row", async () => {

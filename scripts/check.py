@@ -52,17 +52,22 @@ SKIP_SQLX_ABSENT = f"{BACKEND_DIR}/.sqlx/ absent"
 # files on the next contributor's branch. Gated on package.json
 # because prettier ships via the JS devDep stack; pure-backend
 # projects skip rather than carry an npm dep just for md linting.
-# `**/*.md` must reach prettier as a literal string (prettier
-# handles globs internally via fast-glob); do NOT switch to
-# shell=True or pre-expand the glob.
-_PRETTIER_DOCS_CMD = [
-    "npx",
-    "prettier",
-    "--check",
-    "**/*.md",
-    "--ignore-path",
-    ".gitignore",
-]
+# The files are named one by one: prettier reads the root .gitignore only, and a
+# folder may ignore itself (`.pytest_cache/`).
+_PRETTIER_DOCS_CMD = ["npx", "prettier", "--check", "--"]
+
+
+def markdown_files(root: Path) -> list[str]:
+    """The Markdown files git tracks or would track, and that are on disk."""
+    listed = subprocess.run(
+        ["git", "ls-files", "-z", "--cached", "--others", "--exclude-standard", "*.md"],
+        cwd=root,
+        capture_output=True,
+        text=True,
+        check=True,
+    )
+    return sorted(f for f in set(listed.stdout.split("\0")) if f and (root / f).is_file())
+
 
 # Mechanical architecture rules (A1: no game decision in the interface).
 _ARCH_CHECK_CMD = ["python3", "scripts/arch-check.py"]
@@ -460,7 +465,9 @@ class QualityChecker:
         self._frontend_npm_check_step("lint", "Oxlint", ["npm", "run", "lint"])
         self._frontend_npm_check_step("biome", "Biome Check", ["npm", "run", "format"])
         self._frontend_npm_check_step(
-            "prettier_docs", "Prettier Docs", _PRETTIER_DOCS_CMD
+            "prettier_docs",
+            "Prettier Docs",
+            [*_PRETTIER_DOCS_CMD, *markdown_files(self.repo_root)],
         )
 
         if not self._maybe_skip_for_stack(
@@ -503,7 +510,9 @@ class QualityChecker:
         self._frontend_npm_check_step("lint", "Oxlint", ["npm", "run", "lint"])
         self._frontend_npm_check_step("biome", "Biome Check", ["npm", "run", "format"])
         self._frontend_npm_check_step(
-            "prettier_docs", "Prettier Docs", _PRETTIER_DOCS_CMD
+            "prettier_docs",
+            "Prettier Docs",
+            [*_PRETTIER_DOCS_CMD, *markdown_files(self.repo_root)],
         )
 
         if not self._maybe_skip_for_stack(

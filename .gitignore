@@ -10,6 +10,8 @@ tmp/
 
 # Python bytecode from scripts/ (check.py runs in git hooks)
 __pycache__/
+# Ignores itself too, which Biome does not read (it reads this file only)
+.pytest_cache/
 
 # Figures of /flow:flow-audit
 logs/

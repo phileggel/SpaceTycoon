@@ -8,6 +8,10 @@ project's own, and the differences § 1 lists win over the method.
 ## 1. Where this project differs from the method
 
 - **Force-push** — never, not even by the landing script on the task's own branch.
+- **What waits on the owner enters the proposal** — `/flow:plan-batch` takes the issues by
+  priority, `needs-owner` and Inbox ones included, marks those with an open question, then
+  asks only what is missing, one question at a time. An issue is queued once answered; a
+  mock still to validate does not keep it out (§ 3).
 - **Design and rules** — settled issue by issue (§ 3), not for the whole batch at its
   start.
 
@@ -18,10 +22,12 @@ The board is [SpaceTycoon](https://github.com/users/phileggel/projects/8).
 - **Filing** — `/flow:backlog`, then the issue from its form, as the method's § 2 says.
   No local skill does it.
 - **Priority** — one label on every `bug`, `feature` and `task`, set when it is filed; a
-  `flow` issue has none (the method says when it enters). `P1` an important bug: it spoils
-  the game or loses progress; `P2` a feature, or any other bug; `P3` a task where something
-  can go wrong (security, data, robustness, decided tooling); `P4` refactoring, drift and
-  cleanup. It decides what enters a batch, not the order inside it.
+  `flow` issue has none (the method says when it enters). `P1` an important bug (it
+  spoils the game or loses progress), or what the owner puts first: since 2026-12-20,
+  the redesign (#120 and its sub-issues); `P2` any other feature or bug; `P3` a task
+  where something can go wrong (security, data, robustness, decided tooling); `P4`
+  refactoring, drift and cleanup. It decides what enters a batch, not the order inside
+  it.
 - **In progress** — GitHub does not set it: the agent does, when the issue's branch exists.
 - **The end of a batch** — no script runs it here: the agent tags `batch/<date>` on `main`,
   pushes the tag, opens the batch's `batch-audit` issue, then runs `/flow:flow-audit`.

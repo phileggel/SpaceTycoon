@@ -155,12 +155,12 @@ jobs:
 
   quality:
     # The shared checks of phileggel/tauri-ci, through the ci-* recipes of the justfile:
-    # frontend, backend with coverage, E2E, the Windows build, summed up in one check. It
+    # frontend, backend with coverage, E2E, the Linux build, summed up in one check. It
     # skips those jobs itself on a documents-only pull request, and still reports.
-    uses: phileggel/tauri-ci/.github/workflows/quality.yml@3c20c5522347bddc6370ab6537c18b3b2ae9c967 # v0.6.4
+    uses: phileggel/tauri-ci/.github/workflows/quality.yml@d4e24aee4aa2877db7b14c2e4fec1143846d6241 # v0.7.1
     permissions:
       contents: read
     with:
-      platforms: windows # the release's platform, built on each pull request
+      platforms: linux # the release's platform, built on each pull request
     secrets:
       CODECOV_TOKEN: ${{ secrets.CODECOV_TOKEN }}

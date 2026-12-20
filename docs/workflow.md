@@ -92,7 +92,7 @@ need for it, not before.
   `pre-push` (the full suite: tests, build, lint, types).
 - **CI on every pull request** (`.github/workflows/quality.yml`) — commit hygiene, then
   the shared Quality workflow of `phileggel/tauri-ci` (frontend, backend with coverage,
-  E2E, the Windows build), which runs the justfile's `ci-*` recipes. A pull request that
+  E2E, the Linux build), which runs the justfile's `ci-*` recipes. A pull request that
   changes a lockfile runs the dependency audit too. Scripts only: no agent runs in CI.
 - **The game is played, not only tested in parts** — `src-tauri/tests/game_session.rs`
   plays a whole session against the real backend on a fast-forwarded clock, and
@@ -113,7 +113,8 @@ need for it, not before.
 - **Release** (`.github/workflows/release.yml`) — a version tag calls the shared release of
   `phileggel/tauri-ci`: it refuses a commit off `main`, without a green
   `quality / Quality`, or whose version files disagree with the tag; then it builds the
-  Windows installer and drafts the signed release.
+  Linux AppImage and `.deb` and drafts the signed release. Another platform is a name
+  added to `platforms` there and in `quality.yml`.
 - **Dependency advisories** — `security-audit.yml`, on a schedule.
 - **Action pins** — Dependabot (`.github/dependabot.yml`), monthly: one grouped pull
   request moves the pins, the `phileggel/tauri-ci` ones included. The scheduled audit

@@ -17,5 +17,4 @@ fi
 echo -e "${RED}❌ Merge commits are not allowed — linear history is enforced.${NC}"
 echo -e "${BLUE}   Rebase your branch first:  git rebase main${NC}"
 echo -e "${BLUE}   Then merge fast-forward:   git merge --ff-only feat/{name}${NC}"
-echo -e "${BLUE}   To bypass (emergencies):   git merge --no-verify${NC}"
 exit 1

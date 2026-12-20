@@ -32,7 +32,7 @@ For Codex, a skill means:
    - `TaskCreate`, `TaskUpdate` -> Codex task plan
    - `AskUserQuestion` -> ask the user directly
 
-Codex cannot invoke Claude slash commands such as `/techdebt`,
+Codex cannot invoke Claude slash commands such as `/design-proposal`,
 `/spec-writer`, `/contract` or `/review-triage` directly.
 Instead, read the matching skill file and execute the described workflow
 manually. The `/flow:*` skills are not in this repository: they are in

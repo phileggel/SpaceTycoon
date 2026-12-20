@@ -1,56 +1,38 @@
 # Workflow — the owner sets the batch, the agent ships it
 
-How work moves from an issue to a release. The batch method is daneel's `flow` plugin
-(its `method.md`): issues, the board, batches, the backlog ceiling, the flow audit. This
-document holds what is this project's own; the differences § 2 lists win over the method.
+How work moves from an issue to a release. The method is daneel's `flow` plugin (its
+`method.md`): who owns what, issues and the board, batches, the backlog ceiling, stop
+rules, the flow audit. **It is not repeated here**: this document holds only what is this
+project's own, and the differences § 1 lists win over the method.
 
-## 1. Who owns what
+## 1. Where this project differs from the method
 
-- **Owner** — the **batch**: approves what `/flow:plan-batch` proposes.
-- **Owner** — confirming a **screenshot** before anything the player sees changes (§ 4).
-- **Owner** — cutting a **release**; several merged issues may wait for one.
-- **Agent** — everything else, end to end: branch, tests, code, review, commit, pull
-  request, merge on green. **No pull request waits for a human.**
-- **Agent** — the `task` and `flow` issues: every observation, smell and proposal.
-- **Checks** — the git hooks and CI prove the code mechanically (§ 5). Nothing merges
-  that is not green.
-
-Three owner touchpoints, plus answering open questions. Everything else is the agent's
-job or a machine gate.
+- **Release** — the owner cuts it (`just release`), not only publishes it: the agent never
+  makes a `v*` tag nor a draft.
+- **Force-push** — never, not even by the landing script on the task's own branch.
+- **Design and rules** — settled issue by issue (§ 3), not for the whole batch at its
+  start.
 
 ## 2. Issues and the board
 
-The backlog is this repository's GitHub issues on the
-[SpaceTycoon board](https://github.com/users/phileggel/projects/8), never files in git.
-The method's § 2 and § 3 say how an issue is filed, sized, made ready and queued.
+The board is [SpaceTycoon](https://github.com/users/phileggel/projects/8).
 
-- **Commands** — `/flow:plan-batch` shows the board and proposes a batch;
-  `/flow:backlog` runs before the agent files an issue; `/flow:flow-audit` audits a batch
-  once it has ended.
-- **Where this project differs from the method** — the agent never cuts a release, not
-  even a draft; it never force-pushes, not even its own branch; the design and the rules
-  are settled issue by issue (§ 3), not for the whole batch at its start.
-- **Status** — the agent moves an issue to In progress when its branch exists. GitHub
-  sets In review when a pull request is linked and Done when the issue closes.
-- **The end of a batch** — the agent tags `batch/<date>` on `main` and pushes the tag,
-  opens the batch's issue labelled `batch-audit`, then runs `/flow:flow-audit`. What it
-  did not ship goes back to Ready.
+- **Filing** — `/flow:backlog`, then the issue from its form, as the method's § 2 says.
+  No local skill does it.
+- **In progress** — GitHub does not set it: the agent does, when the issue's branch exists.
+- **The end of a batch** — no script runs it here: the agent tags `batch/<date>` on `main`,
+  pushes the tag, opens the batch's `batch-audit` issue, then runs `/flow:flow-audit`.
 - **Old ids** — an issue that opens with "Migrated from `DEBT-NNN`" was a file until
   2026-12-20. A `TODO-NNN`, `DEBT-NNN` or `FLOW-NNN` still cited in the code names work
   that shipped before that day; git history holds its text.
-- **`TRI-NNN`** is a spec rule (Conventions), never an issue.
 
 ## 3. The loop — one issue, one commit, one pull request
 
-A task is a queued issue or a request typed in chat ("do X"). A chat request needs no
-issue, except a bug: the pull request body is its record. Once a batch is approved, the
-agent works it in order without asking again, until it is empty or every remaining issue
-waits on the owner.
+Once a batch is approved, the agent works it in order without asking again, until it is
+empty or every remaining issue waits on the owner.
 
-1. **Pick and brief.** The open questions of an issue are asked before anything
-   starts. The opening brief states Task, Scope, Design, Touching (`CLAUDE.md`).
-   Branch `<type>/123-slug`, or `<type>/slug` without an issue, off a fresh `main`,
-   where `<type>` is the commit type the change will carry.
+1. **Pick and brief.** The opening brief states Task, Scope, Design, Touching
+   (`CLAUDE.md`).
 2. **Screenshot first** (§ 4) for anything the player sees.
 3. **Rules first, then acceptance.** An issue that needs business rules gets them
    before any test, in `docs/spec/<feature>.md` (`/spec-writer` for a new feature):
@@ -84,7 +66,7 @@ waits on the owner.
     `gh issue close 123 --comment "Landed as <sha>"`. The closing brief says what
     changed for the player and what the project gained.
 
-**Release** — the owner runs `just release` when they choose. It computes the version
+**Release** — `just release` computes the version
 from the merged titles, writes the changelog (`feat` → Added, `fix` → Fixed), tags and
 pushes; CI builds the draft; the owner publishes it.
 
@@ -173,20 +155,14 @@ Every finding is graded with `/review-triage` and the outcome recorded in the pu
 request body:
 
 - **(a)** in scope → fix in the pull request.
-- **(b)** bigger, or outside the file set → a `task` issue (`/techdebt`), linked from the body.
+- **(b)** bigger, or outside the file set → a `task` issue (§ 2, Filing), linked from the body.
 - **(c) one-off** false positive → inline comment `<reviewer> FP: <reason> — see PR #NN`.
 - **(c) pattern** → a "not a finding" rule in the reviewer's prompt, same pull request.
 - **`[DECISION]`** → see Conventions below.
 
 ## 8. Stop rules
 
-- The same check failing three times on one issue → a question on it (`needs-owner`), the
-  pull request left open, on to the next ready issue.
-- An issue that turns out larger than one pull request (§ 10) → question "larger than
-  estimated: split?", stop that issue.
-- **Never:** commit or push to `main` directly, force-push, bypass a hook
-  (`--no-verify`), cut a release, edit a released changelog line, change the batch
-  without the owner's yes, raise a count in `arch-allowlist.json`, put AI attribution in a commit or a pull request.
+The method's § 4 holds them, with what `CLAUDE.md` core rule 1 forbids.
 
 ## 9. Gold for new code, bit by bit for existing
 
@@ -207,7 +183,8 @@ the pull request as the task plus a migration, the migration is a `task` issue.
 One issue is one pull request of at most about 1000 lines of churn (insertions plus
 deletions). An issue that cannot fit is split into sub-issues before work starts — backend
 and bindings first, then the frontend — each mergeable on its own; the split is the
-owner's to validate, like any change to the batch.
+owner's to validate, like any change to the batch. One that turns out
+larger during the work stops on the question "larger than estimated: split?".
 
 ## Conventions
 

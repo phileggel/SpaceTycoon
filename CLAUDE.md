@@ -4,7 +4,7 @@
 
 Guidance for Claude Code in this repository. It is an index: each rule lives in one
 document and this file points there. This project runs daneel's flow (`flow@daneel`);
-its method is the plugin's `method.md`. Code map: [`ARCHITECTURE.md`](ARCHITECTURE.md). How
+its method is the plugin's `method.md`; only the core rules below repeat part of it. Code map: [`ARCHITECTURE.md`](ARCHITECTURE.md). How
 work moves: [`docs/workflow.md`](docs/workflow.md).
 
 > **This is a game project, not a CRUD app.** Several convention-doc defaults are

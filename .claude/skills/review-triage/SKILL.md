@@ -1,6 +1,6 @@
 ---
 name: review-triage
-description: Grades every reviewer-* finding (a)/(b)/(c) under `docs/workflow.md` § 7 before any is applied. Reads the fresh `.review/` reports, emits one row per finding with a mechanical follow-up, and saves the table for the PR body. Applied after every reviewer batch; never halts for the user. Routes (b) rows to `/techdebt`.
+description: Grades every reviewer-* finding (a)/(b)/(c) under `docs/workflow.md` § 7 before any is applied. Reads the fresh `.review/` reports, emits one row per finding with a mechanical follow-up, and saves the table for the PR body. Applied after every reviewer batch; never halts for the user. Routes (b) rows to `/flow:backlog`.
 ---
 
 # Skill — `review-triage`
@@ -10,7 +10,7 @@ The policy is `docs/workflow.md` § 7; this skill applies it row by row. It only
 ## Steps
 
 1. **Reports.** `bash scripts/report-path.sh review-triage` gives `REPORT_PATH`. `bash scripts/list-fresh-reviews.sh` lists the reports newer than `HEAD`. None → the clean output, stop.
-2. **Findings.** Read each report and take every 🔴, 🟡 and 🔵. Items under `ℹ️ Pre-existing tech debt` are not graded; the main agent files the ones worth tracking with `/techdebt`. No findings → the clean output, stop.
+2. **Findings.** Read each report and take every 🔴, 🟡 and 🔵. Items under `ℹ️ Pre-existing tech debt` are not graded; the main agent files the ones worth tracking as a (b). No findings → the clean output, stop.
 3. **Grade.** Answer in order; the answers are the grade:
    - **Q1 — introduced by this branch?** Check with `bash scripts/branch.sh diff <file>`. Yes → tentatively (a), go to Q3. No → Q2.
    - **Q2 — pre-existing but boyscout-eligible?** In a file the PR already touches, about 10 lines of fix at most, mechanical. All three → (a); otherwise (b).
@@ -23,7 +23,7 @@ The policy is `docs/workflow.md` § 7; this skill applies it row by row. It only
 ## Follow-ups
 
 - **(a)** — fix it in the PR; the commit is the record.
-- **(b)** — `/techdebt where=<path> obs="<one line>" found-by=<reviewer> severity=<emoji>`, linked from the PR body.
+- **(b)** — `/flow:backlog` with the finding's paths, rule ids and symbols, then fold it into the issue it names or file a `task` issue from its form, linked from the PR body.
 - **(c) one-off** — inline comment at the line: `// <reviewer> FP: <reason> — see PR #NN`.
 - **(c) pattern** — a "Not a finding" entry in that reviewer's prompt, same PR.
 
@@ -37,7 +37,7 @@ Sources: {paths under .review/}
 | # | Source | File:Line | Finding | Grade | Why | Follow-up |
 |---|--------|-----------|---------|-------|-----|-----------|
 | 1 | reviewer-backend | src/foo.rs:42 | 🔴 unwrap() in prod path | (a) | Q1: introduced, mechanical | Fix in the PR |
-| 2 | reviewer-arch | src/foo.rs:1 | 🔴 cross-context import | (b) | Q2: pre-existing, 8 files | /techdebt where=src/foo.rs:1 obs="…" found-by=reviewer-arch severity=🔴 |
+| 2 | reviewer-arch | src/foo.rs:1 | 🔴 cross-context import | (b) | Q2: pre-existing, 8 files | `/flow:backlog` src/foo.rs B1, then fold or file |
 | 3 | reviewer-frontend | src/qux.tsx:30 | 🟡 i18n key fallback | (c) one-off | Q4: branch unreachable | // reviewer-frontend FP: unreachable fallback — see PR #NN |
 ```
 
@@ -47,4 +47,4 @@ Clean batch: `## /review-triage — clean` and one line saying no report or no f
 
 1. Every finding gets an explicit grade and the question that settled it; no batch-accept.
 2. "Pre-existing" alone never decides a grade — Q2 does.
-3. Each follow-up is executable as written: the exact file and line, the exact `/techdebt` arguments, the exact comment text.
+3. Each follow-up is executable as written: the exact file and line, the exact keys for `/flow:backlog`, the exact comment text.

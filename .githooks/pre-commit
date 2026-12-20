@@ -24,7 +24,6 @@ CURRENT_BRANCH=$(git branch --show-current)
 if [ "$CURRENT_BRANCH" = "main" ]; then
     echo -e "${RED}❌ Direct commits to main are not allowed.${NC}"
     echo -e "${BLUE}   Create a feature branch: git checkout -b feat/your-feature${NC}"
-    echo -e "${BLUE}   To bypass (emergencies only): git commit --no-verify${NC}"
     exit 1
 fi
 

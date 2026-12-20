@@ -103,8 +103,6 @@ The pieces only this repository has: the reviewers of its stack, the tools of it
   Never: runs when no E2E file changed.
 - `.claude/skills/review-triage/` — grades every reviewer finding before one is
   applied. Never: applies a fix, nor waits for the owner.
-- `.claude/skills/techdebt/` — files one observation as a `task` issue, or folds it into an
-  open one. Never: prescribes the fix.
 - `scripts/list-fresh-reviews.sh` — lists the reviewer reports newer than the last
   commit, for `/review-triage`. Never: reads them.
 - `scripts/report-path.sh` — where a skill writes its one-shot report. Never: writes

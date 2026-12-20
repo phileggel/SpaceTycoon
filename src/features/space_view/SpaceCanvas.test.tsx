@@ -1,4 +1,4 @@
-import { render } from "@testing-library/react";
+import { act, render } from "@testing-library/react";
 import type { ReactNode } from "react";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 
@@ -6,6 +6,8 @@ type FrameCallback = (ticker: { elapsedMS: number }) => void;
 const pixi = vi.hoisted(() => ({
   frames: new Set<FrameCallback>(),
   screen: { width: 1000, height: 400 },
+  resizeListeners: new Set<() => void>(),
+  isInitialised: true,
 }));
 
 vi.mock("@/infra/logger", () => ({
@@ -16,6 +18,14 @@ vi.mock("@/infra/logger", () => ({
 // that keep their props as attributes, and the frame callbacks are run by hand.
 vi.mock("@pixi/react", async () => {
   const { useEffect } = await import("react");
+  // One application for the life of the canvas, as the real hook gives.
+  const app = {
+    screen: pixi.screen,
+    renderer: {
+      on: (_event: "resize", listener: () => void) => pixi.resizeListeners.add(listener),
+      off: (_event: "resize", listener: () => void) => pixi.resizeListeners.delete(listener),
+    },
+  };
   return {
     Application: ({ children }: { children: ReactNode }) => <>{children}</>,
     extend: () => {},
@@ -28,7 +38,7 @@ vi.mock("@pixi/react", async () => {
         };
       }, [frame]);
     },
-    useApplication: () => ({ app: { screen: pixi.screen }, isInitialised: true }),
+    useApplication: () => ({ app, isInitialised: pixi.isInitialised }),
   };
 });
 
@@ -101,6 +111,27 @@ function markers(container: HTMLElement): Array<{ x: number; y: number }> {
     .map((node) => node as unknown as { x: number; y: number });
 }
 
+/**
+ * The x of both ends of the first route. A route is only drawn, so its `draw`
+ * runs here on a pen that records; jsdom keeps it nowhere but in React's props.
+ */
+function routeEnds(container: HTMLElement): number[] {
+  const line = container.querySelector("pixicontainer > pixigraphics") as unknown as Record<
+    string,
+    { draw: (pen: unknown) => void }
+  >;
+  const props = Object.keys(line).find((key) => key.startsWith("__reactProps"));
+  const ends: number[] = [];
+  const pen = {
+    clear: () => pen,
+    stroke: () => pen,
+    moveTo: (x: number) => (ends.push(x), pen),
+    lineTo: (x: number) => (ends.push(x), pen),
+  };
+  line[props ?? ""]?.draw(pen);
+  return ends;
+}
+
 /** What React logged as an error, apart from the Pixi element warnings. */
 const unexpected: unknown[][] = [];
 
@@ -109,9 +140,19 @@ function runFrame(elapsedMS = 16) {
   for (const frame of pixi.frames) frame({ elapsedMS });
 }
 
+/** Resizes the canvas, as Pixi does when the window changes: the screen, then the event. */
+function resizeCanvas(width: number) {
+  act(() => {
+    pixi.screen.width = width;
+    for (const listener of pixi.resizeListeners) listener();
+  });
+}
+
 describe("SpaceCanvas", () => {
   beforeEach(() => {
     pixi.frames.clear();
+    pixi.resizeListeners.clear();
+    pixi.isInitialised = true;
     pixi.screen.width = 1000;
     // React reports Pixi's element names and function props as unknown DOM;
     // any other error is a real one and fails the test.
@@ -262,5 +303,52 @@ describe("SpaceCanvas", () => {
     runFrame();
 
     expect(markers(container)[0]?.x).toBeCloseTo(650);
+  });
+
+  it("#80: a resize re-frames bodies, routes and ships with no new world", () => {
+    const world = worldWith([idleAt([10, 0])]);
+    world.routes = [
+      {
+        id: "earth-to-station",
+        name: "Earth -> Station",
+        from_body_id: "earth",
+        to_body_id: "earth-station",
+        duration_ticks: 3,
+        requires: [],
+      },
+    ];
+    const { container } = render(<SpaceCanvas world={world} tickPeriodMs={null} />);
+    runFrame();
+
+    resizeCanvas(2000);
+    runFrame();
+
+    const station = container.querySelector('pixitext[text="Earth Space Station"]');
+    expect(Number(station?.getAttribute("x"))).toBeCloseTo(1700);
+    expect(markers(container)[0]?.x).toBeCloseTo(650);
+    expect(routeEnds(container)).toEqual([300, 1700]);
+  });
+
+  it("#80: draws nothing and listens to nothing until the canvas is ready", () => {
+    pixi.isInitialised = false;
+    const world = worldWith([]);
+    const { container, rerender } = render(<SpaceCanvas world={world} tickPeriodMs={null} />);
+    expect(container.querySelector("pixitext")).toBeNull();
+    expect(pixi.resizeListeners.size).toBe(0);
+
+    pixi.isInitialised = true;
+    rerender(<SpaceCanvas world={world} tickPeriodMs={null} />);
+
+    expect(container.querySelector("pixitext")).not.toBeNull();
+    expect(pixi.resizeListeners.size).toBe(1);
+  });
+
+  it("#80: stops listening to the canvas once the map is gone", () => {
+    const { unmount } = render(<SpaceCanvas world={worldWith([])} tickPeriodMs={null} />);
+    expect(pixi.resizeListeners.size).toBe(1);
+
+    unmount();
+
+    expect(pixi.resizeListeners.size).toBe(0);
   });
 });

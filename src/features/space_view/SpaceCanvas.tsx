@@ -3,7 +3,7 @@ import { t } from "@/infra/i18n";
 import { logger } from "@/infra/logger";
 import { Application, extend, useApplication, useTick } from "@pixi/react";
 import { Container, Graphics, Text, type Ticker } from "pixi.js";
-import { useCallback, useEffect, useLayoutEffect, useRef, useState } from "react";
+import { useCallback, useEffect, useLayoutEffect, useReducer, useRef, useState } from "react";
 import { type Glide, advanceGlide, glidePosition, startGlide } from "./glide";
 import { type Camera, type Point, bodyLayout, viewport } from "./layout";
 
@@ -54,6 +54,16 @@ function Scene({ world, tickPeriodMs }: { world: WorldSnapshot; tickPeriodMs: nu
   // including one that appears meanwhile (ENG-028).
   const [knownPeriodMs, setKnownPeriodMs] = useState(tickPeriodMs);
   if (tickPeriodMs !== null && tickPeriodMs !== knownPeriodMs) setKnownPeriodMs(tickPeriodMs);
+  // Pixi resizes the canvas by itself; only a render re-frames what is on it.
+  const [, reframe] = useReducer((count: number) => count + 1, 0);
+  useEffect(() => {
+    if (!isInitialised) return;
+    const { renderer } = app;
+    renderer.on("resize", reframe);
+    return () => {
+      renderer.off("resize", reframe);
+    };
+  }, [app, isInitialised]);
   if (!isInitialised) return null;
 
   // The camera frames the bodies in the canvas as it is now (LIN-062).

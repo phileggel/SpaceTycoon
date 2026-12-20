@@ -250,7 +250,8 @@ src/
 │   ├── shell/
 │   │   └── Shell.tsx                   # layout wrapper (one content slot via children prop)
 │   ├── main/
-│   │   ├── Main.tsx                    # ★ the game page UI (fleet + scrap + speed + build FAB; reads useMainState)
+│   │   ├── Main.tsx                    # ★ the game page UI (bar + map + side panel; reads useMainState)
+│   │   ├── side_panel/                 # SidePanel (tabs) + FleetPanel, MarketPanel, LinesPanel
 │   │   ├── useMainState.ts             # useMainState hook (subscribes to world-updated) + pure presenters
 │   │   ├── useMainState.test.ts        # ★ hook + presenter suite
 │   │   └── Main.integration.test.tsx   # ★ component suite (testing-library/react)
@@ -290,8 +291,11 @@ src/
   (nav, status bar) lands.
 - **`features/main/Main.tsx`** — the main page. Calls `useMainState()`,
   runs `refresh()` in a mount `useEffect`, and renders what the snapshot
-  carries: the speed control, the map, each ship's card (activity, line,
-  the lines it may take, progress) and the lines panel.
+  carries: the bar (credits, tick, speeds, save and load), the map, and the side
+  panel. The three fill the window; the page never scrolls (LIN-066).
+- **`features/main/side_panel/`** — `SidePanel.tsx` (the tabs, the foot that
+  stays in sight) and one component per tab: `FleetPanel.tsx`,
+  `MarketPanel.tsx`, `LinesPanel.tsx`. They render what they are given.
 - **`features/main/useMainState.ts`** — `useMainState` hook. Holds the
   latest `world`, the latest speed answer, the latest `failure` and `isBusy`;
   exposes the intents over the gateway. Its pure presenters (`shipStatus`,

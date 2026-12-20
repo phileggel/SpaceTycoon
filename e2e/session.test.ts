@@ -83,10 +83,12 @@ describe("a game session in the real window", () => {
     expect(await $("#main-load").isEnabled()).toBe(false);
     // The ship says what it can do and its line what it needs.
     await $(`#main-ship-capability-${SHIP}-atmospheric`).waitForExist({ timeout: 5000 });
-    await $(`#main-line-requires-${LINE}`).waitForExist({ timeout: 5000 });
+    await $("#main-tab-lines").click();
+    await $(`#main-line-requires-${LINE}`).waitForDisplayed({ timeout: 5000 });
     // The Moon run is there too, and the starting ship is told why it cannot take it.
-    await $(`#main-line-requires-${MOON_RUN}`).waitForExist({ timeout: 5000 });
-    await $(`#main-blocker-reason-${SHIP}-${MOON_RUN}`).waitForExist({ timeout: 5000 });
+    await $(`#main-line-requires-${MOON_RUN}`).waitForDisplayed({ timeout: 5000 });
+    await $("#main-tab-fleet").click();
+    await $(`#main-blocker-reason-${SHIP}-${MOON_RUN}`).waitForDisplayed({ timeout: 5000 });
     expect(await $(`#main-assign-${SHIP}-${MOON_RUN}`).isEnabled()).toBe(false);
 
     // A new game can pay for its first freighter (SHB-054).

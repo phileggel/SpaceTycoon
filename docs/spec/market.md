@@ -114,13 +114,13 @@ What a freighter carries on a leg.
 
 ### UX behavior (060–069)
 
-**MKT-060 — The main view shows the market (frontend)**: Under the map, a market panel names the resource and lists each reported market, in the reported order: the body, what it makes or uses each tick, its stock and its unit price, as reported (MKT-040). The frontend computes none of them.
+**MKT-060 — The main view shows the market (frontend)**: The market tab of the side panel (LIN-067) names the resource and lists each reported market, in the reported order: the body, what it makes or uses each tick, its stock and its unit price, as reported (MKT-040). The frontend computes none of them.
 
 **MKT-061 — A price that moved shows which way (frontend)**: A price reported higher or lower (MKT-023) shows a rising or falling mark, named for assistive technology; a price reported the same shows none.
 
-**MKT-062 — The latest delivery is shown as a sentence (frontend)**: When a delivery is reported (MKT-041), the market panel says which ship sold how many units where, the price bought at, the price sold at and what it earned; when none is reported it says nothing.
+**MKT-062 — The latest delivery is shown as a sentence (frontend)**: When a delivery is reported (MKT-041), the market tab says which ship sold how many units where, the price bought at, the price sold at and what it earned; when none is reported it says nothing.
 
-**MKT-063 — A ship's card says what it carries (frontend)**: A ship that reports units in its hold (MKT-042) shows how many, with the resource's name; a ship that reports none shows nothing.
+**MKT-063 — A ship's row says what it carries (frontend)**: A ship that reports units in its hold (MKT-042) shows how many, with the resource's name; a ship that reports none shows nothing.
 
 > **Cross-spec amendments.** This spec deliberately amends rules of the
 > `ship-builder` and `save-game` specs; those specs are updated in lockstep:
@@ -149,11 +149,11 @@ Each tick:   every market flows (MKT-011)
 
 ### Entry Point
 
-The main view, under the map.
+The main view, the market tab of the side panel (LIN-067).
 
 ### Main Component
 
-A panel titled with the resource, a table with one row per body — Body, Flow,
+A tab titled with the resource, a table with one row per body — Body, Flow,
 Stock, Price / unit — and one line for the latest delivery.
 
 ### States
@@ -161,7 +161,7 @@ Stock, Price / unit — and one line for the latest delivery.
 - **No market** — the table is empty.
 - **Price moved** — ▲ or ▼ beside the price.
 - **No delivery yet** — no line under the table.
-- **Carrying** — the ship's card reads "Carrying N water ice".
+- **Carrying** — the ship's row reads "Carrying N water ice".
 
 ### User Flow
 

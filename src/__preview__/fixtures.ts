@@ -39,8 +39,8 @@ export const BUILD_PREVIEW: BuildPreview = {
 const EMPTY_SLOT: SaveSlot = { state: { kind: "empty" }, can_load: false };
 const SAVED_SLOT: SaveSlot = { state: { kind: "saved", tick: 17 }, can_load: true };
 
-const SHUTTLE = "Earth <-> Station Shuttle";
-const MOON_RUN = "Station <-> Moon Run";
+const SHUTTLE = "Earth ⇄ Station Shuttle";
+const MOON_RUN = "Station ⇄ Moon Run";
 
 // What an idle atmospheric ship at Earth is offered: one line it may take, one it may not.
 const OPTIONS: LineEligibility[] = [
@@ -129,7 +129,7 @@ const loading = (number: number): FleetShip =>
     activity: {
       kind: "loading",
       body_name: "Earth Space Station",
-      route_name: "Station -> Earth",
+      route_name: "Station → Earth",
     },
     position: [40, 0],
   });
@@ -184,7 +184,7 @@ function world(ships: FleetShip[], rest: Partial<WorldSnapshot> = {}): WorldSnap
     routes: [
       {
         id: "earth-to-station",
-        name: "Earth -> Station",
+        name: "Earth → Station",
         from_body_id: "earth",
         to_body_id: "earth-station",
         duration_ticks: 3,
@@ -192,7 +192,7 @@ function world(ships: FleetShip[], rest: Partial<WorldSnapshot> = {}): WorldSnap
       },
       {
         id: "station-to-earth",
-        name: "Station -> Earth",
+        name: "Station → Earth",
         from_body_id: "earth-station",
         to_body_id: "earth",
         duration_ticks: 3,
@@ -200,7 +200,7 @@ function world(ships: FleetShip[], rest: Partial<WorldSnapshot> = {}): WorldSnap
       },
       {
         id: "station-to-moon",
-        name: "Station -> Moon",
+        name: "Station → Moon",
         from_body_id: "earth-station",
         to_body_id: "moon",
         duration_ticks: 12,
@@ -208,7 +208,7 @@ function world(ships: FleetShip[], rest: Partial<WorldSnapshot> = {}): WorldSnap
       },
       {
         id: "moon-to-station",
-        name: "Moon -> Station",
+        name: "Moon → Station",
         from_body_id: "moon",
         to_body_id: "earth-station",
         duration_ticks: 12,
@@ -365,6 +365,11 @@ export const STATES: Record<string, PreviewState> = {
       "build-option-freight-1",
     ],
   },
+  // The other two tabs of the side panel (LIN-067).
+  market: { world: MIXED, slot: EMPTY_SLOT, clicks: ["main-tab-market"] },
+  lines: { world: MIXED, slot: EMPTY_SLOT, clicks: ["main-tab-lines"] },
+  // A scrap waiting for its confirmation, where the action was (LIN-068).
+  "scrap-confirm": { world: MIXED, slot: EMPTY_SLOT, clicks: ["main-scrap-ship-2"] },
   // Operating costs took the balance below zero (SHB-071).
   debt: { world: { ...MIXED, credits: -12400, in_debt: true }, slot: EMPTY_SLOT },
   // Ship 1 was asked to unassign in transit and is finishing its leg (LIN-047).

@@ -164,7 +164,7 @@ step toward it — a straight line from where the marker is shown, even if an
 earlier step was still under way, covered in proportion to the time elapsed
 since the step started (ENG-027) — and then rests there. The marker therefore
 comes to rest at a reported place one step after it is reported, and trails the
-ship's card (LIN-061) by up to one step; when a tick comes late, it rests until
+ship's row (LIN-061) by up to one step; when a tick comes late, it rests until
 the next place is reported.
 
 **ENG-027 — A step lasts the tick period in effect when it starts (frontend)**:

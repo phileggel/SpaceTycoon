@@ -282,7 +282,7 @@ async fn test_a_whole_game_session_plays_through() {
     .await;
     assert_eq!(
         ship(&on_the_moon, "ship3")["line_name"],
-        "Station <-> Moon Run"
+        "Station ⇄ Moon Run"
     );
     assert!(
         on_the_moon["market"]["rows"]
@@ -360,10 +360,7 @@ async fn test_a_whole_game_session_plays_through() {
         .expect("an idle ship is scrapped");
     let end = world(&app).await;
     assert_eq!(end["ships"].as_array().expect("ships").len(), 2);
-    assert_eq!(
-        ship(&end, "ship2")["line_name"],
-        "Earth <-> Station Shuttle"
-    );
+    assert_eq!(ship(&end, "ship2")["line_name"], "Earth ⇄ Station Shuttle");
 
     // The bridge forwards the latest world, and may skip one a newer replaced.
     assert!(

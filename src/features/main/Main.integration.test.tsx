@@ -616,6 +616,47 @@ describe("Main component", () => {
     expect(await screen.findByRole("alert")).toHaveTextContent("This ship runs no line.");
   });
 
+  it("LIN-068: every action of a ship is in the same place of its row", async () => {
+    vi.mocked(gateway.getWorldSnapshot).mockResolvedValue(
+      makeSnapshot({
+        ships: [
+          makeShip({ kind: "IdleAtBody", body_id: "earth" }, { can_scrap: true }),
+          makeShip({ kind: "IdleAtBody", body_id: "earth" }, { id: "ship2", can_unassign: true }),
+          makeShip(
+            { kind: "IdleAtBody", body_id: "earth" },
+            { id: "ship3", can_unassign: false, parks_on_arrival: true },
+          ),
+        ],
+      }),
+    );
+
+    render(<Main />);
+
+    const action = async (ship: string) => screen.findByTestId(`main-ship-action-${ship}`);
+    expect(await action("ship1")).toContainElement(screen.getByTestId("main-scrap-ship1"));
+    expect(await action("ship2")).toContainElement(screen.getByTestId("main-unassign-ship2"));
+    expect(await action("ship3")).toContainElement(screen.getByTestId("main-parking-ship3"));
+    fireEvent.click(screen.getByTestId("main-scrap-ship1"));
+    expect(await action("ship1")).toContainElement(screen.getByTestId("main-scrap-confirm-ship1"));
+    expect(await action("ship1")).toContainElement(screen.getByTestId("main-scrap-cancel-ship1"));
+  });
+
+  it("LIN-070: a scrap to confirm still waits after a look at another tab", async () => {
+    vi.mocked(gateway.getWorldSnapshot).mockResolvedValue(
+      makeSnapshot({
+        ships: [makeShip({ kind: "IdleAtBody", body_id: "earth" }, { can_scrap: true })],
+      }),
+    );
+
+    render(<Main />);
+    fireEvent.click(await screen.findByTestId("main-scrap-ship1"));
+    fireEvent.click(screen.getByTestId("main-tab-lines"));
+    expect(screen.getByTestId("main-scrap-confirm-ship1")).not.toBeVisible();
+    fireEvent.click(screen.getByTestId("main-tab-fleet"));
+
+    expect(screen.getByTestId("main-scrap-confirm-ship1")).toBeVisible();
+  });
+
   it("LIN-064: a ship reported as to park on arrival says so where its unassign control was", async () => {
     const snapshot = makeSnapshot({
       ships: [
@@ -847,6 +888,9 @@ describe("Main component", () => {
     render(<Main />);
 
     const panel = await screen.findByTestId("main-market");
+    expect(panel).not.toBeVisible();
+    fireEvent.click(screen.getByTestId("main-tab-market"));
+    expect(panel).toBeVisible();
     expect(panel).toHaveTextContent("Market — water ice");
     const earth = screen.getByTestId("main-market-row-earth");
     expect(earth).toHaveTextContent("Terra");

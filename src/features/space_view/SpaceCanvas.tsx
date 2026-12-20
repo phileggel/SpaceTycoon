@@ -44,7 +44,7 @@ export function SpaceCanvas({
       data-testid="space-canvas"
       role="img"
       aria-label={t("space_view.canvas.label")}
-      className="h-[420px] w-full overflow-hidden border border-white/10 bg-deep"
+      className="h-full w-full overflow-hidden bg-deep"
     >
       <Application resizeTo={host} background={palette.deep} antialias>
         <Scene world={world} tickPeriodMs={tickPeriodMs} />

@@ -21,7 +21,7 @@
   "routes": [
     {
       "id": "earth-to-station",
-      "name": "Earth -> Station",
+      "name": "Earth → Station",
       "from_body_id": "earth",
       "to_body_id": "earth-station",
       "duration_ticks": 3,
@@ -29,7 +29,7 @@
     },
     {
       "id": "station-to-earth",
-      "name": "Station -> Earth",
+      "name": "Station → Earth",
       "from_body_id": "earth-station",
       "to_body_id": "earth",
       "duration_ticks": 3,
@@ -37,7 +37,7 @@
     },
     {
       "id": "station-to-moon",
-      "name": "Station -> Moon",
+      "name": "Station → Moon",
       "from_body_id": "earth-station",
       "to_body_id": "moon",
       "duration_ticks": 12,
@@ -45,7 +45,7 @@
     },
     {
       "id": "moon-to-station",
-      "name": "Moon -> Station",
+      "name": "Moon → Station",
       "from_body_id": "moon",
       "to_body_id": "earth-station",
       "duration_ticks": 12,
@@ -73,12 +73,12 @@
   "lines": [
     {
       "id": "earth-station-shuttle",
-      "name": "Earth <-> Station Shuttle",
+      "name": "Earth ⇄ Station Shuttle",
       "route_ids": ["earth-to-station", "station-to-earth"]
     },
     {
       "id": "station-moon-run",
-      "name": "Station <-> Moon Run",
+      "name": "Station ⇄ Moon Run",
       "route_ids": ["station-to-moon", "moon-to-station"]
     }
   ],

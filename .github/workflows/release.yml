@@ -1,9 +1,9 @@
 name: Release
 
-# A version tag (pushed by `just release`) drafts a signed Windows release through the
-# shared workflow of phileggel/tauri-ci, once `quality / Quality` is green on the tagged
-# commit; the owner publishes it. The signing key lives in the `release` environment,
-# which admits version tags only.
+# A version tag (pushed by `just release`) drafts a signed Linux release (AppImage and
+# deb) through the shared workflow of phileggel/tauri-ci, once `quality / Quality` is
+# green on the tagged commit; the owner publishes it. The signing key lives in the
+# `release` environment, which admits version tags only.
 
 on:
   push:
@@ -17,12 +17,12 @@ concurrency:
 
 jobs:
   release:
-    uses: phileggel/tauri-ci/.github/workflows/release.yml@3c20c5522347bddc6370ab6537c18b3b2ae9c967 # v0.6.4
+    uses: phileggel/tauri-ci/.github/workflows/release.yml@d4e24aee4aa2877db7b14c2e4fec1143846d6241 # v0.7.1
     permissions:
       contents: write # the draft release and its files
       checks: read # the quality / Quality check of the tagged commit
     with:
-      platforms: windows
+      platforms: linux
     secrets:
       TAURI_SIGNING_PRIVATE_KEY: ${{ secrets.TAURI_SIGNING_PRIVATE_KEY }}
       TAURI_SIGNING_PRIVATE_KEY_PASSWORD: ${{ secrets.TAURI_SIGNING_PRIVATE_KEY_PASSWORD }}

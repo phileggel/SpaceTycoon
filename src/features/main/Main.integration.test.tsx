@@ -930,6 +930,20 @@ describe("Main component", () => {
     },
   );
 
+  it("SHB-071: the build view opened from the main view marks the debt too", async () => {
+    vi.mocked(gateway.getWorldSnapshot).mockResolvedValue(
+      makeSnapshot({
+        ships: [makeShip({ kind: "IdleAtBody", body_id: "earth" })],
+        in_debt: true,
+      }),
+    );
+
+    const { container } = render(<Main />);
+    fireEvent.click(await screen.findByTestId("build-fab"));
+
+    expect(container.querySelector("#build-credits")).toHaveClass("text-loss");
+  });
+
   it.each([
     [{ kind: "idle", body_name: "Ceres" } as const, "■", "text-idle"],
     [

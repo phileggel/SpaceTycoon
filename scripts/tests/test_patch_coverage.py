@@ -39,6 +39,16 @@ class Parsing(unittest.TestCase):
             {"src-tauri/a.rs": {1: 3}, "src/a.ts": {2: 0}},
         )
 
+    def test_a_line_with_a_branch_never_taken_is_not_hit(self):
+        """As Codecov counts it: gh#137 was refused on such a line."""
+        lcov = (
+            "SF:src/a.ts\nDA:1,9\nDA:2,9\nDA:3,9\n"
+            "BRDA:1,0,0,9\nBRDA:1,0,1,0\nBRDA:2,1,0,4\nBRDA:2,1,1,5\nBRDA:3,2,0,-\n"
+        )
+        self.assertEqual(
+            patch_coverage.read_lcov(lcov, Path("/repo")), {"src/a.ts": {1: 0, 2: 9, 3: 0}}
+        )
+
     def test_lines_are_listed_as_ranges(self):
         self.assertEqual(patch_coverage.as_ranges({9, 3, 5, 4}), "3-5, 9")
 

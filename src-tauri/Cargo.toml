@@ -17,6 +17,8 @@ path = "src/main.rs"
 [[bin]]
 name = "generate_bindings"
 path = "dev/generate_bindings.rs"
+# Keeps this tool out of the game's packages: the bundler ships every binary it can build.
+required-features = ["generate-bindings"]
 
 [build-dependencies]
 tauri-build = { version = "2", features = [] }
@@ -46,8 +48,7 @@ tokio = { version = "1", features = ["macros", "rt", "test-util"] }
 tauri = { version = "2", features = ["test"] }
 
 [features]
-# Marker feature passed by `just generate-types` (parity with PatientManager).
-# Gates nothing today; reserved for future specta-only toggles.
+# Passed by `just generate-types`: builds the generate_bindings tool.
 generate-bindings = []
 
 [lints.rust]

@@ -9,12 +9,12 @@ Station, and the Moon.
 
 ## Where it lives
 
-| Layer              | Path                                                                |
-| ------------------ | ------------------------------------------------------------------- |
-| JSON               | `assets/data/bodies.json`                                           |
-| Loader (DTO + map) | `src-tauri/src/context/cartography/infrastructure/bodies_loader.rs` |
-| Domain VO          | `src-tauri/src/context/cartography/domain/body.rs`                  |
-| Identifier         | [`BodyId`](../identifiers/body-id.md) — Shared Kernel               |
+| Layer              | Path                                                                    |
+| ------------------ | ----------------------------------------------------------------------- |
+| JSON               | `assets/data/bodies.json`                                               |
+| Loader (DTO + map) | `crates/engine/src/context/cartography/infrastructure/bodies_loader.rs` |
+| Domain VO          | `crates/engine/src/context/cartography/domain/body.rs`                  |
+| Identifier         | [`BodyId`](../identifiers/body-id.md) — Shared Kernel                   |
 
 _Source files land with the cartography spec — paths are reserved._
 

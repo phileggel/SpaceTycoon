@@ -19,6 +19,7 @@
     "path_roots": [
       "src/",
       "src-tauri/",
+      "crates/",
       "docs/",
       "scripts/",
       "e2e/",

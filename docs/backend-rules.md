@@ -6,10 +6,13 @@
 
 ## Folder Structure
 
+> The tree of B0 spans two crates here: `repo-layout.md` § Backend says which part lives in
+> `crates/engine/src/` and which in `src-tauri/src/`.
+
 **B0** — The backend source tree MUST follow this layout. Three layer-named folders (`application/`, `domain/`, `infrastructure/`) appear symmetrically inside `shared/` and every `context/{bc}/` — the DDD canonical trio is visible everywhere DDD layering applies.
 
 ```
-src-tauri/src/
+{crate}/src/
 ├── shared/                                 ← cross-cutting (was: core/ pre-v4.4)
 │   ├── application/                        ← shared application types (reserved; empty in projects with no cross-BC application concern)
 │   ├── domain/                             ← shared kernel (cross-BC domain — see ddd-reference.md § Shared Kernel)

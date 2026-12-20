@@ -70,23 +70,22 @@ log, worker offload) are tracked in `docs/spec/engine.md`.
 
 ---
 
-## Backend — `src-tauri/src/`
+## Backend — `crates/engine/` and `src-tauri/`
+
+Two crates, one workspace rooted in `src-tauri/` (one lockfile, one build folder):
+
+- **`crates/engine/`** (`spacetycoon-engine`) — the rules and the world, with their
+  tests. No Tauri and no tokio, directly or not: `tests/dependencies.rs` reads the
+  dependency tree and fails on either.
+- **`src-tauri/`** (`spacetycoon`) — the current game around it: the actor, the clock, the
+  saves, the Tauri commands.
 
 ### Module layout (actual)
 
 ```
-src-tauri/src/
-├── lib.rs                              # Tauri Builder wiring + state seed
-├── main.rs                             # entry point
-├── shared/
-│   ├── application/mod.rs              # empty (placeholder)
-│   ├── domain/capability.rs            # Shared Kernel: Capability and its sets (fleet, cartography, logistics)
-│   ├── infrastructure/
-│   │   ├── persistence.rs             # file primitives: atomic replace, size-capped read
-│   │   ├── scheduler.rs               # the ticker — interval enqueues AdvanceTick at SimSpeed cadence
-│   │   ├── specta_builder.rs          # ONLY place commands/types are registered (B3)
-│   │   └── mod.rs
-│   └── mod.rs
+crates/engine/src/
+├── lib.rs
+├── shared/domain/capability.rs         # Shared Kernel: Capability and its sets (fleet, cartography, logistics)
 ├── context/
 │   ├── cartography/                    # ★ first populated BC
 │   │   ├── domain/
@@ -111,6 +110,22 @@ src-tauri/src/
 │   │   ├── application/eligibility.rs  # EligibilityBlocker + LineEligibility (projection)
 │   │   └── mod.rs                      # re-exports Line, LogisticsError, …
 │   └── mod.rs
+└── use_cases/tick_world/
+    ├── orchestrator.rs                 # thin: delegates to World methods
+    ├── world.rs                        # World aggregate (cross-BC) + per-tick economy
+    └── mod.rs
+
+src-tauri/src/
+├── lib.rs                              # Tauri Builder wiring + state seed
+├── main.rs                             # entry point
+├── shared/
+│   ├── application/mod.rs              # empty (placeholder)
+│   ├── infrastructure/
+│   │   ├── persistence.rs             # file primitives: atomic replace, size-capped read
+│   │   ├── scheduler.rs               # the ticker — interval enqueues AdvanceTick at SimSpeed cadence
+│   │   ├── specta_builder.rs          # ONLY place commands/types are registered (B3)
+│   │   └── mod.rs
+│   └── mod.rs
 └── use_cases/
     ├── shared/                         # what several use cases share (B18)
     │   ├── game_persistence.rs         # GamePersistence: the orchestrator behind save and load
@@ -121,16 +136,14 @@ src-tauri/src/
     │   ├── api.rs                      # 9 Tauri commands (thin queue senders) + TickWorldState
     │   ├── actor.rs                    # World-owning actor (looper): WorldCommand queue (FIFO) + world-publish
     │   ├── error.rs                    # TickWorldError use-case composite
-    │   ├── orchestrator.rs             # thin: delegates to World methods
     │   ├── speed.rs                    # SimSpeed (player tick-speed intent), tick rates, Cadence answer
-    │   ├── world.rs                    # World aggregate (cross-BC) + per-tick economy
     │   └── mod.rs
     └── mod.rs
 ```
 
 ### Where domain types currently live
 
-Cartography and fleet are both migrated. `Ship` + `ShipState` now live in
+Paths are from `crates/engine/src/`. Cartography and fleet are both migrated. `Ship` + `ShipState` now live in
 `context/fleet/domain/` (with the `Engine`/`Payload` catalog specs and the
 pure economy formulas). `World` stays in `use_cases/` as the
 cross-BC aggregator that imports `fleet` + `cartography` + `logistics` and
@@ -423,8 +436,8 @@ tick rate is locked at **10 Hz logical, render-decoupled**: the world advances e
 ### The domain stays pure — Godot portability
 
 `domain/` folders carry no Tauri, no I/O, no async, no tokio and no `serde_json`. This is
-non-negotiable: it keeps a mechanical path to a `crates/domain/` crate exposed through
-GDExtension (godot-rust) if the renderer or the shell ever changes. The other decisions
+non-negotiable: with the world, it is a crate any shell can run (`crates/engine/`), Godot
+through GDExtension (godot-rust) included. The other decisions
 are compatible with it: a tick-based domain maps to Godot's `_process(delta)`, JSON
 serde is engine-agnostic, and a procedural shader is a portable concept.
 
@@ -464,4 +477,4 @@ selection, and a colour each for gains, losses and the states of a ship. The wha
 - **Per-entity reference (target shape, fields, owner BC)** → `docs/codex/`
 - **Current code state** (this file) → `ARCHITECTURE.md`
 - **Conventions** → `docs/backend-rules.md`, `docs/frontend-rules.md`, etc.
-- **Active prototype code** → `src-tauri/src/use_cases/tick_world/`, `src/App.tsx`
+- **Active prototype code** → `crates/engine/`, `src-tauri/src/use_cases/tick_world/`, `src/App.tsx`

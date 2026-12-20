@@ -4,7 +4,7 @@ use super::world::{World, WorldSnapshot};
 use crate::context::fleet::{BuildPreview, FleetError};
 use crate::context::logistics::LogisticsError;
 
-const V0_WORLD_SEED: &str = include_str!("../../../../assets/data/v0_world.json");
+const V0_WORLD_SEED: &str = include_str!("../../../../../assets/data/v0_world.json");
 
 pub fn load_initial_world() -> Result<World> {
     World::from_seed_json(V0_WORLD_SEED).context("loading V0 world seed")

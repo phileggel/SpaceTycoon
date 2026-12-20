@@ -9,4 +9,4 @@ _TBD — fill when the `cartography` spec covers routes._
 - **Type**: `String` newtype (per [conventions](../conventions.md#identifier-format))
 - **Owner BC**: `cartography`
 - **Cross-BC consumers**: `logistics` (route assignment)
-- **Defined in**: `src-tauri/src/shared/domain/route_id.rs` _(file lands with the cartography spec)_
+- **Defined in**: `crates/engine/src/shared/domain/route_id.rs` _(file lands with the cartography spec)_

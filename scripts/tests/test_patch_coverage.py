@@ -117,6 +117,14 @@ class Verdict(unittest.TestCase):
         self.assertEqual(done.returncode, 2)
         self.assertIn("just coverage-be", done.stderr)
 
+    def test_the_engine_crate_is_backend_code(self):
+        self.write("crates/engine/src/a.rs", "fn a() {}\n")
+        self.assertIn("uncommitted", self.run_it().stderr)
+        self.commit()
+        done = self.run_it()
+        self.assertEqual(done.returncode, 2)
+        self.assertIn("just coverage-be", done.stderr)
+
     def test_a_report_older_than_the_code_is_refused(self):
         self.write("src/a.ts", "one\ntwo\n")
         self.commit()

@@ -7,14 +7,14 @@
 | Frontend                | Component and hook behavior  | colocated `*.test.ts(x)` next to the file                    | Gateway mocked                |
 | BE Tier 1 — Unit        | Service / orchestrator logic | inline `#[cfg(test)] mod tests` in the same `.rs` file       | All deps mocked (mockall)     |
 | BE Tier 2 — Repository  | SQL queries and persistence  | inline `#[cfg(test)] mod tests` in the repository `.rs` file | None — real in-memory SQLite  |
-| BE Tier 3 — Integration | Spec-driven end-to-end flows | `src-tauri/tests/` (separate binary)                         | None — real services + SQLite |
+| BE Tier 3 — Integration | Spec-driven end-to-end flows | `tests/` of the crate (separate binary)                      | None — real services + SQLite |
 | Tier 4 — E2E            | WebDriver UI flows           | `e2e-rules.md` (ephemeral DB, B36)                           | None                          |
 
 Run checks before committing:
 
 ```bash
 npm run test                   # Frontend (Vitest)
-cargo test --manifest-path src-tauri/Cargo.toml   # Backend (Rust)
+just test-rust                 # Backend (Rust)
 <your-check-command>           # Full check: lint + type-check + tests
 ```
 
@@ -246,7 +246,7 @@ mod tests {
 
 ### Tier 3 — Integration / spec tests (full flow)
 
-**Location:** `src-tauri/tests/` directory (separate Rust test binary — only public API visible).
+**Location:** the `tests/` directory of the crate tested, `crates/engine/` or `src-tauri/` (separate Rust test binary — only public API visible).
 
 **Purpose:** Validate spec-driven orchestrator flows end-to-end across multiple services and repositories. No mocking — real services backed by real in-memory SQLite.
 
@@ -297,9 +297,9 @@ See [`e2e-rules.md`](e2e-rules.md) for the full rule set (E1–E10) — selector
 ### Running backend tests
 
 ```bash
-cd src-tauri
-cargo test                     # All tests
-cargo test {filter}            # Filter by name
-cargo test -- --nocapture      # Show println! output
-RUST_BACKTRACE=1 cargo test    # With backtraces
+cd src-tauri                               # root of the workspace: --workspace adds crates/
+cargo test --workspace                     # All tests
+cargo test --workspace {filter}            # Filter by name
+cargo test --workspace -- --nocapture      # Show println! output
+RUST_BACKTRACE=1 cargo test --workspace    # With backtraces
 ```

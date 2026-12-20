@@ -12,7 +12,7 @@ Shared Kernel because three BCs reference it.
 - **Type**: `String` newtype
 - **Format**: lowercase ASCII, `[a-z0-9_]+` — see
   [conventions § Identifier format](../conventions.md#identifier-format)
-- **Defined in**: `src-tauri/src/shared/domain/body_id.rs` _(file lands with the cartography spec)_
+- **Defined in**: `crates/engine/src/shared/domain/body_id.rs` _(file lands with the cartography spec)_
 
 ## V0 values
 

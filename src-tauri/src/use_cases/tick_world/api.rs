@@ -4,8 +4,8 @@ use tokio::sync::{mpsc, oneshot, watch};
 use super::actor::WorldCommand;
 use super::error::{TickWorldError, TickWorldTask};
 use super::speed::{change_speed, Cadence, SimSpeed, SpeedControl, TickRates};
-use super::world::{SavedGame, World, WorldSnapshot};
-use crate::context::fleet::BuildPreview;
+use super::{SavedGame, World, WorldSnapshot};
+use spacetycoon_engine::context::fleet::BuildPreview;
 
 /// App-managed handle to the engine. Holds only senders — the `World` lives
 /// inside the actor task and the speed control lives in the channel the

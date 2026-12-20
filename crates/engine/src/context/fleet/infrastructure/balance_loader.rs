@@ -6,7 +6,7 @@ use anyhow::{Context, Result};
 
 use crate::context::fleet::domain::BalanceConfig;
 
-const BALANCE_JSON: &str = include_str!("../../../../../assets/data/balance.json");
+const BALANCE_JSON: &str = include_str!("../../../../../../assets/data/balance.json");
 
 /// Parse the bundled balance config. Baked at compile time via `include_str!`,
 /// matching how the world seed is loaded.

@@ -10,12 +10,12 @@ station ↔ Moon — both directions each).
 
 ## Where it lives
 
-| Layer      | Path                                                                                                              |
-| ---------- | ----------------------------------------------------------------------------------------------------------------- |
-| JSON       | `assets/data/v0_world.json` § `routes[]`                                                                          |
-| Domain     | `src-tauri/src/use_cases/tick_world/world.rs` (pre-V0 location — see [ARCHITECTURE.md](../../../ARCHITECTURE.md)) |
-| Target     | `src-tauri/src/context/cartography/domain/route.rs`                                                               |
-| Identifier | `RouteId` — see [`identifiers/route-id.md`](../identifiers/route-id.md)                                           |
+| Layer      | Path                                                                                                                  |
+| ---------- | --------------------------------------------------------------------------------------------------------------------- |
+| JSON       | `assets/data/v0_world.json` § `routes[]`                                                                              |
+| Domain     | `crates/engine/src/use_cases/tick_world/world.rs` (pre-V0 location — see [ARCHITECTURE.md](../../../ARCHITECTURE.md)) |
+| Target     | `crates/engine/src/context/cartography/domain/route.rs`                                                               |
+| Identifier | `RouteId` — see [`identifiers/route-id.md`](../identifiers/route-id.md)                                               |
 
 ---
 

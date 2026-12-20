@@ -13,7 +13,8 @@
 
 ```
 SpaceTycoon/
-├── src-tauri/             # Rust + Tauri shell
+├── crates/engine/         # the rules and the world, without Tauri or tokio
+├── src-tauri/             # Rust + Tauri shell, root of the Cargo workspace
 ├── src/                   # React 19 + Tailwind v4 + PixiJS frontend
 ├── assets/                # static art + data (loaded at boot)
 │   ├── icons/
@@ -36,10 +37,13 @@ SpaceTycoon/
 
 ---
 
-## Backend — `src-tauri/src/`
+## Backend — `crates/engine/src/` and `src-tauri/src/`
+
+One tree over two crates. `context/`, `shared/domain/` and the world (with its thin
+orchestrator) live in `crates/engine/src/`; what needs Tauri or tokio — `api.rs`, the actor,
+the scheduler, the wiring — and, for now, the saves live in `src-tauri/src/`.
 
 ```
-src-tauri/src/
 ├── shared/                                # cross-cutting (B42)
 │   ├── application/
 │   │   └── error.rs                       # shared InfrastructureError catch-all
@@ -113,9 +117,10 @@ NOT import:
 - `serde` derives are allowed (declarative, no runtime).
 - `anyhow` is allowed for error returns.
 
-This keeps the `domain/` folders mechanically extractable into a future
-`crates/domain/` workspace if a Godot/GDExtension migration lands. No
-crate split today — discipline first.
+The folders live in `crates/engine/`, so any shell can run them. Its dependency
+tree holds neither Tauri nor tokio (`crates/engine/tests/dependencies.rs`); `serde_json`
+and I/O inside `domain/` are for the reviewer to refuse, as the crate uses
+`serde_json` elsewhere.
 
 **T2 — Aggregates own their state-dependent invariants** (B37).
 Service-layer state-dependent pre-checks are an anemic-domain
@@ -335,8 +340,6 @@ dist/
 
 ## Open sub-decisions before scaffolding
 
-- **Workspace or single crate?** Single crate (`src-tauri/`) for V0;
-  revisit only if T1 discipline becomes hard to enforce.
 - **Repository trait location** — `domain/repository.rs` (BC-level) for
   V0 single-aggregate contexts; switch to per-aggregate
   `domain/{aggregate}_repository.rs` when a BC adds a second aggregate.

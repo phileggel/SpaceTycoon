@@ -7,7 +7,7 @@ How much of the resource a body holds. Rules: [`docs/spec/market.md`](../../spec
 
 ## Where it lives
 
-- **Owner BC**: `economy` — `Market` in `src-tauri/src/context/economy/domain/market.rs`
+- **Owner BC**: `economy` — `Market` in `crates/engine/src/context/economy/domain/market.rs`
 - **Keyed by**: [`BodyId`](../identifiers/body-id.md); V0 has one resource, so the resource is not part of the key
 - **Quantity**: whole units (`u32`)
 - **Data**: the `markets` list of `assets/data/v0_world.json` (starting stock and flow per tick)

@@ -63,11 +63,11 @@ npm audit 2>/dev/null
 ```
 
 ```bash
-cargo outdated 2>/dev/null
+(cd src-tauri && cargo outdated --workspace) 2>/dev/null
 ```
 
 ```bash
-cargo audit 2>/dev/null
+(cd src-tauri && cargo audit) 2>/dev/null
 ```
 
 Non-zero exit is expected when tools are missing or issues are found — treat the output as informational and continue. If a command produces no output and exits non-zero, note the tool as unavailable in the report.

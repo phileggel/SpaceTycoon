@@ -7,7 +7,7 @@ The unit price of the resource at a body. Rules: [`docs/spec/market.md`](../../s
 
 ## Where it lives
 
-- **Owner BC**: `economy` — `PriceRule` in `src-tauri/src/context/economy/domain/market.rs`
+- **Owner BC**: `economy` — `PriceRule` in `crates/engine/src/context/economy/domain/market.rs`
 - **Keyed by**: [`BodyId`](../identifiers/body-id.md); V0 has one resource
 - **Currency**: `Credits` per unit
 

@@ -1,0 +1,20 @@
+[package]
+name = "spacetycoon-engine"
+version = "0.0.0" # never published: the game's version is src-tauri/Cargo.toml's
+description = "SpaceTycoon's rules and world, with no interface and no runtime"
+edition = "2021"
+publish = false
+# The workspace is rooted in src-tauri, which keeps the one lockfile and build folder.
+workspace = "../../src-tauri"
+
+[dependencies]
+serde = { version = "1", features = ["derive"] }
+serde_json = "1"
+anyhow = "1"
+thiserror = "2"
+tracing = "0.1"
+# The wire types of the current interface; leaves with it.
+specta = { version = "2.0.0-rc.22", features = ["derive"] }
+
+[lints]
+workspace = true

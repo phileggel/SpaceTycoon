@@ -23,8 +23,8 @@ from pathlib import Path
 
 # The report of each side, the recipe that writes it, and the code it measures.
 SIDES = {
-    "frontend": ("coverage/frontend/lcov.info", "just coverage-fe", "src/", (".ts", ".tsx")),
-    "backend": ("coverage/backend/lcov.info", "just coverage-be", "src-tauri/", (".rs",)),
+    "frontend": ("coverage/frontend/lcov.info", "just coverage-fe", ("src/",), (".ts", ".tsx")),
+    "backend": ("coverage/backend/lcov.info", "just coverage-be", ("src-tauri/", "crates/"), (".rs",)),
 }
 # reviewer-infra FP: compared from the merge base, so a stale fetch changes nothing — see PR #134
 BASE = "origin/main"
@@ -125,9 +125,9 @@ def git(root: Path, *args: str) -> str:
 def load_hits(root: Path, changed: Lines) -> Hits:
     """The reports there are; refuses when one the branch needs is missing or stale."""
     hits: Hits = {}
-    for side, (report, recipe, folder, suffixes) in SIDES.items():
+    for side, (report, recipe, folders, suffixes) in SIDES.items():
         file = root / report
-        code = [p for p in changed if p.startswith(folder) and p.endswith(suffixes)]
+        code = [p for p in changed if p.startswith(folders) and p.endswith(suffixes)]
         if not file.exists():
             if code:
                 raise CannotTell(f"no {side} report: run `{recipe}`")
@@ -142,7 +142,7 @@ def load_hits(root: Path, changed: Lines) -> Hits:
 
 
 def run(root: Path) -> int:
-    folders = [folder for _, _, folder, _ in SIDES.values()]
+    folders = [folder for _, _, folders, _ in SIDES.values() for folder in folders]
     if git(root, "status", "--porcelain", "--", *folders).strip():
         raise CannotTell("uncommitted code: commit it first, only commits are read")
     # The prefixes are set here: a user's git settings can remove or rename them.

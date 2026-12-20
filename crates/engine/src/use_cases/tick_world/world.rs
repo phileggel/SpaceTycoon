@@ -2571,7 +2571,7 @@ mod tests {
 
     // The real shipped seed. Guards `assets/data/v0_world.json` against
     // malformed reference data.
-    const SEED: &str = include_str!("../../../../assets/data/v0_world.json");
+    const SEED: &str = include_str!("../../../../../assets/data/v0_world.json");
 
     #[test]
     fn test_world_from_seed_json_loads_v0_world() {
@@ -2888,7 +2888,7 @@ mod save_tests {
     use super::{SavedGame, World, SAVE_VERSION};
     use crate::context::fleet::ShipState;
 
-    const SEED: &str = include_str!("../../../../assets/data/v0_world.json");
+    const SEED: &str = include_str!("../../../../../assets/data/v0_world.json");
 
     /// A world as it comes back from the save file.
     fn through_the_file(world: &World) -> World {
@@ -3138,7 +3138,7 @@ mod market_tests {
     use super::{Credits, Flow, ShipState, World};
     use crate::context::economy::Trend;
 
-    const SEED: &str = include_str!("../../../../assets/data/v0_world.json");
+    const SEED: &str = include_str!("../../../../../assets/data/v0_world.json");
 
     /// The starting world with its ship refitted as a 10-unit freighter and
     /// put on the shuttle line.

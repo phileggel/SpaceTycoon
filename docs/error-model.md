@@ -234,7 +234,7 @@ if (result.status === "error") {
 
 | What                                     | Where                                           |
 | ---------------------------------------- | ----------------------------------------------- |
-| Per-BC flat enum (`{BC}Error`)           | `src-tauri/src/context/{bc}/error.rs`           |
+| Per-BC flat enum (`{BC}Error`)           | `crates/engine/src/context/{bc}/error.rs`       |
 | Use-case composite + flat guards         | `src-tauri/src/use_cases/{name}/error.rs`       |
 | All composites + BC enums on the FE wire | `src/bindings.ts` (auto-generated; do not edit) |
 | Per-command wire variants                | `docs/contracts/{bc}-contract.md`               |

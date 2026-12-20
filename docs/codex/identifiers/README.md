@@ -1,7 +1,7 @@
 # Identifiers
 
 Shared Kernel IDs — the small set of newtypes every bounded context
-agrees on. Each ID lives in `src-tauri/src/shared/domain/`; full
+agrees on. Each ID lives in `crates/engine/src/shared/domain/`; full
 entities live inside the BC that owns them.
 
 [← Back to codex](../README.md)

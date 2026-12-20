@@ -106,8 +106,8 @@ Use the format in `## Output format` below. Lead with the headline summary.
 
 ### Bounded Context Isolation
 
-- No module in `src-tauri/src/context/{domain}/` may import from another context module directly (`use crate::context::other_domain::...`) (🔴 [DECISION])
-- Cross-context communication must go through `src-tauri/src/use_cases/` (🔴 [DECISION])
+- No module in `crates/engine/src/context/{domain}/` may import from another context module directly (`use crate::context::other_domain::...`) (🔴 [DECISION])
+- Cross-context communication must go through a `use_cases/` folder (`crates/engine/src/` or `src-tauri/src/`) (🔴 [DECISION])
 
 `[DECISION]` hint: define a trait or port in `use_cases/{importing_context}/` and invert the dependency so the importing context never references the target context directly.
 

@@ -9,4 +9,4 @@ _TBD — fill when the `fleet` spec lands._
 - **Type**: `String` newtype (per [conventions](../conventions.md#identifier-format))
 - **Owner BC**: `fleet`
 - **Cross-BC consumers**: `logistics` (route assignment)
-- **Defined in**: `src-tauri/src/shared/domain/ship_id.rs` _(file lands with the fleet spec)_
+- **Defined in**: `crates/engine/src/shared/domain/ship_id.rs` _(file lands with the fleet spec)_

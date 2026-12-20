@@ -31,7 +31,7 @@ test-scripts:
 
 # Inner loop: the backend tests, or only those whose name contains FILTER (the gate is check-full)
 test-rust FILTER="":
-    cd src-tauri && cargo test --lib --tests {{FILTER}}
+    cd src-tauri && cargo test --workspace --lib --tests {{FILTER}}
 
 # Inner loop: the frontend tests, or only the files matching PATHS (the gate is check-full)
 test-fe *PATHS:
@@ -48,8 +48,8 @@ e2e:
 
 # Auto-fix formatting and linting
 format:
-    cd src-tauri && cargo fmt
-    cd src-tauri && cargo clippy --fix --allow-dirty --quiet
+    cd src-tauri && cargo fmt --all
+    cd src-tauri && cargo clippy --workspace --fix --allow-dirty --quiet
     npm run format:fix
     npm run format:docs
 
@@ -65,7 +65,7 @@ coverage-fe:
 
 # Backend coverage report (outputs coverage/backend/lcov.info); needs `cargo install cargo-llvm-cov --version 0.9.2 --locked`, as CI
 coverage-be:
-    mkdir -p coverage/backend && cd src-tauri && cargo llvm-cov --locked --lib --tests --lcov --output-path ../coverage/backend/lcov.info --ignore-filename-regex '(^|/)(build\.rs|dev/)'
+    mkdir -p coverage/backend && cd src-tauri && cargo llvm-cov --locked --workspace --lib --tests --lcov --output-path ../coverage/backend/lcov.info --ignore-filename-regex '(^|/)(build\.rs|dev/)'
 
 # Generate both coverage reports
 coverage: coverage-fe coverage-be

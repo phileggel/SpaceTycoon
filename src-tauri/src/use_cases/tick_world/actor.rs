@@ -12,11 +12,10 @@
 
 use tokio::sync::{mpsc, oneshot, watch};
 
-use super::orchestrator;
 use super::speed::{SimSpeed, SpeedControl};
-use super::world::{SavedGame, World, WorldSnapshot};
-use crate::context::fleet::{BuildPreview, FleetError};
-use crate::context::logistics::LogisticsError;
+use spacetycoon_engine::context::fleet::{BuildPreview, FleetError};
+use spacetycoon_engine::context::logistics::LogisticsError;
+use spacetycoon_engine::use_cases::tick_world::{orchestrator, SavedGame, World, WorldSnapshot};
 
 /// Depth of the command queue. Commands are tiny and drained promptly; this
 /// only bounds a burst of concurrently in-flight invokes plus scheduler ticks.

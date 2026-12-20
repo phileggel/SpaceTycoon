@@ -1,16 +1,18 @@
-use crate::context::cartography::{Body, Route};
-use crate::context::economy::Credits;
-use crate::context::fleet::{
-    BuildBlocker, BuildPreview, EngineSpec, FleetError, PayloadSpec, PayloadType, ShipEngine,
-    ShipPayload, ShipState, ShipView,
-};
-use crate::context::logistics::{EligibilityBlocker, Line, LineEligibility, LogisticsError};
-use crate::shared::domain::Capability;
 use crate::use_cases::shared::{SaveGameError, SaveSlot};
 use crate::use_cases::tick_world::{
     self, FleetShip, LineCard, SimSpeed, TickWorldError, WorldSnapshot,
 };
 use crate::use_cases::{load_game, save_game};
+use spacetycoon_engine::context::cartography::{Body, Route};
+use spacetycoon_engine::context::economy::Credits;
+use spacetycoon_engine::context::fleet::{
+    BuildBlocker, BuildPreview, EngineSpec, FleetError, PayloadSpec, PayloadType, ShipEngine,
+    ShipPayload, ShipState, ShipView,
+};
+use spacetycoon_engine::context::logistics::{
+    EligibilityBlocker, Line, LineEligibility, LogisticsError,
+};
+use spacetycoon_engine::shared::domain::Capability;
 
 /// Create the Specta builder shared by the live Tauri runtime and the
 /// `generate_bindings` dev binary. Single source of truth for the

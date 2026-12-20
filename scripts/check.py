@@ -33,10 +33,8 @@ STATUS_UNCOMMITTED = "Uncommitted"
 #                                    (strict-mode marker absent — see
 #                                    `_maybe_skip_for_stack`)
 
-# Backend root directory. Default to the `src-tauri/` convention;
-# downstream forks with a different layout (e.g. `app/`, `tauri/`,
-# multi-crate workspace at `crates/api/`) override this single constant
-# to point check.py at their Rust root.
+# Root of the Cargo workspace. The cargo steps run there and reach every
+# member (`crates/`) with `--workspace` or `--all`.
 BACKEND_DIR = "src-tauri"
 
 # Skip reasons for partial-stack projects. Use these everywhere a check
@@ -475,7 +473,7 @@ class QualityChecker:
         ):
             if self.run_step(
                 "Rust Fmt",
-                ["cargo", "fmt", "--check"],
+                ["cargo", "fmt", "--all", "--check"],
                 cwd=self.repo_root / BACKEND_DIR,
             ):
                 self._set_metric("rust_fmt", STATUS_PASS)
@@ -550,7 +548,7 @@ class QualityChecker:
             ):
                 if self.run_step(
                     "Rust Lib Tests",
-                    ["cargo", "test", "--lib"],
+                    ["cargo", "test", "--workspace", "--lib"],
                     cwd=self.repo_root / BACKEND_DIR,
                     env_update={"SQLX_OFFLINE": "true"},
                 ):
@@ -564,7 +562,7 @@ class QualityChecker:
             ):
                 if self.run_step(
                     "Rust Behavior Tests",
-                    ["cargo", "test", "--tests"],
+                    ["cargo", "test", "--workspace", "--tests"],
                     cwd=self.repo_root / BACKEND_DIR,
                     env_update={"SQLX_OFFLINE": "true"},
                 ):
@@ -577,7 +575,7 @@ class QualityChecker:
         ):
             if self.run_step(
                 "Clippy",
-                ["cargo", "clippy", "--all-targets", "--", "-D", "warnings"],
+                ["cargo", "clippy", "--workspace", "--all-targets", "--", "-D", "warnings"],
                 cwd=self.repo_root / BACKEND_DIR,
                 env_update={"SQLX_OFFLINE": "true"},
             ):
@@ -588,7 +586,7 @@ class QualityChecker:
         ):
             if self.run_step(
                 "Rust Fmt",
-                ["cargo", "fmt", "--check"],
+                ["cargo", "fmt", "--all", "--check"],
                 cwd=self.repo_root / BACKEND_DIR,
             ):
                 self._set_metric("rust_fmt", STATUS_PASS)

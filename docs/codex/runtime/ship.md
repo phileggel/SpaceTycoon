@@ -9,11 +9,11 @@ V0 has one: `ship1`, an atmospheric shuttle.
 
 ## Where it lives
 
-| Layer      | Path                                                                                                              |
-| ---------- | ----------------------------------------------------------------------------------------------------------------- |
-| Domain     | `src-tauri/src/use_cases/tick_world/world.rs` (pre-V0 location — see [ARCHITECTURE.md](../../../ARCHITECTURE.md)) |
-| Target     | `src-tauri/src/context/fleet/domain/ship.rs`                                                                      |
-| Identifier | `ShipId` — see [`identifiers/ship-id.md`](../identifiers/ship-id.md)                                              |
+| Layer      | Path                                                                                                                  |
+| ---------- | --------------------------------------------------------------------------------------------------------------------- |
+| Domain     | `crates/engine/src/use_cases/tick_world/world.rs` (pre-V0 location — see [ARCHITECTURE.md](../../../ARCHITECTURE.md)) |
+| Target     | `crates/engine/src/context/fleet/domain/ship.rs`                                                                      |
+| Identifier | `ShipId` — see [`identifiers/ship-id.md`](../identifiers/ship-id.md)                                                  |
 
 ---
 

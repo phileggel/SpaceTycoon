@@ -5,7 +5,7 @@
 Guidance for Claude Code in this repository. It is an index: each rule lives in one
 document and this file points there. This project runs daneel's flow (`flow@daneel`);
 its method is the plugin's `method.md`; only the core rules below repeat part of it. Code map: [`ARCHITECTURE.md`](ARCHITECTURE.md). How
-work moves: [`docs/workflow.md`](docs/workflow.md).
+work moves: [`docs/workflow.md`](docs/workflow.md) (the batch), [`docs/loop.md`](docs/loop.md) (one ticket).
 
 > **This is a game project, not a CRUD app.** Several convention-doc defaults are
 > tightened — read `docs/repo-layout.md` before writing code.
@@ -46,13 +46,13 @@ assumptions; name what is unclear.
    (`just check-full`, `just merge`, `just release`). Between two edits the inner loop
    may call the tool directly: one module's tests, one file's formatting, a type check.
 4. **Only prescribed agents.** Launch only the agents this file, a skill or
-   `docs/workflow.md` names. Implementation and review fixes are done by the main agent.
+   `docs/loop.md` names. Implementation and review fixes are done by the main agent.
 
 ## Per-task discipline (in priority order)
 
 1. **Surgical** — touch only the file set the task requires; every pull request tells
    one story.
-2. **Gold for new code, bit by bit for existing** — `docs/workflow.md` § 9. When in
+2. **Gold for new code, bit by bit for existing** — `docs/loop.md` § 6. When in
    doubt, defer.
 3. **Boyscout** — small mechanical fixes inside the files already edited ship in the
    same pull request. Known dead code is removed in the same commit. No transition
@@ -60,9 +60,9 @@ assumptions; name what is unclear.
 4. **Coverage when a real gap surfaces** — add a focused test next to the untested
    branch; do not sweep coverage elsewhere.
 5. **Challenge reviewer returns** — graded with `/review-triage` and recorded in the
-   pull request body (`docs/workflow.md` § 7).
+   pull request body (`docs/loop.md` § 4).
 6. **Size ≤ 1000 lines of churn** per pull request as a target, tests and documents not
-   counted; an issue that cannot fit is split into sub-issues (`docs/workflow.md` § 10).
+   counted; an issue that cannot fit is split into sub-issues (`docs/loop.md` § 7).
 
 ## Opening and closing a piece of work
 
@@ -105,7 +105,7 @@ recorded there.
 | What is V0, and what is left of it? | `docs/v0-scope.md`, `feature` issues  |
 | What is owed or known to be odd?    | `bug` and `task` issues               |
 | What should change in how we work?  | `flow` and `batch-audit` issues       |
-| How does work move?                 | `docs/workflow.md`                    |
+| How does work move?                 | `docs/workflow.md`, `docs/loop.md`    |
 | How is a commit written?            | `docs/commit-rules.md`                |
 | What does the code look like _now_? | `ARCHITECTURE.md`                     |
 | Where does this code live (target)? | `docs/repo-layout.md`                 |
@@ -122,13 +122,13 @@ recorded there.
   (`e2e-rules.md`), any test (`test_convention.md`), domain modeling (`docs/codex/`,
   `docs/repo-layout.md`). They apply except where `docs/repo-layout.md` tightens them.
 - **Spec rules come first**: written and passed through `spec-reviewer` before the
-  tests and the code (`docs/workflow.md` § 3).
+  tests and the code (`docs/loop.md` § 1).
 - **After completing**, update the source docs in the same pull request: the contract
   (+ `contract-reviewer`), `ARCHITECTURE.md` when a module appears. `ARCHITECTURE.md`
   § Convention deviations lists what is knowingly off-gold; do not fix those piecemeal.
 - **Skills, agents, scripts and hooks**: `docs/agentic-setup.md` says what each one is
   for and what it must never do.
-- **Agents**: the reviewer lanes in `docs/workflow.md` § 7, run locally until no 🔴;
+- **Agents**: the reviewer lanes in `docs/loop.md` § 4, run locally until no 🔴;
   `reviewer-security` in `release-sweep` mode before a release; `spec-reviewer` on
   the draft of the rules; `spec-checker` before closing an issue with spec rules;
   `contract-reviewer` when a contract changes.
@@ -146,9 +146,10 @@ recorded there.
 - `just arch-check` (A1: no game decision in the interface; `--write-allowlist` only
   lowers the frozen counts) · `just rule-homes` (one home per rule ID, one line per
   piece of the setup) · `just test-scripts`.
-- `/flow:plan-batch` (where the board stands) · `just merge` (refuses until every check
+- `/flow:plan-batch` (where the board stands) · `/run-batch` (the approved batch, on the
+  owner's launch) · `/run-entry [#123]` (one ticket, to its merge) · `just merge` (refuses until every check
   is green; folds `fixup!` commits).
-- Release, on the owner's word: `docs/workflow.md` § 3 (sweep, `/dep-audit`,
+- Release, on the owner's word: `docs/workflow.md` § 4 (sweep, `/dep-audit`,
   `just release -y`); the owner publishes the draft with `just publish-release`.
 
 ## Standards

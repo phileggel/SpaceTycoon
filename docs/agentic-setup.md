@@ -18,8 +18,10 @@ Written to read the same in every repository that works this way.
 
 - `CLAUDE.md` — the index the agent reads every turn: authority, forbidden actions,
   pointers. Never: states a rule that has a home elsewhere.
-- `docs/workflow.md` — how work moves from an issue to the main branch, and who decides
-  what. Never: says how code is written.
+- `docs/workflow.md` — how a batch moves from the board to a release, and who decides
+  what. Never: says how one ticket is worked.
+- `docs/loop.md` — how one ticket reaches the main branch: its steps, its reviews, its
+  stop rules. Never: holds a rule of the layers' rules documents.
 - `docs/commit-rules.md` — the commit format and what each type means. Never: restated
   in a hook's message beyond the line that failed.
 - `docs/codex/` — what the domain words and concepts mean. Never: a business rule,
@@ -34,6 +36,10 @@ Written to read the same in every repository that works this way.
 
 ### Skills
 
+- `.claude/skills/run-entry/` — runs one ticket through the loop to its merge. Never:
+  restates the loop, nor takes a ticket nobody asked for.
+- `.claude/skills/run-batch/` — runs the approved batch through `run-entry`, then ends
+  it. Never: runs without the owner's launch, changes the batch, nor cuts a release.
 - `.claude/skills/design-proposal/` — renders the target state before anything a user
   sees changes. Never: builds what it shows.
 - `.claude/skills/visual-proof/` — captures the states a change shows in, from the

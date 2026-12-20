@@ -1,11 +1,11 @@
 ---
 name: review-triage
-description: Grades every reviewer-* finding (a)/(b)/(c) under `docs/workflow.md` § 7 before any is applied. Reads the fresh `.review/` reports, emits one row per finding with a mechanical follow-up, and saves the table for the PR body. Applied after every reviewer batch; never halts for the user. Routes (b) rows to `/flow:backlog`.
+description: Grades every reviewer-* finding (a)/(b)/(c) under `docs/loop.md` § 4 before any is applied. Reads the fresh `.review/` reports, emits one row per finding with a mechanical follow-up, and saves the table; its (b) and (c) rows become lines of the PR body. Applied after every reviewer batch; never halts for the user. Routes (b) rows to `/flow:backlog`.
 ---
 
 # Skill — `review-triage`
 
-The policy is `docs/workflow.md` § 7; this skill applies it row by row. It only produces the table — the main agent carries out each follow-up.
+The policy is `docs/loop.md` § 4; this skill applies it row by row. It only produces the table — the main agent carries out each follow-up.
 
 ## Steps
 
@@ -41,7 +41,7 @@ Sources: {paths under .review/}
 | 3 | reviewer-frontend | src/qux.tsx:30 | 🟡 i18n key fallback | (c) one-off | Q4: branch unreachable | // reviewer-frontend FP: unreachable fallback — see PR #NN |
 ```
 
-Clean batch: `## /review-triage — clean` and one line saying no report or no finding. The table (or the clean line) goes into the PR body.
+Clean batch: `## /review-triage — clean` and one line saying no report or no finding. The PR body takes one line per (b) and (c) row, in the form of `docs/loop.md` § 4; the table stays in the report.
 
 ## Rules
 

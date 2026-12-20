@@ -7,7 +7,7 @@ argument-hint: "[issue number | slug]"
 # Skill — `design-proposal`
 
 The proposal is the screenshot the human confirms before the work starts
-(`docs/workflow.md` § 4). It shows the target state with the real components and
+(`docs/loop.md` § 2). It shows the target state with the real components and
 tokens, so what they approve is what ships.
 
 The capture needs Playwright (a dev dependency; its browser is installed once per

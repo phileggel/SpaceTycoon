@@ -12,8 +12,8 @@ canonical.
 
 - Read `CLAUDE.md` first for authority, locked decisions and where each
   rule lives.
-- Read `docs/workflow.md` for how work moves (the batch, the loop, the
-  reviewers); the skills and agents themselves live in `.claude/`.
+- Read `docs/workflow.md` for how work moves (the batch, the release)
+  and `docs/loop.md` for one ticket (its steps, the reviewers); the skills and agents themselves live in `.claude/`.
 - Treat the convention docs in `docs/` as active unless
   `docs/repo-layout.md` explicitly tightens them.
 
@@ -71,7 +71,7 @@ role boundaries and output formats, but isolation is not preserved.
 
 ## Workflow
 
-Follow the loop in `docs/workflow.md` § 3 — one issue, one commit, one
+Follow the loop in `docs/loop.md` § 1 — one issue, one commit, one
 pull request:
 
 ```text
@@ -91,5 +91,5 @@ Before code changes:
 
 Codex should not invent a separate commit or PR process: follow
 `docs/commit-rules.md` (title-only conventional commits, `fixup!` for
-corrections after a push) and `docs/workflow.md` § 3 for the pull request
+corrections after a push) and `docs/loop.md` § 1 for the pull request
 and `just merge`.

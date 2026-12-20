@@ -459,7 +459,7 @@ selection, and a colour each for gains, losses and the states of a ship. The wha
 
 - **V0 scope and what is left of it** → `docs/v0-scope.md`, the `feature` issues
 - **Locked decisions** → § Locked decisions above
-- **How work moves** → `docs/workflow.md`
+- **How work moves** → `docs/workflow.md`, and one ticket → `docs/loop.md`
 - **Code layout target** → `docs/repo-layout.md`
 - **Per-entity reference (target shape, fields, owner BC)** → `docs/codex/`
 - **Current code state** (this file) → `ARCHITECTURE.md`

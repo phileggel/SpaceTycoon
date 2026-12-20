@@ -9,6 +9,7 @@
     "guides": [
       "CLAUDE.md",
       "docs/workflow.md",
+      "docs/loop.md",
       "docs/agentic-setup.md",
       "docs/*-rules.md",
       ".claude/skills/*/SKILL.md",

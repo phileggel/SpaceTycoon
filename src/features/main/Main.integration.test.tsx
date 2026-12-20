@@ -706,11 +706,19 @@ describe("Main component", () => {
       fireEvent.click(await screen.findByText("click on Earth"));
       expect(screen.getByTestId("main-tab-market")).toHaveAttribute("aria-selected", "true");
       expect(pressed()).toEqual(["main-market-choose-earth"]);
+      expect(screen.getByTestId("main-market-row-earth")).toHaveClass("outline-accent");
       expect(inSight.mock.calls).toEqual([["main-market-row-earth"]]);
+
+      // Again, from another tab: still chosen, and its tab is back.
+      fireEvent.click(screen.getByTestId("main-tab-lines"));
+      fireEvent.click(screen.getByText("click on Earth"));
+      expect(screen.getByTestId("main-tab-market")).toHaveAttribute("aria-selected", "true");
+      expect(pressed()).toEqual(["main-market-choose-earth"]);
 
       fireEvent.click(screen.getByText("click on Ship 2"));
       expect(screen.getByTestId("main-tab-fleet")).toHaveAttribute("aria-selected", "true");
       expect(pressed()).toEqual(["main-ship-choose-ship2"]);
+      expect(screen.getByTestId("main-ship-ship2")).toHaveClass("border-l-accent");
       expect(inSight).toHaveBeenLastCalledWith("main-ship-ship2");
 
       fireEvent.click(screen.getByText("click on the empty map"));
@@ -744,6 +752,24 @@ describe("Main component", () => {
       );
 
       expect(pressed()).toEqual([]);
+    });
+
+    it("LIN-075: the game is told nothing of a choice", async () => {
+      render(<Main />);
+      await screen.findByText("click on Earth");
+      const asked = () =>
+        Object.values(gateway).flatMap((call) =>
+          vi.isMockFunction(call) ? [call.mock.calls.length] : [],
+        );
+      const before = asked();
+      expect(before.length).toBeGreaterThan(5);
+
+      fireEvent.click(screen.getByText("click on Earth"));
+      fireEvent.click(screen.getByText("click on Ship 2"));
+      fireEvent.click(screen.getByTestId("main-market-choose-moon"));
+      fireEvent.click(screen.getByText("click on the empty map"));
+
+      expect(asked()).toEqual(before);
     });
 
     it("LIN-076: a confirmed load ends the choice", async () => {

@@ -5,7 +5,13 @@ import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 type FrameCallback = (ticker: { elapsedMS: number }) => void;
 const pixi = vi.hoisted(() => ({
   frames: new Set<FrameCallback>(),
-  screen: { width: 1000, height: 400 },
+  screen: {
+    width: 1000,
+    height: 400,
+    contains(x: number, y: number) {
+      return x >= 0 && x < this.width && y >= 0 && y < this.height;
+    },
+  },
   resizeListeners: new Set<() => void>(),
   isInitialised: true,
   isStarted: true,
@@ -51,6 +57,17 @@ vi.mock("@pixi/react", async () => {
 
 import type { FleetShip, WorldSnapshot } from "@/infra/gateway/world";
 import { palette } from "@/ui/theme";
+// What the renderer loads in the game: the events of the Pixi objects.
+import "pixi.js/events";
+import {
+  Container,
+  EventBoundary,
+  type EventMode,
+  FederatedPointerEvent,
+  Graphics,
+  type IHitArea,
+  updateRenderGroupTransforms,
+} from "pixi.js";
 import { SpaceCanvas } from "./SpaceCanvas";
 
 const SHUTTLE = "earth-station-shuttle";
@@ -146,22 +163,56 @@ function drawn(node: Element | null): Array<[call: string, ...args: unknown[]]> 
   return calls;
 }
 
-/** Click on an element of the canvas: run its handler, as Pixi does, on it and up to the map. */
-function tap(node: Element | null | undefined) {
-  for (let at: Element | null | undefined = node; at; at = at.parentElement) {
-    const props = Object.entries(at).find(([key]) => key.startsWith("__reactProps"))?.[1];
-    (props as { onPointerTap?: (event: object) => void } | undefined)?.onPointerTap?.({
-      target: node,
-      currentTarget: at,
-    });
-  }
+/** The props React gave an element of the canvas. */
+function propsOf(node: Element): Partial<SceneProps> {
+  return Object.entries(node).find(([key]) => key.startsWith("__reactProps"))?.[1] ?? {};
+}
+
+interface SceneProps {
+  eventMode: EventMode;
+  hitArea: IHitArea;
+  onPointerDown: (event: FederatedPointerEvent) => void;
+  draw: (pen: Graphics) => void;
+}
+
+/** The real Pixi object an element of the canvas stands for, with what it contains. */
+function pixiObject(node: Element): Container {
+  const { eventMode, hitArea, onPointerDown, draw } = propsOf(node);
+  const object = draw ? new Graphics() : new Container();
+  if (draw) draw(object as Graphics);
+  if (eventMode) object.eventMode = eventMode;
+  if (hitArea) object.hitArea = hitArea;
+  if (onPointerDown) object.onpointerdown = onPointerDown;
+  const { x = 0, y = 0 } = node as unknown as { x?: number; y?: number };
+  object.position.set(x, y);
+  for (const child of node.children) object.addChild(pixiObject(child));
+  return object;
+}
+
+/** Presses the pointer at a place of the canvas: Pixi itself finds what is there. */
+function press(container: HTMLElement, x: number, y: number, button = 0) {
+  const scene = container.querySelector("pixicontainer");
+  if (!scene) throw new Error("no scene");
+  const stage = new Container({ isRenderGroup: true });
+  stage.addChild(pixiObject(scene));
+  updateRenderGroupTransforms(stage.renderGroup, true);
+  const boundary = new EventBoundary(stage);
+  const event = new FederatedPointerEvent(boundary);
+  event.type = "pointerdown";
+  event.pointerType = "mouse";
+  event.button = button;
+  event.global.set(x, y);
+  boundary.mapEvent(event);
 }
 
 /** What a node draws in the colour of the selection. */
 function rings(node: Element | null | undefined): number {
-  return drawn(node?.querySelector("pixigraphics") ?? null).filter(
-    ([call, style]) => call === "stroke" && (style as { color: unknown }).color === palette.accent,
-  ).length;
+  return [...(node?.querySelectorAll("pixigraphics") ?? [])]
+    .flatMap(drawn)
+    .filter(
+      ([call, style]) =>
+        call === "stroke" && (style as { color: unknown }).color === palette.accent,
+    ).length;
 }
 
 /** The x of both ends of the first route. */
@@ -200,7 +251,7 @@ describe("SpaceCanvas", () => {
     vi.spyOn(console, "error").mockImplementation((...args: unknown[]) => {
       const aboutPixi = args.some(
         (arg) =>
-          typeof arg === "string" && /^(pixi[A-Z]|(onPointerTap|eventMode|hitArea)$)/.test(arg),
+          typeof arg === "string" && /^(pixi[A-Z]|(onPointerDown|eventMode|hitArea)$)/.test(arg),
       );
       if (!aboutPixi) unexpected.push(args);
     });
@@ -270,26 +321,30 @@ describe("SpaceCanvas", () => {
     expect(markers(container).map((marker) => Math.round(marker.x))).toEqual([150, 850, 325]);
   });
 
-  it("LIN-072: a click chooses the body or the ship it is on, or nothing on the empty map", () => {
+  it.each([
+    ["the station's ring, beside the ship", 850 + 15, 0, { kind: "body", id: "earth-station" }],
+    ["the two ships on the station", 850, 0, { kind: "ship", id: "top" }],
+    ["just outside a chosen body", 150 + 25, 0, null],
+    ["the empty map", 500, 0, null],
+    ["a body, with another button", 150, 2, "nothing asked"],
+  ])("LIN-072: a press on %s", (_where, x, button, expected) => {
     const onChoose = vi.fn();
+    const fleet = ["under", "top"].map((id) =>
+      ship(id, { kind: "IdleAtBody", body_id: "earth-station" }, [40, 0]),
+    );
     const { container } = render(
       <SpaceCanvas
-        world={worldWith([idleAt([0, 0])])}
+        world={worldWith(fleet)}
         tickPeriodMs={null}
-        chosen={null}
+        chosen={{ kind: "body", id: "earth" }}
         onChoose={onChoose}
       />,
     );
-    const nodes = [...container.querySelectorAll("pixicontainer > pixicontainer")];
+    runFrame();
 
-    tap(nodes[0]);
-    expect(onChoose.mock.calls).toEqual([[{ kind: "body", id: "earth-station" }]]);
-    onChoose.mockClear();
-    tap(nodes[2]);
-    expect(onChoose.mock.calls).toEqual([[{ kind: "ship", id: "ship1" }]]);
-    onChoose.mockClear();
-    tap(container.querySelector("pixicontainer"));
-    expect(onChoose.mock.calls).toEqual([[null]]);
+    press(container, x, 200, button);
+
+    expect(onChoose.mock.calls).toEqual(expected === "nothing asked" ? [] : [[expected]]);
   });
 
   it.each([

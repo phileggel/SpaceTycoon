@@ -80,7 +80,7 @@ function MarketLine({
     <tr
       ref={useInSight<HTMLTableRowElement>(chosen)}
       data-testid={`main-market-row-${row.body_id}`}
-      className={`border-t border-white/10 ${chosen ? "bg-accent/10 outline outline-accent" : ""}`}
+      className={`border-t border-white/10 ${chosen ? "bg-accent/10 outline -outline-offset-1 outline-accent" : ""}`}
     >
       <th scope="row" className="py-2 font-semibold text-slate-100">
         <button

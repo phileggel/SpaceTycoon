@@ -49,7 +49,8 @@ interface SceneProps {
  * Bodies + routes are static per world update; each ship glides from one
  * reported place to the next over one tick period (ENG-026), so the discrete
  * ticks do not show. A click on a body or a ship chooses it, a click elsewhere
- * chooses nothing (LIN-072).
+ * chooses nothing (LIN-072). The map is for the pointer alone: the names in the
+ * side panel are its equivalent for the keyboard and assistive technology (LIN-074).
  */
 export function SpaceCanvas({ world, tickPeriodMs, chosen, onChoose }: SceneProps) {
   const host = useRef<HTMLDivElement>(null);
@@ -95,17 +96,15 @@ function Scene({ world, tickPeriodMs, chosen, onChoose }: SceneProps) {
   // The camera frames the bodies in the canvas as it is now (LIN-062).
   const toView = viewport(world.bodies, app.screen);
   const layout = bodyLayout(world.bodies, toView);
+  // On the press, not the release: by then a ship under way has left the pointer.
+  const onPress = (next: Chosen | null) => (event: FederatedPointerEvent) => {
+    // Pixi also runs the map's handler for a press on what the map contains.
+    if (event.target === event.currentTarget && event.button === 0) onChoose(next);
+  };
   const isChosen = (kind: Chosen["kind"], id: string) => chosen?.kind === kind && chosen.id === id;
 
   return (
-    <pixiContainer
-      eventMode="static"
-      hitArea={app.screen}
-      onPointerTap={(event: FederatedPointerEvent) => {
-        // A click on a body or a ship comes up here too: it is not the empty map.
-        if (event.target === event.currentTarget) onChoose(null);
-      }}
-    >
+    <pixiContainer eventMode="static" hitArea={app.screen} onPointerDown={onPress(null)}>
       {world.routes.map((route) => (
         <RouteLine key={route.id} route={route} layout={layout} />
       ))}
@@ -117,7 +116,7 @@ function Scene({ world, tickPeriodMs, chosen, onChoose }: SceneProps) {
             body={body}
             pos={pos}
             chosen={isChosen("body", body.id)}
-            onChoose={() => onChoose({ kind: "body", id: body.id })}
+            onPress={onPress({ kind: "body", id: body.id })}
           />
         ) : null;
       })}
@@ -129,7 +128,7 @@ function Scene({ world, tickPeriodMs, chosen, onChoose }: SceneProps) {
           periodMs={tickPeriodMs ?? knownPeriodMs}
           toView={toView}
           chosen={isChosen("ship", ship.id)}
-          onChoose={() => onChoose({ kind: "ship", id: ship.id })}
+          onPress={onPress({ kind: "ship", id: ship.id })}
         />
       ))}
     </pixiContainer>
@@ -154,23 +153,22 @@ function BodyNode({
   body,
   pos,
   chosen,
-  onChoose,
+  onPress,
 }: {
   body: Body;
   pos: Point;
   chosen: boolean;
-  onChoose: () => void;
+  onPress: (event: FederatedPointerEvent) => void;
 }) {
   const cx = pos.x;
   const cy = pos.y;
   return (
-    <pixiContainer eventMode="static" cursor="pointer" onPointerTap={onChoose}>
+    <pixiContainer eventMode="static" cursor="pointer" onPointerDown={onPress}>
       <pixiGraphics
         draw={(g) => {
           g.clear();
           g.circle(cx, cy, 18).fill({ color: palette.deep });
           g.circle(cx, cy, 18).stroke({ width: 3, color: NEUTRAL });
-          if (chosen) g.circle(cx, cy, 25).stroke({ width: 3, color: palette.accent });
         }}
       />
       <pixiText
@@ -180,6 +178,16 @@ function BodyNode({
         anchor={0.5}
         style={{ fill: NEUTRAL, fontSize: 13, fontFamily: "system-ui" }}
       />
+      {chosen && (
+        // Out of the pointer's reach: a chosen body is no wider to click.
+        <pixiGraphics
+          eventMode="none"
+          draw={(g) => {
+            g.clear();
+            g.circle(cx, cy, 25).stroke({ width: 3, color: palette.accent });
+          }}
+        />
+      )}
     </pixiContainer>
   );
 }
@@ -191,14 +199,14 @@ function ShipMarker({
   periodMs,
   toView,
   chosen,
-  onChoose,
+  onPress,
 }: {
   place: Body["position"];
   colour: string;
   periodMs: number | null;
   toView: Camera;
   chosen: boolean;
-  onChoose: () => void;
+  onPress: (event: FederatedPointerEvent) => void;
 }) {
   const ref = useRef<Container>(null);
   const glide = useRef<Glide | null>(null);
@@ -233,7 +241,7 @@ function ShipMarker({
       eventMode="static"
       cursor="pointer"
       hitArea={SHIP_REACH}
-      onPointerTap={onChoose}
+      onPointerDown={onPress}
     >
       <pixiGraphics
         draw={(g) => {

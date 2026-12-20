@@ -72,7 +72,8 @@ Written to read the same in every repository that works this way.
   Godot scripts, so the first run fetches Godot. Never: fixes
   what it reports unless asked to format.
 - `scripts/godot.py` — fetches Godot at its one version, opens the game, checks its
-  scripts and runs its tests. Never: runs a Godot it has not checked the checksum of.
+  scripts and runs its tests; exports the Linux package and starts it to its first
+  screen. Never: runs a Godot it has not checked the checksum of.
 - `scripts/arch-check.py` — enforces the architecture rules a machine can check.
   Never: lets the allowlist grow.
 - `scripts/rule-homes.py` — one home per rule, one line here per

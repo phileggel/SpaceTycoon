@@ -41,6 +41,10 @@ test-rust FILTER="":
 test-godot:
     python3 scripts/godot.py test
 
+# The Godot game for Linux in build/godot/: the bridge in release, Godot's export templates fetched on first use (1.3 GB)
+package-godot:
+    python3 scripts/godot.py package
+
 # Inner loop: the frontend tests, or only the files matching PATHS (the gate is check-full)
 test-fe *PATHS:
     npm test -- {{PATHS}}
@@ -98,6 +102,10 @@ ci-coverage: coverage-be
 
 # E2E job (Rust, Node, WebKitWebDriver, Xvfb, dbus, tauri-driver): the built game through its window
 ci-e2e: e2e
+
+# Godot job (Rust of rust-toolchain.toml): the Godot tests, then the Linux package, started to its first screen
+ci-godot: test-godot package-godot
+    python3 scripts/godot.py start
 
 # Refuses unless the pull request is open and every check is green; folds fixup! commits.
 # Rebase, fast-forward merge the current branch into main, push, delete the branch

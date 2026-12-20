@@ -27,6 +27,9 @@ func _ready() -> void:
 	_show_world(world)
 	# No build is open when a screen starts: saying so answers the speed (SHB-068).
 	_show_cadence(_game.end_build())
+	if not world.is_empty():
+		# What `godot.py start` waits for, in the package CI builds.
+		print("the first screen shows the world")
 
 
 func _show_world(world: Dictionary) -> void:

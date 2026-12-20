@@ -2,6 +2,7 @@
 
 import hashlib
 import importlib.util
+import shutil
 import tempfile
 import unittest
 import zipfile
@@ -45,6 +46,73 @@ class Fetch(unittest.TestCase):
         first = self.fetch(self.sha512)
         self.archive.unlink()
         self.assertEqual(self.fetch(self.sha512), first)
+
+
+class FetchTemplates(unittest.TestCase):
+    def setUp(self):
+        self.tmp = tempfile.TemporaryDirectory()
+        self.addCleanup(self.tmp.cleanup)
+        self.root = Path(self.tmp.name)
+        self.archive = self.root / "templates.tpz"
+        with zipfile.ZipFile(self.archive, "w") as content:
+            for name in godot.LINUX_TEMPLATES:
+                content.writestr(f"templates/{name}", name)
+            content.writestr("templates/windows_release_x86_64.exe", "not wanted")
+        self.sha512 = hashlib.sha512(self.archive.read_bytes()).hexdigest()
+
+    def fetch(self, sha512: str) -> Path:
+        return godot.fetch_templates(self.root / "tools", self.archive.as_uri(), sha512)
+
+    def test_only_the_linux_templates_are_kept_where_godot_looks(self):
+        data = self.fetch(self.sha512)
+        kept = data / "godot" / "export_templates" / "4.8.stable"
+        self.assertEqual(sorted(p.name for p in kept.iterdir()), sorted(godot.LINUX_TEMPLATES))
+        self.assertTrue((kept / "linux_release.x86_64").stat().st_mode & 0o100)
+
+    def test_another_checksum_is_refused_and_leaves_nothing(self):
+        with self.assertRaisesRegex(godot.CannotFetch, "checksum"):
+            self.fetch("0" * 128)
+        self.assertEqual([p for p in (self.root / "tools").rglob("*") if p.is_file()], [])
+
+    def test_templates_without_the_linux_ones_are_refused(self):
+        with zipfile.ZipFile(self.archive, "w") as content:
+            content.writestr("templates/version.txt", "4.8.stable")
+        sha512 = hashlib.sha512(self.archive.read_bytes()).hexdigest()
+        with self.assertRaisesRegex(godot.CannotFetch, "linux_release"):
+            self.fetch(sha512)
+
+    def test_templates_already_there_are_not_fetched_again(self):
+        first = self.fetch(self.sha512)
+        self.archive.unlink()
+        self.assertEqual(self.fetch(self.sha512), first)
+
+
+class Start(unittest.TestCase):
+    def game(self, script: str) -> Path:
+        folder = Path(tempfile.mkdtemp())
+        self.addCleanup(lambda: shutil.rmtree(folder))
+        game = folder / "SpaceTycoon.x86_64"
+        game.write_text(f"#!/bin/sh\n{script}\n")
+        game.chmod(0o755)
+        return game
+
+    def test_a_game_that_shows_its_first_screen_has_started(self):
+        game = self.game(f'echo "{godot.FIRST_SCREEN}"')
+        self.assertEqual(godot.start(game), 0)
+
+    def test_a_game_that_never_shows_it_has_not(self):
+        self.assertEqual(godot.start(self.game("echo started")), 1)
+
+    def test_a_game_that_shows_it_but_broke_has_not(self):
+        game = self.game(f'echo "ERROR: no bridge"; echo "{godot.FIRST_SCREEN}"')
+        self.assertEqual(godot.start(game), 1)
+
+    def test_a_game_that_fails_has_not(self):
+        game = self.game(f'echo "{godot.FIRST_SCREEN}"; exit 3')
+        self.assertEqual(godot.start(game), 1)
+
+    def test_no_package_is_a_failure(self):
+        self.assertEqual(godot.start(Path(tempfile.gettempdir()) / "no-such-game"), 1)
 
 
 class Headless(unittest.TestCase):

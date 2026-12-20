@@ -152,6 +152,43 @@ jobs:
         # ci-frontend`); a Markdown-only change skips it, so they run here.
         run: python3 scripts/check.py --format
 
+  godot:
+    # The Godot game, beside the checks of tauri-ci until the old interface goes; its
+    # steps are tauri-ci's, pins included, so that it moves there whole (#204).
+    name: Godot (linux)
+    needs: changes
+    if: needs.changes.outputs.docs_only != 'true'
+    runs-on: ubuntu-24.04
+    timeout-minutes: 30
+    permissions:
+      contents: read
+    env:
+      CARGO_INCREMENTAL: "0"
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - uses: phileggel/tauri-ci/actions/setup-rust@d4e24aee4aa2877db7b14c2e4fec1143846d6241 # v0.7.1
+      - uses: phileggel/tauri-ci/actions/setup-just@d4e24aee4aa2877db7b14c2e4fec1143846d6241 # v0.7.1
+      - name: Restore Godot and its Linux templates
+        # Keyed by scripts/godot.py, which pins their version and checksums. Only what
+        # it fetched and checked is kept, not what Godot writes beside it while it runs.
+        uses: actions/cache@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
+        with:
+          path: |
+            tools/godot-*/Godot_v*
+            tools/godot-*/data/godot/export_templates
+          key: godot-${{ runner.os }}-${{ runner.arch }}-${{ hashFiles('scripts/godot.py') }}
+      - name: just ci-godot
+        run: just ci-godot
+      - name: Keep the package
+        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        with:
+          name: spacetycoon-godot-linux
+          path: build/godot/
+          if-no-files-found: error
+          retention-days: 14
+
   quality:
     # The shared checks of phileggel/tauri-ci, through the ci-* recipes of the justfile:
     # frontend, backend with coverage, E2E, the Linux build, summed up in one check. It

@@ -99,7 +99,7 @@ export function marketTrend(row: MarketRow): { arrow: string; labelKey: string }
   }
 }
 
-/** The latest delivery as a sentence, when there was one (MKT-040). */
+/** The latest delivery as a sentence, when there was one (MKT-041). */
 export function lastDelivery(market: MarketView): Failure | null {
   const delivery = market.last_delivery;
   if (!delivery) return null;

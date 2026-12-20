@@ -26,10 +26,7 @@ export function SidePanel({ tabs, foot }: { tabs: Record<Tab, ReactNode>; foot: 
     document.getElementById(`main-tab-${reached}`)?.focus();
   };
   return (
-    <aside
-      aria-label={t("main.panel.label")}
-      className="flex w-[400px] shrink-0 flex-col border-l border-white/10 bg-white/[0.03]"
-    >
+    <aside className="flex w-[400px] shrink-0 flex-col border-l border-white/10 bg-white/[0.03]">
       <div
         role="tablist"
         aria-label={t("main.panel.label")}
@@ -65,7 +62,11 @@ export function SidePanel({ tabs, foot }: { tabs: Record<Tab, ReactNode>; foot: 
           role="tabpanel"
           aria-labelledby={`main-tab-${tab}`}
           hidden={tab !== selected}
-          className="min-h-0 flex-1 overflow-y-auto"
+          // A list too long for the panel is scrolled from the keyboard too.
+          tabIndex={0}
+          // `relative`: else what a row positions, such as a label for screen
+          // readers only, escapes the panel and makes the page scroll.
+          className="relative min-h-0 flex-1 overflow-y-auto"
         >
           {tabs[tab]}
         </div>

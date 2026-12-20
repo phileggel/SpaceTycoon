@@ -39,8 +39,11 @@ export function Main() {
     void beginBuild();
     setBuildOpen(true);
   };
+  // Keyboard focus comes back to the button the build view was opened from.
+  const buildButton = useRef<HTMLButtonElement>(null);
   const closeBuild = () => {
     setBuildOpen(false);
+    buildButton.current?.focus();
     void endBuild();
   };
 
@@ -70,7 +73,7 @@ export function Main() {
             {t(saveLine.key, saveLine.params)}
           </p>
         )}
-        <div className="flex items-baseline gap-2 self-center px-2">
+        <div className="flex shrink-0 items-baseline gap-2 self-center">
           <p className="text-xs uppercase text-slate-400">{t("main.credits.label")}</p>
           <p
             id="main-credits"
@@ -79,7 +82,7 @@ export function Main() {
             {world ? formatCredits(world.credits) : "-"}
           </p>
         </div>
-        <div className="flex items-baseline gap-2 self-center px-2">
+        <div className="flex shrink-0 items-baseline gap-2 self-center">
           <p className="text-xs uppercase text-slate-400">{t("main.tick.label")}</p>
           <p id="main-tick" className="text-xl font-bold text-slate-100">
             {world?.tick ?? "-"}
@@ -87,7 +90,7 @@ export function Main() {
         </div>
         {speeds.length > 0 && (
           <div
-            className="flex items-stretch overflow-hidden border border-white/20"
+            className="flex shrink-0 items-stretch overflow-hidden border border-white/20"
             role="radiogroup"
             aria-label={t("main.simulation.speed-label")}
           >
@@ -96,7 +99,7 @@ export function Main() {
                 key={option}
                 id={`simulation-speed-${option}`}
                 data-testid={`simulation-speed-${option}`}
-                className={`px-3 py-2 text-sm font-semibold ${
+                className={`px-2.5 py-2 text-sm font-semibold ${
                   simSpeed === option ? "bg-accent text-deep" : "text-slate-300 hover:bg-white/10"
                 }`}
                 role="radio"
@@ -156,17 +159,16 @@ export function Main() {
               lines: <LinesPanel lines={world.lines} />,
             }}
             foot={
-              !buildOpen && (
-                <button
-                  id="build-fab"
-                  data-testid="build-fab"
-                  className="w-full border border-accent bg-accent py-3 font-semibold text-deep hover:brightness-110"
-                  onClick={openBuild}
-                  type="button"
-                >
-                  {t("main.build.open")}
-                </button>
-              )
+              <button
+                ref={buildButton}
+                id="build-fab"
+                data-testid="build-fab"
+                className="w-full border border-accent bg-accent py-3 font-semibold text-deep hover:brightness-110"
+                onClick={openBuild}
+                type="button"
+              >
+                {t("main.build.open")}
+              </button>
             }
           />
         )}
@@ -186,7 +188,7 @@ export function Main() {
 }
 
 /**
- * Save and load, beside the speed control, in a fixed width: asking for the
+ * Save and load, beside the speed control, in fixed places: asking for the
  * confirmation moves nothing else in the bar (SAV-060). Loading replaces the running game,
  * so the first click only arms it (SAV-061); the line beside it says
  * what a confirm will do.
@@ -207,7 +209,7 @@ function SaveControl({
   onLoad: () => void;
 }) {
   const button =
-    "flex-1 whitespace-nowrap px-3 py-2 text-sm font-semibold text-slate-300 hover:bg-white/10 disabled:cursor-not-allowed disabled:text-slate-400";
+    "whitespace-nowrap px-3 py-2 text-sm font-semibold text-slate-300 hover:bg-white/10 disabled:cursor-not-allowed disabled:text-slate-400";
   // Keyboard focus follows the swap between Load and its confirmation: the
   // button that had it is unmounted each time.
   const loadButton = useRef<HTMLButtonElement>(null);
@@ -230,7 +232,7 @@ function SaveControl({
   return (
     // biome-ignore lint/a11y/useSemanticElements: a fieldset would restyle the header; the group role carries the same meaning.
     <div
-      className="flex w-64 items-stretch overflow-hidden border border-white/20"
+      className="flex shrink-0 items-stretch overflow-hidden border border-white/20"
       role="group"
       aria-label={t("main.save.group-label")}
     >
@@ -244,46 +246,49 @@ function SaveControl({
       >
         {t("main.save.save")}
       </button>
-      {confirming ? (
-        <>
+      {/* The load control and its confirmation share one place (SAV-060). */}
+      <div className="flex w-48">
+        {confirming ? (
+          <>
+            <button
+              ref={confirmButton}
+              id="main-load-confirm"
+              data-testid="main-load-confirm"
+              className="whitespace-nowrap bg-accent px-3 py-2 text-sm font-semibold text-deep disabled:cursor-not-allowed disabled:border-white/20 disabled:bg-transparent disabled:text-slate-400"
+              aria-describedby="main-save-status"
+              disabled={isBusy}
+              onClick={() => {
+                onConfirming(false);
+                onLoad();
+              }}
+              type="button"
+            >
+              {t("main.save.load-confirm")}
+            </button>
+            <button
+              id="main-load-cancel"
+              data-testid="main-load-cancel"
+              className={button}
+              onClick={() => onConfirming(false)}
+              type="button"
+            >
+              {t("main.save.load-cancel")}
+            </button>
+          </>
+        ) : (
           <button
-            ref={confirmButton}
-            id="main-load-confirm"
-            data-testid="main-load-confirm"
-            className="flex-1 whitespace-nowrap bg-accent px-3 py-2 text-sm font-semibold text-deep disabled:cursor-not-allowed disabled:border-white/20 disabled:bg-transparent disabled:text-slate-400"
-            aria-describedby="main-save-status"
-            disabled={isBusy}
-            onClick={() => {
-              onConfirming(false);
-              onLoad();
-            }}
+            ref={loadButton}
+            id="main-load"
+            data-testid="main-load"
+            className={`${button} flex-1`}
+            disabled={isBusy || !canLoad}
+            onClick={() => onConfirming(true)}
             type="button"
           >
-            {t("main.save.load-confirm")}
+            {t("main.save.load")}
           </button>
-          <button
-            id="main-load-cancel"
-            data-testid="main-load-cancel"
-            className={button}
-            onClick={() => onConfirming(false)}
-            type="button"
-          >
-            {t("main.save.load-cancel")}
-          </button>
-        </>
-      ) : (
-        <button
-          ref={loadButton}
-          id="main-load"
-          data-testid="main-load"
-          className={button}
-          disabled={isBusy || !canLoad}
-          onClick={() => onConfirming(true)}
-          type="button"
-        >
-          {t("main.save.load")}
-        </button>
-      )}
+        )}
+      </div>
     </div>
   );
 }

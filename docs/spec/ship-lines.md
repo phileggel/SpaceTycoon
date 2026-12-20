@@ -150,7 +150,7 @@ not author Lines.
 
 **LIN-065 — A Line shows what it needs (frontend)**: A Line shows the capabilities it reports needing (LIN-056), named from the interface's translations; a Line that needs none shows none. The frontend shows that report and works out none of it from the Line's legs.
 
-**LIN-066 — The main view fits the window (frontend)**: The window cannot be made smaller than 1200 by 640. From that size up, the main view is a bar across the top, the map under it and a side panel at the right of the map, which fill the window exactly: the page never scrolls. The map takes all the room the bar and the panel leave. What is too long for the panel scrolls inside it, and nothing in it scrolls sideways. Before the first world is reported, a loading note stands in place of the map and the panel is not shown.
+**LIN-066 — The main view fits the window (frontend)**: The window cannot be made smaller than 1200 by 640. From that size up, the main view is a bar across the top, the map under it and a side panel at the right of the map, which fill the window exactly: the page never scrolls. The map takes all the room the bar and the panel leave. What is too long for the panel scrolls inside it, and nothing in it scrolls sideways. Before the first world is reported, a loading note stands in place of the map — or the rejection (LIN-069) when the world could not be asked for — and the panel is not shown.
 
 **LIN-067 — The side panel shows the fleet, the market or the lines (frontend)**: The side panel has three tabs — the fleet, the market, the lines — and shows the one selected, from the mouse or the keyboard. The fleet is selected when the game opens; only the player changes the tab after that.
 

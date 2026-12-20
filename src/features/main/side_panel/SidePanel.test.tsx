@@ -56,6 +56,13 @@ describe("SidePanel", () => {
     expectShown("fleet");
   });
 
+  it("LIN-067: the keyboard reaches each tab's content, to scroll it", () => {
+    renderPanel();
+    for (const tab of Object.keys(CONTENT)) {
+      expect(screen.getByTestId(`main-panel-${tab}`)).toHaveAttribute("tabindex", "0");
+    }
+  });
+
   it("LIN-071: the foot is in sight under every tab", () => {
     renderPanel();
     for (const tab of Object.keys(CONTENT)) {

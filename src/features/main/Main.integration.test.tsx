@@ -1,4 +1,4 @@
-import { fireEvent, render, screen, within } from "@testing-library/react";
+import { act, fireEvent, render, screen, within } from "@testing-library/react";
 import { StrictMode } from "react";
 import { beforeEach, describe, expect, it, vi } from "vitest";
 
@@ -614,6 +614,34 @@ describe("Main component", () => {
     fireEvent.click(await screen.findByTestId("main-unassign-ship1"));
 
     expect(await screen.findByRole("alert")).toHaveTextContent("This ship runs no line.");
+  });
+
+  it("LIN-066: until a world is reported, a loading note stands for the map and no panel", () => {
+    vi.mocked(gateway.getWorldSnapshot).mockReturnValue(new Promise(() => {}));
+
+    render(<Main />);
+
+    expect(screen.getByText("Loading world...")).toBeVisible();
+    expect(screen.queryByTestId("space-canvas")).not.toBeInTheDocument();
+    expect(screen.queryByTestId("main-tab-fleet")).not.toBeInTheDocument();
+  });
+
+  it("LIN-067 / LIN-069: a new world leaves the tab, and a rejection shows under any tab", async () => {
+    const ships = [makeShip({ kind: "IdleAtBody", body_id: "earth" }, { can_scrap: true })];
+    vi.mocked(gateway.getWorldSnapshot).mockResolvedValue(makeSnapshot({ ships }));
+    vi.mocked(gateway.scrapShip).mockRejectedValue(new Error("refused"));
+
+    render(<Main />);
+    fireEvent.click(await screen.findByTestId("main-scrap-ship1"));
+    fireEvent.click(screen.getByTestId("main-scrap-confirm-ship1"));
+    fireEvent.click(screen.getByTestId("main-tab-lines"));
+    expect(await screen.findByRole("alert")).toBeVisible();
+
+    const pushWorld = vi.mocked(gateway.onWorldUpdated).mock.calls[0]?.[0];
+    act(() => pushWorld?.(makeSnapshot({ ships, tick: 99 })));
+
+    expect(screen.getByText("99")).toBeVisible();
+    expect(screen.getByTestId("main-tab-lines")).toHaveAttribute("aria-selected", "true");
   });
 
   it("LIN-068: every action of a ship is in the same place of its row", async () => {
@@ -1393,7 +1421,7 @@ describe("Main component", () => {
     await vi.waitFor(() => {
       expect(screen.queryByTestId("build-cancel")).not.toBeInTheDocument();
     });
-    expect(screen.getByTestId("build-fab")).toBeInTheDocument();
+    expect(screen.getByTestId("build-fab")).toHaveFocus();
     // Once when the view started, once when the build view closed.
     expect(gateway.endBuild).toHaveBeenCalledTimes(2);
     // The interface asked for a speed once — the player's click — and restored none.

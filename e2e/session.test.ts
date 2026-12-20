@@ -82,7 +82,7 @@ describe("a game session in the real window", () => {
     await $("#main-load").waitForExist({ timeout: 5000 });
     expect(await $("#main-load").isEnabled()).toBe(false);
     // The ship says what it can do and its line what it needs.
-    await $(`#main-ship-capability-${SHIP}-atmospheric`).waitForExist({ timeout: 5000 });
+    await $(`#main-ship-capability-${SHIP}-atmospheric`).waitForDisplayed({ timeout: 5000 });
     await $("#main-tab-lines").click();
     await $(`#main-line-requires-${LINE}`).waitForDisplayed({ timeout: 5000 });
     // The Moon run is there too, and the starting ship is told why it cannot take it.
@@ -162,8 +162,21 @@ describe("a game session in the real window", () => {
       { timeout: 5000, interval: POLL, timeoutMsg: "the status never said the saved tick" },
     );
     await waitForTick((now) => now >= savedAt + 4, "four ticks after the save");
+    // The confirmation takes the place of Load and moves nothing else (SAV-060).
+    const bar = async () => [
+      await $("#main-save").getLocation("x"),
+      await $("#simulation-speed-pause").getLocation("x"),
+    ];
+    const before = [...(await bar()), await $("#main-load").getLocation("x")];
     await $("#main-load").click();
     await $("#main-load-confirm").waitForExist({ timeout: 5000 });
+    expect([...(await bar()), await $("#main-load-confirm").getLocation("x")]).toEqual(before);
+    // The main view fits the window: the page has nothing to scroll (LIN-066).
+    expect(
+      await browser.execute(
+        () => document.documentElement.scrollHeight <= document.documentElement.clientHeight,
+      ),
+    ).toBe(true);
     await $("#main-load-confirm").click();
     await waitForTick((now) => now === savedAt, "the saved tick");
     await browser.waitUntil(() => selected("pause"), {

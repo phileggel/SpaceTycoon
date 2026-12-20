@@ -122,7 +122,12 @@ export function FleetPanel({
             </dl>
             {ship.activity.kind === "in-transit" && (
               <div className="mt-2 flex items-center gap-2 text-xs text-slate-300">
-                <div className="h-1.5 flex-1 bg-black/40">
+                <div
+                  role="progressbar"
+                  aria-label={t("main.ship.progress")}
+                  aria-valuenow={ship.leg_progress_percent}
+                  className="h-1.5 flex-1 bg-black/40"
+                >
                   <div
                     id={`main-ship-progress-${ship.id}`}
                     data-testid={`main-ship-progress-${ship.id}`}

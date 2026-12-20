@@ -9,7 +9,11 @@ default:
 dev:
     npm run tauri dev
 
-# Run fast quality check (lint/format only, no tests)
+# Build the bridge and open the Godot game; fetches Godot on first use. ARGS go to Godot
+dev-godot *ARGS:
+    python3 scripts/godot.py run {{ARGS}}
+
+# Run fast quality check (lint/format, and the Godot scripts: builds the bridge, fetches Godot on first use; no tests)
 check:
     python3 scripts/check.py --fast
 
@@ -32,6 +36,10 @@ test-scripts:
 # Inner loop: the backend tests, or only those whose name contains FILTER (the gate is check-full)
 test-rust FILTER="":
     cd src-tauri && cargo test --workspace --lib --tests {{FILTER}}
+
+# The Godot project inside Godot, without a window: every script loads, every type is written, godot/tests/ pass
+test-godot:
+    python3 scripts/godot.py test
 
 # Inner loop: the frontend tests, or only the files matching PATHS (the gate is check-full)
 test-fe *PATHS:
@@ -63,9 +71,9 @@ generate-types:
 coverage-fe:
     npm run test:coverage
 
-# Backend coverage report (outputs coverage/backend/lcov.info); needs `cargo install cargo-llvm-cov --version 0.9.2 --locked`, as CI
+# Backend coverage report (outputs coverage/backend/lcov.info), without the bridge's node: it only runs inside Godot, where `just test-godot` tests it; needs `cargo install cargo-llvm-cov --version 0.9.2 --locked`, as CI
 coverage-be:
-    mkdir -p coverage/backend && cd src-tauri && cargo llvm-cov --locked --workspace --lib --tests --lcov --output-path ../coverage/backend/lcov.info --ignore-filename-regex '(^|/)(build\.rs|dev/)'
+    mkdir -p coverage/backend && cd src-tauri && cargo llvm-cov --locked --workspace --lib --tests --lcov --output-path ../coverage/backend/lcov.info --ignore-filename-regex '(^|/)(build\.rs|dev/|godot-bridge/src/node\.rs)'
 
 # Generate both coverage reports
 coverage: coverage-fe coverage-be

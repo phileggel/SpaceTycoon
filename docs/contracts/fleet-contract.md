@@ -5,14 +5,16 @@
 
 ## Commands
 
-| Command         | Args                                         | Return          | Errors (wire `code`)                                       |
-| --------------- | -------------------------------------------- | --------------- | ---------------------------------------------------------- |
-| `build_ship`    | `BuildShipArgs { engine_id, payload_id }`    | `WorldSnapshot` | `EngineNotFound`, `PayloadNotFound`, `InsufficientCredits` |
-| `preview_build` | `PreviewBuildArgs { engine_id, payload_id }` | `BuildPreview`  | `EngineNotFound`, `PayloadNotFound`                        |
-| `scrap_ship`    | `ScrapShipArgs { ship_id }`                  | `WorldSnapshot` | `ShipNotFound`, `ShipNotIdle`                              |
-| `begin_build`   | —                                            | `Cadence`       | `UnknownError`                                             |
-| `end_build`     | —                                            | `Cadence`       | `UnknownError`                                             |
+| Command         | Args                                    | Return         | Errors (wire `code`)                                                       |
+| --------------- | --------------------------------------- | -------------- | -------------------------------------------------------------------------- |
+| `build_ship`    | `engine_id: String, payload_id: String` | —              | `EngineNotFound`, `PayloadNotFound`, `InsufficientCredits`, `UnknownError` |
+| `preview_build` | `engine_id: String, payload_id: String` | `BuildPreview` | `EngineNotFound`, `PayloadNotFound`, `UnknownError`                        |
+| `scrap_ship`    | `ship_id: String`                       | —              | `ShipNotFound`, `ShipNotIdle`, `UnknownError`                              |
 
+> An accepted `build_ship` or `scrap_ship` answers nothing: the resulting world
+> arrives on the stream of the [engine contract](engine-contract.md), which also says
+> what `UnknownError` means and how arguments, values and errors cross.
+>
 > `build_ship` (SHB-010/011/012/013/015) assembles one engine + one payload,
 > debits the combined build cost, and delivers the ship idle where its engine
 > can be: at Earth when it gives `atmospheric`, at the station otherwise.
@@ -26,40 +28,10 @@
 > `ShipNotFound` is shared by name with `LogisticsError::ShipNotFound`: identical
 > concept, identical wire shape (`{ code, ship_id }`), so the FE maps both to one
 > message — a deliberate, FE-transparent overlap.
->
-> `get_world_snapshot` and `advance_tick` keep their existing no-arg →
-> `WorldSnapshot` signatures. Their _behavior_ changes — per-tick maintenance,
-> fuel, ageing, and the size-scaled reward fold into the tick pass
-> (SHB-023/030–035) — but their interface shape does not, so they are not
-> re-specified here.
-
-> `begin_build` (SHB-064) and `end_build` (SHB-065) say that a ship is being
-> composed, or no longer is. Each returns the cadence the world now runs at
-> (`Cadence`: the speed and its tick period): pause while composing, the
-> selected speed afterwards (ENG-032). Both are idempotent (SHB-067);
-> `end_build` with no build open changes nothing, and a starting view calls it
-> so the world is never left paused for a build nobody sees (SHB-068) — which
-> is also how that view learns the speed and its tick period.
-> `UnknownError` means the scheduler is gone. The rule they drive is about
-> whether the world advances, so they are implemented by the engine use case
-> (`tick_world`), not inside the fleet context.
 
 ## Shared Types
 
 ```rust
-// A speed the world can run at. Wire: lowercase (`pause`, `slow`, `medium`,
-// `fast`).
-enum SimSpeed { Pause, Slow, Medium, Fast }
-
-// The speed the world runs at and the time between two of its ticks, null
-// when it emits none (ENG-032). Owned by the engine (ENG-030), which has no
-// contract yet; declared here because `begin_build` / `end_build` return it.
-struct Cadence {
-    speed: SimSpeed,
-    tick_period_ms: Option<u32>,
-    speeds: Vec<SimSpeed>,   // every selectable speed, in display order (ENG-034)
-}
-
 // Ship now carries its fitted engine + payload (resolved for display) and
 // each block's in-service age. Extends the pre-V0 Ship; `state` is unchanged
 // (defined in the logistics contract). It also says what the player may do
@@ -151,20 +123,7 @@ struct BuildPreview {
     fuel_per_leg: Credits,
     blocker: Option<BuildBlocker>, // null iff the candidate can be built (SHB-017)
 }
-
-// Additive extension to the existing `WorldSnapshot` (owned by the logistics
-// contract): each ship gains `engine` + `payload`, and the snapshot gains the
-// two static catalogs the builder lists.
-struct WorldSnapshot {
-    // …existing fields (tick, credits, bodies, routes, ships, lines)…
-    engine_catalog: Vec<EngineSpec>,
-    payload_catalog: Vec<PayloadSpec>,
-}
 ```
-
-> `build_ship` / `scrap_ship` return the full updated `WorldSnapshot` (the
-> player's credits, fleet, and catalogs in one projection), matching every
-> other mutating command in the project.
 
 ## Events
 
@@ -186,3 +145,4 @@ struct WorldSnapshot {
 - 2026-10-11 — `can_unassign` is false for a ship that is to park on arrival (LIN-048); `unassign_ship` still accepts it (LIN-046).
 - 2026-10-11 — Capabilities replace tiers (TODO-007): `Tier` is gone; `Capability` is declared here; `EngineSpec` gains `capabilities` and loses `tier`, `ShipEngine` loses `tier`, `ShipView` gains `capabilities` (SHB-013, SHB-018, SHB-019). No command changes.
 - 2026-10-11 — `build_ship` delivers a ship whose engine does not give `atmospheric` at the station (SHB-015). No argument, return value or error changes.
+- 2026-12-20 — Corrected to what the commands do: `build_ship` and `scrap_ship` answer nothing, arguments are plain strings, not structs, and every command can fail with `UnknownError`. `begin_build`, `end_build`, `SimSpeed` and `Cadence` move to the engine contract, with the two catalogs of `WorldSnapshot`. No wire change.

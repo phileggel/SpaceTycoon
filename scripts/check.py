@@ -73,6 +73,10 @@ _ARCH_CHECK_CMD = ["python3", "scripts/arch-check.py"]
 # One home per rule ID, one line per piece in docs/agentic-setup.md.
 _RULE_HOMES_CMD = ["python3", "scripts/rule-homes.py"]
 
+# The Godot project, inside the Godot that scripts/godot.py fetches. Neither --frontend
+# nor --backend runs it: each is a CI job that has only its own side's tools.
+_GODOT_CMD = ["python3", "scripts/godot.py"]
+
 # Strip ANSI escape sequences when measuring visible cell width for the
 # report table. Needed because `f"{s:<30}"` pads by string length, which
 # would over-pad when the string carries color codes and under-pad under
@@ -169,6 +173,7 @@ class QualityChecker:
             "clippy": STATUS_PENDING,
             "rust_fmt": STATUS_PENDING,
             "tsc": STATUS_PENDING,
+            "godot": STATUS_SKIPPED,
         }
         self.suite_failed = False
         self.failures: dict[str, str] = {}
@@ -438,6 +443,7 @@ class QualityChecker:
         elif self.sequential:
             self._run_frontend_group()
             self._run_backend_group()
+            self._run_godot()
         else:
             # Frontend (no cargo) and backend (cargo) groups don't share any
             # build artifacts or env state — running them on separate threads
@@ -450,6 +456,8 @@ class QualityChecker:
                 be = ex.submit(self._run_backend_group)
                 fe.result()
                 be.result()
+            # After the backend: both build with cargo.
+            self._run_godot()
 
         self._print_stack_summary()
         self.print_report()
@@ -590,6 +598,14 @@ class QualityChecker:
                 cwd=self.repo_root / BACKEND_DIR,
             ):
                 self._set_metric("rust_fmt", STATUS_PASS)
+
+    def _run_godot(self) -> None:
+        """The Godot project: its scripts and types, and its tests unless skipped."""
+        self._set_metric("godot", STATUS_PENDING)
+        only_types = self.fast_mode or self.skip_tests
+        name = "Godot Types" if only_types else "Godot Tests"
+        if self.run_step(name, [*_GODOT_CMD, "types" if only_types else "test"]):
+            self._set_metric("godot", STATUS_PASS)
 
     def _print_stack_summary(self) -> None:
         """Group skipped-for-stack checks by reason and print a consolidated notice.

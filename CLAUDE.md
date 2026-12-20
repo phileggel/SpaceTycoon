@@ -140,6 +140,8 @@ recorded there.
 - `just dev` · `just check` (lint, format) · `just check-full` (tests, build, lint) ·
   `just format` · `just generate-types` · `just coverage` · `just patch-coverage` (before
   the first push of a code change).
+- Godot: `just dev-godot` (the game in `godot/`) · `just test-godot` (its scripts and
+  tests, without a window); Godot is fetched on first use.
 - Inner loop: `just test-rust [filter]` · `just test-fe [path]` · `just visual-proof [states]`
   (the committed preview, state by state) · `just e2e` (the built game, driven through its
   real window).

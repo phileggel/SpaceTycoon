@@ -68,8 +68,11 @@ Written to read the same in every repository that works this way.
 
 - `scripts/branch.sh` — where the branch left the main branch, and its diff, log and
   files. Never: changes the tree.
-- `scripts/check.py` — the quality checks of each layer, fast or full. Never: fixes
+- `scripts/check.py` — the quality checks of each layer, fast or full; both load the
+  Godot scripts, so the first run fetches Godot. Never: fixes
   what it reports unless asked to format.
+- `scripts/godot.py` — fetches Godot at its one version, opens the game, checks its
+  scripts and runs its tests. Never: runs a Godot it has not checked the checksum of.
 - `scripts/arch-check.py` — enforces the architecture rules a machine can check.
   Never: lets the allowlist grow.
 - `scripts/rule-homes.py` — one home per rule, one line here per

@@ -12,8 +12,7 @@
 | `load_game`     | —    | `Cadence`  | `NoSavedGame`, `SaveUnreadable`, `SaveVersionUnknown`, `UnknownError` |
 
 > The three commands fail with `SaveGameError`: `SaveError` plus the engine's
-> `TickWorldTask`, which carries `UnknownError` (the looper or the scheduler is
-> gone). Every variant reaches the wire as `{ "code": ... }`.
+> `TickWorldTask`, which carries `UnknownError` (engine contract). Every variant reaches the wire as `{ "code": ... }`.
 >
 > `save_game` (SAV-010 to SAV-015) writes the running game to the slot and
 > answers what the slot now holds (SAV-030). `SaveFailed` means the saved game
@@ -32,7 +31,7 @@
 
 ```rust
 // `Cadence` — the speed the world runs at and its tick period — is defined by
-// the fleet contract.
+// the engine contract.
 
 // What the slot holds (SAV-030). Tagged by `kind` in kebab-case (`empty`,
 // `saved`, `unreadable`).
@@ -65,3 +64,4 @@ enum SaveError {
 ## Changelog
 
 - 2026-10-04 — Added by `save-game` (SAV): `save_game`, `get_save_slot`, `load_game`; `SaveSlot`, `SaveSlotState`, `SaveError`.
+- 2026-12-20 — `Cadence` and `UnknownError` are defined by the engine contract. No wire change.

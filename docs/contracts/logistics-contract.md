@@ -5,17 +5,14 @@
 
 ## Commands
 
-| Command               | Args                                        | Return          | Errors (wire `code`)                                                                   |
-| --------------------- | ------------------------------------------- | --------------- | -------------------------------------------------------------------------------------- |
-| `assign_ship_to_line` | `AssignShipToLineArgs { ship_id, line_id }` | `WorldSnapshot` | `ShipNotFound`, `LineNotFound`, `ShipBusy`, `ShipNotAtLineStop`, `MissingCapabilities` |
-| `unassign_ship`       | `UnassignShipArgs { ship_id }`              | `WorldSnapshot` | `ShipNotFound`, `ShipNotAssigned`                                                      |
+| Command               | Args                               | Return | Errors (wire `code`)                                                                                   |
+| --------------------- | ---------------------------------- | ------ | ------------------------------------------------------------------------------------------------------ |
+| `assign_ship_to_line` | `ship_id: String, line_id: String` | —      | `ShipNotFound`, `LineNotFound`, `ShipBusy`, `ShipNotAtLineStop`, `MissingCapabilities`, `UnknownError` |
+| `unassign_ship`       | `ship_id: String`                  | —      | `ShipNotFound`, `ShipNotAssigned`, `UnknownError`                                                      |
 
-> `get_world_snapshot` and `advance_tick` keep their existing no-arg →
-> `WorldSnapshot` signatures (tick*world surface). Their \_behavior* changes
-> per LIN-020–024 / LIN-030 (auto-shuttle, per-arrival reward) but their
-> interface shape does not, so they are not re-specified here.
-> `assign_ship_to_route` is **removed** — superseded by `assign_ship_to_line`
-> (LIN-015).
+> An accepted command answers nothing: the resulting world arrives on the stream of the
+> [engine contract](engine-contract.md), which also says what `UnknownError` means and
+> how arguments, values and errors cross.
 
 ## Shared Types
 
@@ -142,22 +139,6 @@ struct Delivery {
     sold_at: Credits,     // unit price sold at
     earned: Credits,
 }
-
-// World projection returned by every command, shaped for the main view: each
-// ship with the lines it may take, each line with its ships, and the two build
-// catalogs (fleet contract).
-struct WorldSnapshot {
-    tick: Tick,
-    credits: Credits,
-    in_debt: bool,                         // SHB-036
-    bodies: Vec<Body>,
-    routes: Vec<Route>,
-    ships: Vec<FleetShip>,
-    lines: Vec<LineCard>,
-    engine_catalog: Vec<EngineSpec>,       // SHB-060 (fleet contract)
-    payload_catalog: Vec<PayloadSpec>,     // SHB-060 (fleet contract)
-    market: MarketView,                    // MKT-040, MKT-041
-}
 ```
 
 > `MissingCapabilities.missing` is measured against what the **line** needs —
@@ -168,9 +149,9 @@ struct WorldSnapshot {
 
 ## Events
 
-| Event       | Payload                                                                               |
-| ----------- | ------------------------------------------------------------------------------------- |
-| _none (V0)_ | Commands return the updated `WorldSnapshot` synchronously; no domain-event bus in V0. |
+| Event       | Payload                                                                              |
+| ----------- | ------------------------------------------------------------------------------------ |
+| _none (V0)_ | No domain-event bus in V0. The resulting world reaches the view on the world stream. |
 
 ## Changelog
 
@@ -186,3 +167,4 @@ struct WorldSnapshot {
 - 2026-10-11 — `FleetShip` gains `parks_on_arrival` (LIN-047): the view says a ship unassigned in transit is to park, where its unassign control was (LIN-064). No command changes.
 - 2026-10-11 — Capabilities replace tiers (TODO-007): the `TierTooLow` blocker and error become `MissingCapabilities { missing }` (LIN-012); `LineCard` gains `requires` (LIN-056); a route carries `requires` in place of `min_tier` (LIN-057). `assign_ship_to_line` keeps its arguments.
 - 2026-12-20 — `WorldSnapshot` gains `in_debt` (SHB-036): the view marks a debt without judging the balance (SHB-071). No command changes.
+- 2026-12-20 — Corrected to what the commands do: they answer nothing, arguments are plain strings, not structs, and both can fail with `UnknownError`. `WorldSnapshot` moves to the engine contract. No wire change.

@@ -15,6 +15,8 @@
 SpaceTycoon/
 ├── crates/engine/         # the rules and the world, without Tauri or tokio
 ├── crates/runtime/        # the running game: actor, clock, saves; tokio, no Tauri
+├── crates/godot-bridge/   # the `Game` node: the running game for GDScript
+├── godot/                 # the Godot game: scenes, GDScript that lays them out, tests
 ├── src-tauri/             # Rust + Tauri shell, root of the Cargo workspace
 ├── src/                   # React 19 + Tailwind v4 + PixiJS frontend
 ├── assets/                # static art + data (loaded at boot)

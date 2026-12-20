@@ -1,0 +1,27 @@
+[package]
+name = "spacetycoon-godot"
+version = "0.0.0" # never published: the game's version is src-tauri/Cargo.toml's
+description = "SpaceTycoon's bridge to Godot: one node that plays the running game"
+edition = "2021"
+publish = false
+workspace = "../../src-tauri"
+
+[lib]
+crate-type = ["cdylib"]
+
+[dependencies]
+spacetycoon-engine = { path = "../engine" }
+spacetycoon-runtime = { path = "../runtime" }
+godot = "0.5.6"
+serde = { version = "1", features = ["derive"] }
+serde_json = "1"
+anyhow = "1"
+thiserror = "2"
+tracing = "0.1"
+tracing-subscriber = { version = "0.3", features = ["env-filter"] }
+tokio = { version = "1", features = ["rt-multi-thread", "sync", "time"] }
+
+# Not the workspace's lints: registering the library with Godot is one `unsafe impl`,
+# which `forbid` would not let `node.rs` allow.
+[lints.rust]
+unsafe_code = "deny"

@@ -24,3 +24,7 @@ coverage/
 .review/
 screenshots/.console-errors.json
 e2e-output/
+
+# Godot: the binary scripts/godot.py fetches, and the project's import cache
+tools/
+godot/.godot/

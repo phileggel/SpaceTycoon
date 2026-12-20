@@ -20,6 +20,7 @@
       "src/",
       "src-tauri/",
       "crates/",
+      "godot/",
       "docs/",
       "scripts/",
       "e2e/",

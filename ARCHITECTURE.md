@@ -72,7 +72,7 @@ log, worker offload) are tracked in `docs/spec/engine.md`.
 
 ## Backend — `crates/` and `src-tauri/`
 
-Three crates, one workspace rooted in `src-tauri/` (one lockfile, one build folder):
+Four crates, one workspace rooted in `src-tauri/` (one lockfile, one build folder):
 
 - **`crates/engine/`** (`spacetycoon-engine`) — the rules and the world, with their
   tests. No Tauri and no tokio, directly or not: `tests/dependencies.rs` reads the
@@ -80,6 +80,10 @@ Three crates, one workspace rooted in `src-tauri/` (one lockfile, one build fold
 - **`crates/runtime/`** (`spacetycoon-runtime`) — the running game: the world's actor, its
   clock and its saves, on tokio, behind one interface, `Engine`. No Tauri, by the same
   check.
+- **`crates/godot-bridge/`** (`spacetycoon-godot`) — the next shell's side in Rust:
+  one node, `Game`, that GDScript calls by the commands' own names and that emits
+  `world_updated`. `session.rs` plays the game and speaks JSON, tested by cargo; `node.rs`
+  turns it into Godot's types, tested inside Godot.
 - **`src-tauri/`** (`spacetycoon`) — the current shell: the Tauri commands and the event,
   over `Engine`.
 
@@ -242,6 +246,27 @@ ack `()`; the world arrives on the event stream).
   reply channels and the tick scheduler's interval/`select!`; async lives
   in `crates/runtime/` and the shell only — the engine crate stays
   sync. No sqlx — locked decision
+
+---
+
+## Godot — `godot/`
+
+The game the move to Godot (#152) builds, over the same engine. Not shipped yet.
+
+```
+godot/
+├── project.godot                       # a missing type is an error (warnings set to 2)
+├── spacetycoon.gdextension             # loads the bridge from src-tauri/target/
+├── main.tscn, main.gd                  # the first screen: money, time, the speed control
+├── answer.gd                           # reads an answer: its value or its refusal
+├── fonts/Inter.ttf                     # the one font, no fallback on the system's (OFL)
+├── icons/                              # drawings, never symbols in a text
+└── tests/                              # run.gd runs test_*.gd without a window
+```
+
+`just dev-godot` opens it, `just test-godot` loads every script and runs the tests;
+`just check` loads the scripts. `scripts/godot.py` fetches Godot 4.8 into `tools/`,
+checked against its checksum; Linux on x86_64 only, as the `.gdextension` lists. What crosses the bridge: `docs/contracts/engine-contract.md`.
 
 ---
 

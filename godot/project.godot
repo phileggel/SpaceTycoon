@@ -1,0 +1,40 @@
+; Godot's project file. Open the project with `just dev-godot`.
+config_version=5
+
+[application]
+
+config/name="SpaceTycoon"
+config/use_custom_user_dir=true
+config/custom_user_dir_name="SpaceTycoon"
+run/main_scene="res://main.tscn"
+config/features=PackedStringArray("4.8")
+
+[debug]
+
+; 2 is an error: every type is written, and nothing is called on a guess.
+gdscript/warnings/untyped_declaration=2
+gdscript/warnings/unsafe_property_access=2
+gdscript/warnings/unsafe_method_access=2
+gdscript/warnings/unsafe_call_argument=2
+gdscript/warnings/unsafe_cast=2
+gdscript/warnings/return_value_discarded=0
+gdscript/warnings/unused_variable=2
+gdscript/warnings/unused_parameter=2
+gdscript/warnings/unused_signal=2
+gdscript/warnings/shadowed_variable=2
+gdscript/warnings/integer_division=2
+gdscript/warnings/narrowing_conversion=2
+
+[display]
+
+window/size/viewport_width=1600
+window/size/viewport_height=900
+window/stretch/mode="disabled"
+
+[gui]
+
+theme/custom_font="res://fonts/Inter.ttf"
+
+[rendering]
+
+environment/defaults/default_clear_color=Color(0.039, 0.086, 0.157, 1)

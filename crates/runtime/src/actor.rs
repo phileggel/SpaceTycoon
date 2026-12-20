@@ -4,18 +4,21 @@
 //! they are ordered by arrival on the queue (ENG-010/012).
 //!
 //! The looper is the single source of truth. After each *applied mutation* it
-//! publishes the full resulting world on a `watch` channel (ENG-014); a bridge
-//! task (in `lib.rs`) forwards that to the `world-updated` Tauri event. Reads
+//! publishes the full resulting world on a `watch` channel (ENG-014), which the
+//! shell forwards to its interface. Reads
 //! (`Snapshot`, `Preview`) reply on a `oneshot` and publish nothing (ENG-040).
 //! `AdvanceTick` carries no reply — it is driven by the scheduler, and its only
 //! output is the published world.
 
+use tokio::runtime::Handle;
 use tokio::sync::{mpsc, oneshot, watch};
+use tokio::task::AbortHandle;
 
-use super::speed::{SimSpeed, SpeedControl};
 use spacetycoon_engine::context::fleet::{BuildPreview, FleetError};
 use spacetycoon_engine::context::logistics::LogisticsError;
-use spacetycoon_engine::use_cases::tick_world::{orchestrator, SavedGame, World, WorldSnapshot};
+use spacetycoon_engine::use_cases::tick_world::{
+    orchestrator, SavedGame, SimSpeed, SpeedControl, World, WorldSnapshot,
+};
 
 /// Depth of the command queue. Commands are tiny and drained promptly; this
 /// only bounds a burst of concurrently in-flight invokes plus scheduler ticks.
@@ -64,16 +67,21 @@ pub enum WorldCommand {
 }
 
 /// Spawn the actor. Returns the command sender and a `watch` receiver carrying
-/// the latest published world (seeded with the initial snapshot). The task owns
-/// `world` for the lifetime of the app.
+/// the latest published world (seeded with the initial snapshot), and what stops
+/// the task, which owns `world` until then.
 pub fn spawn(
+    runtime: &Handle,
     world: World,
     speed_rx: watch::Receiver<SpeedControl>,
-) -> (mpsc::Sender<WorldCommand>, watch::Receiver<WorldSnapshot>) {
+) -> (
+    mpsc::Sender<WorldCommand>,
+    watch::Receiver<WorldSnapshot>,
+    AbortHandle,
+) {
     let (cmd_tx, cmd_rx) = mpsc::channel(QUEUE_DEPTH);
     let (world_tx, world_rx) = watch::channel(orchestrator::snapshot(&world));
-    tauri::async_runtime::spawn(run(world, cmd_rx, world_tx, speed_rx));
-    (cmd_tx, world_rx)
+    let looper = runtime.spawn(run(world, cmd_rx, world_tx, speed_rx));
+    (cmd_tx, world_rx, looper.abort_handle())
 }
 
 /// The actor loop: own `world`, drain the queue one command at a time. A failed
@@ -177,16 +185,13 @@ fn settle<E>(
     });
 }
 
-/// Spawn the actor on the test runtime (not the Tauri one), on the world the
-/// game starts from. Returns the command sender and the world-publish receiver.
+/// Spawn the actor on the test's runtime, on the world the game starts from. Returns the command sender and the world-publish receiver.
 #[cfg(test)]
 pub(crate) fn spawn_on_test_runtime(
     speed_rx: watch::Receiver<SpeedControl>,
 ) -> (mpsc::Sender<WorldCommand>, watch::Receiver<WorldSnapshot>) {
     let world = orchestrator::load_initial_world().expect("V0 seed loads");
-    let (cmd_tx, cmd_rx) = mpsc::channel(8);
-    let (world_tx, world_rx) = watch::channel(orchestrator::snapshot(&world));
-    tokio::spawn(run(world, cmd_rx, world_tx, speed_rx));
+    let (cmd_tx, world_rx, _) = spawn(&Handle::current(), world, speed_rx);
     (cmd_tx, world_rx)
 }
 

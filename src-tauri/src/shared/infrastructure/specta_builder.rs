@@ -1,8 +1,7 @@
-use crate::use_cases::shared::{SaveGameError, SaveSlot};
-use crate::use_cases::tick_world::{
-    self, FleetShip, LineCard, SimSpeed, TickWorldError, WorldSnapshot,
-};
-use crate::use_cases::{load_game, save_game};
+use spacetycoon_engine::use_cases::tick_world::{FleetShip, LineCard, SimSpeed, WorldSnapshot};
+use spacetycoon_runtime::{SaveGameError, SaveSlot, TickWorldError};
+
+use crate::use_cases::{load_game, save_game, tick_world};
 use spacetycoon_engine::context::cartography::{Body, Route};
 use spacetycoon_engine::context::economy::Credits;
 use spacetycoon_engine::context::fleet::{

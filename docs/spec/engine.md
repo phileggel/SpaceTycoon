@@ -236,11 +236,14 @@ state (ENG-013). Deferred until a mutation's computation is actually expensive.
 Tasks on the tokio runtime, **not** hand-managed OS threads:
 
 - **Looper** — one task, owns `World`, drains the command queue (`mpsc`),
-  replies on per-message `oneshot` channels, publishes via a Tauri event.
+  replies on per-message `oneshot` channels, publishes on a `watch` channel the shell forwards.
 - **Ticker** — one task, owns a `tokio::time::interval`, sends `Tick` into the
   same queue at the configured cadence; a control channel handles speed changes.
 - **Workers** (future, ENG-050) — a `spawn_blocking` pool for CPU-bound pure
   precomputation. Not present today.
+
+Ending a game ends the looper and the ticker, and closes the published stream, so a
+second game leaves nothing of the first one ticking.
 
 The queue is the **only** ingress to the world. This is the Factorio/OpenTTD
 single-threaded-sim discipline expressed in async tasks.
@@ -288,9 +291,9 @@ single-threaded-sim discipline expressed in async tasks.
 
 ## Relationship to the code
 
-- **PR1 (done)** — built the looper: `use_cases/tick_world/actor.rs` owns
+- **PR1 (done)** — built the looper: `crates/runtime/src/actor.rs` owns
   `World`, drains an `mpsc` queue, serves commands via `oneshot` replies.
-- **PR2 (done)** — added the **ticker** (`shared/infrastructure/scheduler.rs`
+- **PR2 (done)** — added the **ticker** (`crates/runtime/src/scheduler.rs`
   enqueuing `AdvanceTick` at the chosen cadence), `set_sim_speed`, and the
   looper **publishing the resulting world** on a `watch` channel bridged to the
   `world-updated` event in `lib.rs`; the FE renders that stream and dropped its

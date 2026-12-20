@@ -4,7 +4,10 @@
 //! reports (ENG-032). `Pause` emits no ticks.
 
 use serde::{Deserialize, Serialize};
-use tokio::sync::watch;
+
+/// Bundled balance config, baked at compile time. Only the `simulation` block
+/// is read here; serde ignores the rest (fleet owns the other sections).
+const BALANCE_JSON: &str = include_str!("../../../../../assets/data/balance.json");
 
 /// The four sim speeds the player can select. Decoupled from the render clock:
 /// this controls only how often the scheduler enqueues a `Tick` (ENG-021/030).
@@ -129,32 +132,31 @@ impl SpeedControl {
     }
 }
 
-/// Apply `change` to the speed control and return the speed the world now runs
-/// at. The scheduler is woken only when that speed changed. `None` when the
-/// scheduler is gone (its end of the channel is closed).
-pub fn change_speed(
-    speed_tx: &watch::Sender<SpeedControl>,
-    change: impl FnOnce(&mut SpeedControl),
-) -> Option<SimSpeed> {
-    if speed_tx.is_closed() {
-        return None;
-    }
-    // Read the result under the same lock as the change, so the speed returned
-    // is the one this call produced even if another command follows at once.
-    let mut now = SimSpeed::Pause;
-    speed_tx.send_if_modified(|control| {
-        let before = control.effective();
-        change(control);
-        now = control.effective();
-        now != before
-    });
-    Some(now)
+#[derive(Deserialize)]
+struct BalanceFile {
+    simulation: SimulationConfig,
+}
+
+#[derive(Deserialize)]
+struct SimulationConfig {
+    tick_rates_hz: TickRates,
+}
+
+/// The tick-rate table of the bundled balance config. A malformed table is an
+/// error the game's start reports, not a panic (DEBT-015).
+pub fn load_tick_rates() -> anyhow::Result<TickRates> {
+    parse_tick_rates(BALANCE_JSON)
+}
+
+fn parse_tick_rates(json: &str) -> anyhow::Result<TickRates> {
+    let parsed: BalanceFile = serde_json::from_str(json)
+        .map_err(|error| anyhow::anyhow!("balance.json has no valid simulation block: {error}"))?;
+    Ok(parsed.simulation.tick_rates_hz)
 }
 
 #[cfg(test)]
 mod tests {
     use super::*;
-    use tokio::sync::watch;
 
     fn rates() -> TickRates {
         TickRates {
@@ -286,60 +288,21 @@ mod tests {
         assert_eq!(control.effective(), SimSpeed::Slow);
     }
 
-    // The scheduler is told only when the speed the world runs at changes.
+    // ENG-030: the bundled rates are 1 / 2 / 4 Hz, which divide 1000, so each
+    // period is whole milliseconds.
     #[test]
-    fn test_change_speed_reports_the_effective_speed_and_notifies_on_change_only() {
-        let (tx, mut rx) = watch::channel(SpeedControl::default());
-        rx.mark_unchanged();
-
-        assert_eq!(
-            change_speed(&tx, |c| c.select(SimSpeed::Medium)),
-            Some(SimSpeed::Medium)
-        );
-        assert!(rx.has_changed().expect("open"));
-        rx.mark_unchanged();
-
-        assert_eq!(
-            change_speed(&tx, SpeedControl::begin_build),
-            Some(SimSpeed::Pause)
-        );
-        assert!(rx.has_changed().expect("open"));
-        rx.mark_unchanged();
-
-        // Still composing: selecting another speed does not move the world.
-        assert_eq!(
-            change_speed(&tx, |c| c.select(SimSpeed::Fast)),
-            Some(SimSpeed::Pause)
-        );
-        assert!(!rx.has_changed().expect("open"));
-
-        assert_eq!(
-            change_speed(&tx, SpeedControl::end_build),
-            Some(SimSpeed::Fast)
-        );
-        assert!(rx.has_changed().expect("open"));
+    fn test_bundled_rates_give_whole_millisecond_periods() {
+        let rates = load_tick_rates().expect("the bundled balance parses");
+        assert_eq!(rates.period_ms(SimSpeed::Pause), None);
+        assert_eq!(rates.period_ms(SimSpeed::Slow), Some(1000));
+        assert_eq!(rates.period_ms(SimSpeed::Medium), Some(500));
+        assert_eq!(rates.period_ms(SimSpeed::Fast), Some(250));
     }
 
-    // SHB-067/068: a view that starts ends any composing; with none in effect
-    // that answers the current speed and wakes nobody.
+    // DEBT-015: a table that does not parse is an error, not a panic.
     #[test]
-    fn test_change_speed_end_build_with_no_build_open_changes_nothing() {
-        let (tx, mut rx) = watch::channel(SpeedControl::default());
-        change_speed(&tx, |c| c.select(SimSpeed::Slow));
-        rx.mark_unchanged();
-
-        assert_eq!(
-            change_speed(&tx, SpeedControl::end_build),
-            Some(SimSpeed::Slow)
-        );
-        assert!(!rx.has_changed().expect("open"));
-    }
-
-    // A closed channel means the scheduler is gone: nothing can change.
-    #[test]
-    fn test_change_speed_reports_a_gone_scheduler() {
-        let (tx, rx) = watch::channel(SpeedControl::default());
-        drop(rx);
-        assert_eq!(change_speed(&tx, |c| c.select(SimSpeed::Fast)), None);
+    fn test_a_malformed_simulation_block_is_an_error() {
+        assert!(parse_tick_rates("{}").is_err());
+        assert!(parse_tick_rates(r#"{"simulation": {"tick_rates_hz": "fast"}}"#).is_err());
     }
 }

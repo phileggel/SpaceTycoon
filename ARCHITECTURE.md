@@ -70,15 +70,18 @@ log, worker offload) are tracked in `docs/spec/engine.md`.
 
 ---
 
-## Backend — `crates/engine/` and `src-tauri/`
+## Backend — `crates/` and `src-tauri/`
 
-Two crates, one workspace rooted in `src-tauri/` (one lockfile, one build folder):
+Three crates, one workspace rooted in `src-tauri/` (one lockfile, one build folder):
 
 - **`crates/engine/`** (`spacetycoon-engine`) — the rules and the world, with their
   tests. No Tauri and no tokio, directly or not: `tests/dependencies.rs` reads the
   dependency tree and fails on either.
-- **`src-tauri/`** (`spacetycoon`) — the current game around it: the actor, the clock, the
-  saves, the Tauri commands.
+- **`crates/runtime/`** (`spacetycoon-runtime`) — the running game: the world's actor, its
+  clock and its saves, on tokio, behind one interface, `Engine`. No Tauri, by the same
+  check.
+- **`src-tauri/`** (`spacetycoon`) — the current shell: the Tauri commands and the event,
+  over `Engine`.
 
 ### Module layout (actual)
 
@@ -112,32 +115,31 @@ crates/engine/src/
 │   └── mod.rs
 └── use_cases/tick_world/
     ├── orchestrator.rs                 # thin: delegates to World methods
+    ├── speed.rs                        # SimSpeed (player tick-speed intent), SpeedControl, tick rates, Cadence answer
     ├── world.rs                        # World aggregate (cross-BC) + per-tick economy
     └── mod.rs
 
+crates/runtime/src/
+├── lib.rs                              # Engine: start, play, save, load, stop — all a shell calls
+├── handle.rs                           # WorldHandle: the player's intents as queue and speed-channel sends
+├── actor.rs                            # World-owning actor (looper): WorldCommand queue (FIFO) + world-publish
+├── scheduler.rs                        # the ticker — interval enqueues AdvanceTick at SimSpeed cadence
+├── saves.rs                            # GamePersistence: save, load and what the slot holds
+├── save_file.rs                        # file primitives: atomic replace, size-capped read
+├── save_error.rs                       # SaveError + SaveGameError composite
+└── error.rs                            # TickWorldError use-case composite
+
 src-tauri/src/
-├── lib.rs                              # Tauri Builder wiring + state seed
+├── lib.rs                              # Tauri Builder wiring, start_engine
 ├── main.rs                             # entry point
 ├── shared/
 │   ├── application/mod.rs              # empty (placeholder)
-│   ├── infrastructure/
-│   │   ├── persistence.rs             # file primitives: atomic replace, size-capped read
-│   │   ├── scheduler.rs               # the ticker — interval enqueues AdvanceTick at SimSpeed cadence
-│   │   ├── specta_builder.rs          # ONLY place commands/types are registered (B3)
-│   │   └── mod.rs
+│   ├── infrastructure/specta_builder.rs # ONLY place commands/types are registered (B3)
 │   └── mod.rs
-└── use_cases/
-    ├── shared/                         # what several use cases share (B18)
-    │   ├── game_persistence.rs         # GamePersistence: the orchestrator behind save and load
-    │   └── save_error.rs               # SaveError + SaveGameError composite
-    ├── save_game/api.rs                # save_game, get_save_slot (thin)
-    ├── load_game/api.rs                # load_game (thin)
-    ├── tick_world/                     # ★ the one populated path
-    │   ├── api.rs                      # 9 Tauri commands (thin queue senders) + TickWorldState
-    │   ├── actor.rs                    # World-owning actor (looper): WorldCommand queue (FIFO) + world-publish
-    │   ├── error.rs                    # TickWorldError use-case composite
-    │   ├── speed.rs                    # SimSpeed (player tick-speed intent), tick rates, Cadence answer
-    │   └── mod.rs
+└── use_cases/                          # thin Tauri commands over Engine
+    ├── save_game/api.rs                # save_game, get_save_slot
+    ├── load_game/api.rs                # load_game
+    ├── tick_world/api.rs               # 9 commands: the world, the intents, the speed
     └── mod.rs
 ```
 
@@ -174,8 +176,8 @@ builder is consumed by the live Tauri runtime
 producing `src/bindings.ts`). Debug builds auto-export bindings on
 startup so `just dev` keeps types fresh.
 
-`lib.rs::start_engine` is the one wiring of the backend — looper, scheduler,
-the `world-updated` bridge and the two managed states. `run` calls it, and so
+`lib.rs::start_engine` is the one wiring of the backend — the engine, managed
+as state, and the `world-updated` bridge. `run` calls it, and so
 does `src-tauri/tests/game_session.rs`, which plays one whole session through
 these commands — the real scheduler on a fast-forwarded clock, the real save
 file — and reads every answer as its wire JSON: start, assign, pick a
@@ -219,16 +221,14 @@ difference (SHB, MKT).
 > catch-all); the save and load commands return `SaveGameError`
 > (`SaveError` + the same catch-all).
 
-State is held in
-`TickWorldState { cmd_tx: mpsc::Sender<WorldCommand>, speed_tx: watch::Sender<SpeedControl>, tick_rates: TickRates }`,
-registered via `tauri::Builder::manage`. A single actor task — the looper
-(`use_cases/tick_world/actor.rs`) — owns `World` and serves every command
-from the queue FIFO (no lock, no global mutable state, no poison path),
-publishing the resulting world on a `watch` channel. The ticker
-(`shared/infrastructure/scheduler.rs`) enqueues `AdvanceTick` at the
-selected cadence; a bridge task in `lib.rs` forwards published worlds to
-the `world-updated` event.
-The Tauri commands are thin senders that await a `oneshot` reply (mutations
+State is held in one `Engine` (`crates/runtime/`), registered via
+`tauri::Builder::manage`; it holds senders, never the world. A single actor task —
+the looper (`actor.rs`) — owns `World` and serves every command from the queue FIFO
+(no lock, no global mutable state, no poison path), publishing the resulting world on
+a `watch` channel. The ticker (`scheduler.rs`) enqueues `AdvanceTick` at the selected
+cadence; a bridge task in `lib.rs` forwards published worlds to the `world-updated`
+event. `Engine::stop` ends the looper and the ticker, and with them the bridge.
+The Tauri commands are thin calls that await the looper's reply (mutations
 ack `()`; the world arrives on the event stream).
 
 ### Backend dependencies
@@ -238,10 +238,10 @@ ack `()`; the world arrives on the event stream).
 - `serde` + `serde_json` for the world snapshot (returned to FE as JSON)
 - `tauri` 2 for the command shell
 - `tracing-subscriber` for logging
-- `tokio` (`sync`, `time`, `macros`) for the world actor's command queue +
+- `tokio` (`sync`, `time`, `macros`, `rt`) for the world actor's command queue +
   reply channels and the tick scheduler's interval/`select!`; async lives
-  in `use_cases` + `shared/infrastructure` only — the domain crate stays
-  sync/pure. No sqlx — locked decision
+  in `crates/runtime/` and the shell only — the engine crate stays
+  sync. No sqlx — locked decision
 
 ---
 
@@ -356,7 +356,7 @@ on a single event stream (intents in, world out — ENG-011/014):
  intent (click)                          tick (cadence)
  Main.tsx → useMainState                 scheduler.rs (interval)
    → gateway/world.ts (command)            sends WorldCommand::AdvanceTick
-   → api.rs (mpsc sender, await ack)              │
+   → api.rs → handle.rs (mpsc, await ack)         │
           │                                        │
           ▼ (mpsc queue) ◄────────────────────────┘
    ┌───────────────────────────────────────────┐
@@ -436,8 +436,8 @@ tick rate is locked at **10 Hz logical, render-decoupled**: the world advances e
 ### The domain stays pure — Godot portability
 
 `domain/` folders carry no Tauri, no I/O, no async, no tokio and no `serde_json`. This is
-non-negotiable: with the world, it is a crate any shell can run (`crates/engine/`), Godot
-through GDExtension (godot-rust) included. The other decisions
+non-negotiable: with the world, it is a crate any shell can run (`crates/engine/`), through
+`crates/runtime/` or not, Godot by GDExtension (godot-rust) included. The other decisions
 are compatible with it: a tick-based domain maps to Godot's `_process(delta)`, JSON
 serde is engine-agnostic, and a procedural shader is a portable concept.
 
@@ -477,4 +477,4 @@ selection, and a colour each for gains, losses and the states of a ship. The wha
 - **Per-entity reference (target shape, fields, owner BC)** → `docs/codex/`
 - **Current code state** (this file) → `ARCHITECTURE.md`
 - **Conventions** → `docs/backend-rules.md`, `docs/frontend-rules.md`, etc.
-- **Active prototype code** → `crates/engine/`, `src-tauri/src/use_cases/tick_world/`, `src/App.tsx`
+- **Active prototype code** → `crates/engine/`, `crates/runtime/`, `src/App.tsx`

@@ -2,7 +2,7 @@
 //! file's own refusals, composed with the engine's internal error. Untagged, so
 //! every variant reaches the wire as `{ "code": "..." }`.
 
-use crate::use_cases::tick_world::TickWorldTask;
+use crate::error::TickWorldTask;
 
 /// Why a save or a load was refused.
 #[derive(Debug, thiserror::Error, serde::Serialize, specta::Type, Clone, PartialEq, Eq)]

@@ -14,6 +14,7 @@
 ```
 SpaceTycoon/
 ├── crates/engine/         # the rules and the world, without Tauri or tokio
+├── crates/runtime/        # the running game: actor, clock, saves; tokio, no Tauri
 ├── src-tauri/             # Rust + Tauri shell, root of the Cargo workspace
 ├── src/                   # React 19 + Tailwind v4 + PixiJS frontend
 ├── assets/                # static art + data (loaded at boot)
@@ -37,11 +38,12 @@ SpaceTycoon/
 
 ---
 
-## Backend — `crates/engine/src/` and `src-tauri/src/`
+## Backend — `crates/` and `src-tauri/src/`
 
 One tree over two crates. `context/`, `shared/domain/` and the world (with its thin
-orchestrator) live in `crates/engine/src/`; what needs Tauri or tokio — `api.rs`, the actor,
-the scheduler, the wiring — and, for now, the saves live in `src-tauri/src/`.
+orchestrator) live in `crates/engine/src/`; what needs Tauri — `api.rs` and the wiring —
+lives in `src-tauri/src/`. Between them, `crates/runtime/src/` is flat: the actor, the
+scheduler and the saves behind `Engine`, the one type a shell calls.
 
 ```
 ├── shared/                                # cross-cutting (B42)
@@ -55,9 +57,7 @@ the scheduler, the wiring — and, for now, the saves live in `src-tauri/src/`.
 │       │   └── mod.rs
 │       ├── logger.rs                      # tracing facade + BACKEND const
 │       ├── specta_types.rs
-│       ├── specta_builder.rs              # ONLY place commands are registered (B3)
-│       ├── persistence.rs                 # serde_json file primitives (used by save/load use cases)
-│       └── scheduler.rs                   # the ticker — interval that enqueues tick_world::WorldCommand::AdvanceTick
+│       └── specta_builder.rs              # ONLY place commands are registered (B3)
 ├── context/
 │   ├── cartography/
 │   │   ├── api.rs                         # Tauri commands for this BC (B16)
@@ -78,14 +78,11 @@ the scheduler, the wiring — and, for now, the saves live in `src-tauri/src/`.
 │   ├── logistics/                         # same shape — route aggregate
 │   └── economy/                           # same shape — market aggregate
 ├── use_cases/
-│   ├── shared/                            # what several use cases share (B18)
-│   │   ├── game_persistence.rs            # GamePersistence — the orchestrator behind save and load
-│   │   └── save_error.rs
 │   ├── save_game/
-│   │   ├── api.rs                         # thin commands over GamePersistence
+│   │   ├── api.rs                         # thin commands over Engine
 │   │   └── mod.rs
 │   ├── load_game/                         # same shape
-│   └── tick_world/                        # api.rs, orchestrator.rs, error.rs, mod.rs
+│   └── tick_world/                        # api.rs (shell); orchestrator.rs, speed.rs, world.rs (engine)
 ├── lib.rs                                 # app wiring
 └── main.rs                                # Tauri entry point
 ```
@@ -158,17 +155,16 @@ DB exists. New impls (SQLite, etc.) drop in alongside if/when justified.
 
 **T5 — Save / load are use cases.**
 `use_cases/save_game/` and `use_cases/load_game/` each expose their
-commands; one orchestrator, `GamePersistence` in `use_cases/shared/`, does
-the work of both, so neither use case imports the other (B18). The
-tempfile-rename and capped-read primitives live in
-`shared/infrastructure/persistence.rs`. Aggregates do not own save/load
+commands; `GamePersistence` in `crates/runtime/src/saves.rs` does the work of
+both, so neither use case imports the other (B18). The tempfile-rename and
+capped-read primitives live in `save_file.rs` beside it. Aggregates do not own save/load
 logic.
 
-**T6 — `shared/infrastructure/scheduler.rs` drives ticks.**
+**T6 — `crates/runtime/src/scheduler.rs` drives ticks.**
 Owns the real-time timer and the player-chosen cadence (`SimSpeed` →
 Hz from `balance.json`). It does **not** touch `World` or call the
 orchestrator directly — that would split ownership. Instead it enqueues
-`tick_world::WorldCommand::AdvanceTick` onto the world actor's queue, so
+`WorldCommand::AdvanceTick` onto the world actor's queue, so
 the looper stays the single owner and applies the tick FIFO alongside
 player intents (see `docs/spec/engine.md`, ENG-010/021).
 
@@ -319,8 +315,7 @@ assets/data/
 └── resources.json         # resource catalog (V0 has one entry)
 ```
 
-Loaded once at app boot via `shared/infrastructure/persistence.rs` (or
-a sibling `shared/infrastructure/reference_data.rs` if it grows).
+Baked into `crates/engine/` at compile time (`include_str!`) and parsed at boot.
 
 **Format = JSON.** Godot reads JSON natively (`JSON.parse()`); same
 `serde_json` crate handles save state.

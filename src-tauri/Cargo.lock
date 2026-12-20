@@ -2908,16 +2908,14 @@ dependencies = [
 name = "spacetycoon"
 version = "0.5.0"
 dependencies = [
- "anyhow",
- "serde",
  "serde_json",
  "spacetycoon-engine",
+ "spacetycoon-runtime",
  "specta",
  "specta-typescript",
  "tauri",
  "tauri-build",
  "tauri-specta",
- "thiserror 2.0.21",
  "tokio",
  "tracing",
  "tracing-subscriber",
@@ -2932,6 +2930,20 @@ dependencies = [
  "serde_json",
  "specta",
  "thiserror 2.0.21",
+ "tracing",
+]
+
+[[package]]
+name = "spacetycoon-runtime"
+version = "0.0.0"
+dependencies = [
+ "anyhow",
+ "serde",
+ "serde_json",
+ "spacetycoon-engine",
+ "specta",
+ "thiserror 2.0.21",
+ "tokio",
  "tracing",
 ]
 

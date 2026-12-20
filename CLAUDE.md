@@ -92,8 +92,8 @@ gained. What is still owed is filed as a `task` issue.
   backend sends and forwards the player's intents; it decides nothing, derives no game
   figure and holds no game state (`docs/frontend-rules.md` F29). **Non-negotiable.**
 - **Domain stays pure** — no `tauri`, no `tokio`, no I/O, no async, no `serde_json`
-  inside `domain/` folders. They live with the world in `crates/engine/`, which is built
-  from neither Tauri nor tokio. **Non-negotiable.**
+  inside `domain/` folders. They live with the world in `crates/engine/`, built from
+  neither Tauri nor tokio; the running game is `crates/runtime/`, without Tauri. **Non-negotiable.**
 
 Rationale: `ARCHITECTURE.md` § Locked decisions. A new project-level decision is
 recorded there.

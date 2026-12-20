@@ -1,0 +1,27 @@
+[package]
+name = "spacetycoon-runtime"
+version = "0.0.0" # never published: the game's version is src-tauri/Cargo.toml's
+description = "SpaceTycoon's running game: the world's actor, its clock and its saves"
+edition = "2021"
+publish = false
+workspace = "../../src-tauri"
+
+[dependencies]
+spacetycoon-engine = { path = "../engine" }
+serde = { version = "1", features = ["derive"] }
+serde_json = "1"
+anyhow = "1"
+thiserror = "2"
+tracing = "0.1"
+# The wire types of the current interface; leaves with it.
+specta = { version = "2.0.0-rc.22", features = ["derive"] }
+# `sync` for the channels, `time` for the clock, `macros` for `select!`, `rt` for the
+# two tasks.
+tokio = { version = "1", features = ["sync", "time", "macros", "rt"] }
+
+[dev-dependencies]
+# `test-util`: the tests run the clock fast-forwarded.
+tokio = { version = "1", features = ["test-util"] }
+
+[lints]
+workspace = true

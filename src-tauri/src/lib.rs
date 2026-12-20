@@ -1,6 +1,9 @@
 pub mod shared;
 pub mod use_cases;
 
+use spacetycoon_engine::use_cases::tick_world::{load_initial_world, World};
+use spacetycoon_runtime::Engine;
+
 #[cfg_attr(mobile, tauri::mobile_entry_point)]
 pub fn run() {
     tracing_subscriber::fmt::init();
@@ -29,7 +32,7 @@ pub fn run() {
     let started = tauri::Builder::default()
         .invoke_handler(builder.invoke_handler())
         .setup(|app| {
-            let world = use_cases::tick_world::load_initial_world()?;
+            let world = load_initial_world()?;
             Ok(start_engine(app.handle(), world)?)
         })
         .run(tauri::generate_context!());
@@ -39,41 +42,32 @@ pub fn run() {
     }
 }
 
-/// Start the engine on `app`, on `world`: the looper (world actor) and the
-/// ticker (scheduler), wired by a speed channel and started paused; the bridge
-/// that forwards each world the looper publishes to the `world-updated` event,
-/// so the renderer consumes one ordered stream (ENG-014); and the two states
-/// the commands take, the save slot living in the app data folder (SAV-010).
+/// Start the engine on `app`, on `world`, paused: the engine itself, which the
+/// commands take as state and which saves in the app data folder (SAV-010), and the
+/// bridge that forwards each world it publishes to the `world-updated` event, so the
+/// renderer consumes one ordered stream (ENG-014). The bridge ends with the engine
+/// (`Engine::stop`).
 ///
 /// The one wiring of the backend: `run` calls it, and so does the game session
 /// in `tests/`, so what is tested is what ships.
 pub fn start_engine<R: tauri::Runtime>(
     app: &tauri::AppHandle<R>,
-    world: use_cases::tick_world::World,
+    world: World,
 ) -> tauri::Result<()> {
     use tauri::{Emitter, Manager};
-    use use_cases::tick_world::SpeedControl;
 
     let save_dir = app.path().app_data_dir()?;
-    let tick_rates = shared::infrastructure::scheduler::load_tick_rates()?;
-
-    let (speed_tx, speed_rx) = tokio::sync::watch::channel(SpeedControl::default());
-    let (cmd_tx, mut world_rx) = use_cases::tick_world::spawn(world, speed_rx.clone());
-    shared::infrastructure::scheduler::spawn(cmd_tx.clone(), speed_rx, tick_rates);
-
+    let engine = Engine::start(tauri::async_runtime::handle().inner(), world, save_dir)?;
+    let mut published = engine.published();
     let handle = app.clone();
     tauri::async_runtime::spawn(async move {
-        let starting = world_rx.borrow_and_update().clone();
+        let starting = published.borrow_and_update().clone();
         let _ = handle.emit("world-updated", starting);
-        while world_rx.changed().await.is_ok() {
-            let snapshot = world_rx.borrow_and_update().clone();
+        while published.changed().await.is_ok() {
+            let snapshot = published.borrow_and_update().clone();
             let _ = handle.emit("world-updated", snapshot);
         }
     });
-
-    app.manage(use_cases::tick_world::TickWorldState::new(
-        cmd_tx, speed_tx, tick_rates,
-    ));
-    app.manage(use_cases::shared::GamePersistence::new(save_dir));
+    app.manage(engine);
     Ok(())
 }

@@ -1,23 +1,24 @@
 //! The save slot: one JSON file in the app data folder. `GamePersistence` is
-//! the orchestrator behind the `save_game` and `load_game` use cases: it
-//! coordinates the looper (which exports and replaces the world) with the file
-//! primitives in `shared/infrastructure/persistence`.
+//! what saves and loads the game: it coordinates the looper (which exports
+//! and replaces the world) with the file primitives in `save_file`.
 
 use std::path::PathBuf;
 use std::sync::{Mutex, PoisonError};
 
 use serde::{Deserialize, Serialize};
 
-use super::save_error::{SaveError, SaveGameError};
-use crate::shared::infrastructure::persistence::{read_text_capped, write_atomic, FileText};
-use crate::use_cases::tick_world::{Cadence, SavedGame, TickWorldState, World, SAVE_VERSION};
+use spacetycoon_engine::use_cases::tick_world::{Cadence, SavedGame, World, SAVE_VERSION};
+
+use crate::handle::WorldHandle;
+use crate::save_error::{SaveError, SaveGameError};
+use crate::save_file::{read_text_capped, write_atomic, FileText};
 
 const SAVE_FILE: &str = "save.json";
 
 /// A saved game is a few kilobytes; anything near this size is not one.
 const MAX_SAVE_BYTES: u64 = 16 * 1024 * 1024;
 
-/// App-managed owner of the single save slot.
+/// The owner of the single save slot.
 pub struct GamePersistence {
     file: PathBuf,
     /// One save or load touches the file at a time.
@@ -71,7 +72,7 @@ struct HeaderWorld {
 }
 
 impl GamePersistence {
-    /// The slot kept in `dir`, the app data folder. Nothing is created until
+    /// The slot kept in `dir`, the folder the shell gives. Nothing is created until
     /// the first save.
     pub fn new(dir: PathBuf) -> Self {
         Self {
@@ -83,7 +84,7 @@ impl GamePersistence {
     /// Save the game (SAV-010): the looper exports it between two messages,
     /// and the slot is replaced whole (SAV-012). The world is not changed and
     /// keeps its speed (SAV-013). Answers what the slot now holds.
-    pub async fn save(&self, world: &TickWorldState) -> Result<SaveSlot, SaveGameError> {
+    pub async fn save(&self, world: &WorldHandle) -> Result<SaveSlot, SaveGameError> {
         let saved = world.export().await?;
         let json = serde_json::to_vec_pretty(&saved).map_err(|error| {
             tracing::error!(%error, "the game does not serialize");
@@ -102,7 +103,7 @@ impl GamePersistence {
     /// Load the saved game (SAV-020): read it, check it, and only then pause
     /// the world and replace it. A rejected load has touched nothing
     /// (SAV-025). Answers the cadence the world now runs at.
-    pub async fn load(&self, world: &TickWorldState) -> Result<Cadence, SaveGameError> {
+    pub async fn load(&self, world: &WorldHandle) -> Result<Cadence, SaveGameError> {
         let saved = self.read()?;
         // The balance comes from this build: if it fails to load here the
         // fault is the bundle's, but the player is told about the save.
@@ -159,35 +160,37 @@ impl GamePersistence {
 }
 
 #[cfg(test)]
-pub(crate) mod tests {
+mod tests {
     use std::fs;
 
     use tokio::sync::{mpsc, oneshot, watch};
 
     use super::*;
-    use crate::shared::infrastructure::persistence::tests::fresh_dir;
-    use crate::use_cases::tick_world::{
-        spawn_on_test_runtime, SimSpeed, SpeedControl, TickRates, WorldCommand, WorldSnapshot,
+    use spacetycoon_engine::use_cases::tick_world::{
+        SimSpeed, SpeedControl, TickRates, WorldSnapshot,
     };
+
+    use crate::actor::{spawn_on_test_runtime, WorldCommand};
+    use crate::save_file::tests::fresh_dir;
 
     /// The running game as the use case sees it: a looper on the starting
     /// world, a speed control, and an empty save slot.
-    pub(crate) struct Game {
-        pub(crate) world: TickWorldState,
-        pub(crate) saves: GamePersistence,
+    struct Game {
+        world: WorldHandle,
+        saves: GamePersistence,
         cmd_tx: mpsc::Sender<WorldCommand>,
         world_rx: watch::Receiver<WorldSnapshot>,
         speed_rx: watch::Receiver<SpeedControl>,
     }
 
-    pub(crate) fn game() -> Game {
+    fn game() -> Game {
         let (speed_tx, speed_rx) = watch::channel(SpeedControl::default());
         let (cmd_tx, world_rx) = spawn_on_test_runtime(speed_rx.clone());
         let rates: TickRates =
             serde_json::from_str(r#"{ "pause": 0, "slow": 1, "medium": 2, "fast": 4 }"#)
                 .expect("valid rates");
         Game {
-            world: TickWorldState::new(cmd_tx.clone(), speed_tx, rates),
+            world: WorldHandle::new(cmd_tx.clone(), speed_tx, rates),
             saves: GamePersistence::new(fresh_dir()),
             cmd_tx,
             world_rx,

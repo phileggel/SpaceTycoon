@@ -12,13 +12,13 @@ use std::sync::Arc;
 use std::time::Duration;
 
 use serde_json::Value;
+use spacetycoon_engine::use_cases::tick_world::{load_initial_world, SimSpeed};
 use spacetycoon_lib::use_cases::load_game::api::load_game;
 use spacetycoon_lib::use_cases::save_game::api::{get_save_slot, save_game};
 use spacetycoon_lib::use_cases::tick_world::api::{
     assign_ship_to_line, begin_build, build_ship, end_build, get_world_snapshot, preview_build,
     scrap_ship, set_sim_speed, unassign_ship,
 };
-use spacetycoon_lib::use_cases::tick_world::{self, SimSpeed};
 use tauri::test::MockRuntime;
 use tauri::{App, Listener, Manager};
 
@@ -54,7 +54,7 @@ impl Drop for DataHome {
 /// a file of its own, which cargo runs as its own process.
 fn boot(data_home: &DataHome) -> App<MockRuntime> {
     tauri::async_runtime::set(tokio::runtime::Handle::current());
-    let world = tick_world::load_initial_world().expect("the starting world loads");
+    let world = load_initial_world().expect("the starting world loads");
     let app = tauri::test::mock_app();
     let save_dir = app.path().app_data_dir().expect("the app data folder");
     assert!(
@@ -294,9 +294,7 @@ async fn test_a_whole_game_session_plays_through() {
     );
 
     // The game is saved, goes on, and a load brings the saved moment back, paused.
-    let saved_slot = save_game(app.state(), app.state())
-        .await
-        .expect("the game saves");
+    let saved_slot = save_game(app.state()).await.expect("the game saves");
     assert!(saved_slot.can_load);
     let saved_at = serde_json::to_value(saved_slot).expect("the slot serializes")["state"]["tick"]
         .as_u64()
@@ -305,9 +303,7 @@ async fn test_a_whole_game_session_plays_through() {
         tick(world) >= saved_at + 20
     })
     .await;
-    let loaded = load_game(app.state(), app.state())
-        .await
-        .expect("the save loads");
+    let loaded = load_game(app.state()).await.expect("the save loads");
     assert_eq!(loaded.speed, SimSpeed::Pause);
     let restored = world(&app).await;
     assert_eq!(

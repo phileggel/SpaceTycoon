@@ -97,7 +97,7 @@ enum ShipActivity {
     InTransit { from_name: String, to_name: String, progress_ticks: Tick, duration_ticks: Tick },
 }
 
-// A line as the lines panel shows it: the `Line` fields, flattened, plus the
+// A line as the lines tab shows it: the `Line` fields, flattened, plus the
 // names of the ships running it, in fleet order (LIN-019).
 struct LineCard {
     ..Line,

@@ -136,7 +136,7 @@ not author Lines.
 
 ---
 
-### UX behavior (060–069)
+### UX behavior (060–079)
 
 **LIN-060 — Each Line shows its legs and the ships running it (frontend)**: A Line is presented with its display name, the number of legs it reports (LIN-054) and the ships running it (LIN-019), or a note that no ship runs it. A Line carries no assign control: assignment starts from a ship (LIN-018).
 
@@ -149,6 +149,18 @@ not author Lines.
 **LIN-064 — A ship that is to park on arrival says so (frontend)**: A ship reported as to park on arrival (LIN-047) shows that notice where its unassign control was. The frontend shows that report and does not work it out from the ship's activity.
 
 **LIN-065 — A Line shows what it needs (frontend)**: A Line shows the capabilities it reports needing (LIN-056), named from the interface's translations; a Line that needs none shows none. The frontend shows that report and works out none of it from the Line's legs.
+
+**LIN-066 — The main view fits the window (frontend)**: The window cannot be made smaller than 1200 by 640. From that size up, the main view is a bar across the top, the map under it and a side panel at the right of the map, which fill the window exactly: the page never scrolls. The map takes all the room the bar and the panel leave. What is too long for the panel scrolls inside it, and nothing in it scrolls sideways. Before the first world is reported, a loading note stands in place of the map — or the rejection (LIN-069) when the world could not be asked for — and the panel is not shown.
+
+**LIN-067 — The side panel shows the fleet, the market or the lines (frontend)**: The side panel has three tabs — the fleet, the market, the lines — and shows the one selected, from the mouse or the keyboard. The fleet is selected when the game opens; only the player changes the tab after that.
+
+**LIN-068 — A ship's action keeps its place (frontend)**: The control that unassigns a ship, the notice that takes its place (LIN-064), the control that scraps it (SHB-063) and the confirmation it asks for are at the top right of the ship's row, whatever the length of what the row says.
+
+**LIN-069 — A rejection is shown over the map (frontend)**: The main view's alert (LIN-018, LIN-045, SAV-062) is shown at the top of the map, under every tab, and moves nothing.
+
+**LIN-070 — Changing tab keeps what was begun (frontend)**: A scrap waiting for its confirmation still waits for it when the player comes back to the fleet, and a tab is found scrolled where it was left.
+
+**LIN-071 — The build control stays in sight (frontend)**: The control that opens the build view (SHB-060) is at the foot of the side panel under every tab, and hides nothing of the panel.
 
 ---
 
@@ -185,19 +197,22 @@ control, or a notice that it is to park on arrival.
 
 ### Main Component
 
-The fleet panel, where each ship is a card. An idle ship's card carries
+A bar across the top of the window — the title, what the save slot holds, the credits,
+the tick, the speeds, Save and Load —, the map under it, and at its right a side panel
+with the tabs Fleet, Market and Lines (LIN-066, LIN-067). In the fleet tab each ship is a row, its
+action at the top right (LIN-068). An idle ship's row carries
 an "Assign to a line" row: one button per Line, named after the Line,
 disabled with its reason underneath when the ship cannot take it. A ship
 running a Line shows that Line, its live status (current leg, dwell vs
 transit) and an unassign button; once unassigned in transit, a notice that
-it is to park on arrival takes the button's place (LIN-064). The lines panel lists each Line with its
+it is to park on arrival takes the button's place (LIN-064). The lines tab lists each Line with its
 number of legs, the capabilities it needs (LIN-065) and the ships running it.
 
 ### States
 
 - **Empty**: a ship idle and unassigned — every Line it may take offers an enabled assign button; the others are disabled with a reason.
-- **Loading / running**: a ship assigned — its card shows its position in the cycle and offers no Line; the Line lists it among its ships.
-- **To park**: a ship unassigned in transit — its card keeps its Line and its progress, and shows that it is to park on arrival where the unassign control was.
+- **Loading / running**: a ship assigned — its row shows its position in the cycle and offers no Line; the Line lists it among its ships.
+- **To park**: a ship unassigned in transit — its row keeps its Line and its progress, and shows that it is to park on arrival where the unassign control was.
 - **Error**: a rejected assign or unassign surfaces the specific reason (wrong location, missing capabilities, ship busy, or not assigned).
 - **Success**: assignment starts the shuttle visibly; each arrival ticks the credits up by the journey reward.
 

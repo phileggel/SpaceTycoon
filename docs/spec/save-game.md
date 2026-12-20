@@ -91,7 +91,7 @@ What the view is told about the slot.
 
 ### UX behavior (060–069)
 
-**SAV-060 — The main view offers save and load (frontend)**: The main view carries a save control and a load control, and a line that says what the slot holds as reported (SAV-030).
+**SAV-060 — The main view offers save and load (frontend)**: The main view carries a save control and a load control, and a line that says what the slot holds as reported (SAV-030). They are in the bar of the main view (LIN-066), where asking for a confirmation (SAV-061) moves nothing else in the bar: the confirmation takes the place of the load control, and the line, however long, the free room at its left, inside the bar.
 
 **SAV-061 — A load is confirmed before it is asked for (frontend)**: The load control first asks for confirmation, and the line says what the load replaces the running game with: the game saved at the reported tick, or the saved game when no tick is reported. The load is asked for only on confirmation; cancelling asks for nothing.
 
@@ -136,11 +136,11 @@ Load:  player → load → confirm → version checked → saved game read → w
 
 ### Entry Point
 
-The main view's header, beside the speed control.
+The bar of the main view, beside the speed control.
 
 ### Main Component
 
-A group of two buttons, Save and Load, and one line under the header that says
+A group of two buttons, Save and Load, and one line beside them that says
 what the slot holds.
 
 ### States

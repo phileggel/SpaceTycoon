@@ -2748,7 +2748,7 @@ mod tests {
                     },
                 ) if body_id == "earth-station" => {
                     assert_eq!(body_name, "Earth Space Station");
-                    assert_eq!(route_name, "Station -> Earth");
+                    assert_eq!(route_name, "Station → Earth");
                     seen_loading = true;
                 }
                 (

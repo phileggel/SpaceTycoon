@@ -81,7 +81,8 @@ are the record.
 ## 4. Reviewers and the triage policy
 
 Reviewers run **locally**, before the pull request, and again on the fixes until no 🔴
-remains. The lanes follow the paths the branch touches:
+remains. `pre-push` refuses a branch's first push while a lane it owes has no report
+(`scripts/reviews-ran.py`). The lanes follow the paths the branch touches:
 
 | The branch touches                                                 | Run                                   |
 | ------------------------------------------------------------------ | ------------------------------------- |

@@ -37,10 +37,11 @@ HAS_REFS=false
 # measured against what the remote already has — or against origin/main for a
 # branch the remote does not know yet.
 DOCS_ONLY=true
-# _local_ref / _remote_ref are placeholders for the rest of the stdin format.
-# The underscore prefix tells shellcheck the unused-ness is intentional
-# (SC2034).
-while read -r _local_ref local_sha _remote_ref remote_sha; do
+# REVIEWED turns false when a branch the remote does not hold yet changes code a
+# reviewer has not read (scripts/reviews-ran.py).
+REVIEWED=true
+# The remote name says it is a branch: the local one is `HEAD` for `git push origin HEAD`.
+while read -r local_ref local_sha remote_ref remote_sha; do
     HAS_REFS=true
     if [[ "$local_sha" =~ ^0+$ ]]; then
         continue
@@ -49,6 +50,10 @@ while read -r _local_ref local_sha _remote_ref remote_sha; do
     base="$remote_sha"
     if [[ "$base" =~ ^0+$ ]]; then
         base="origin/main"
+        if [[ "$remote_ref" == refs/heads/* ]] &&
+            ! python3 "$PROJECT_ROOT/scripts/reviews-ran.py" "$local_ref" "$local_sha"; then
+            REVIEWED=false
+        fi
     fi
     if ! python3 "$PROJECT_ROOT/scripts/docs-only.py" "$base" "$local_sha"; then
         DOCS_ONLY=false
@@ -58,6 +63,11 @@ done
 if [[ "$HAS_REFS" == true && "$DELETE_ONLY" == true ]]; then
     echo -e "${BLUE}ℹ  Delete-only push — skipping quality check.${NC}"
     exit 0
+fi
+
+if [[ "$REVIEWED" == false ]]; then
+    echo -e "${RED}❌ Push blocked! The reviews run before the first push.${NC}"
+    exit 1
 fi
 
 if [ ! -f "$CHECK_SCRIPT" ]; then

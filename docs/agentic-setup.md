@@ -78,6 +78,8 @@ Written to read the same in every repository that works this way.
   the push hook and CI. Never: calls a range it cannot read docs-only.
 - `scripts/patch-coverage.py` — the changed lines of the branch no test reaches in
   full, and their share beside the project's. Never: runs the tests, nor trusts a stale report.
+- `scripts/reviews-ran.py` — refuses a branch's first push while a reviewer its changes
+  owe has no report made on it. Never: runs a reviewer, nor reads what one found.
 - `scripts/review-path.sh` — where a reviewer writes its report. Never: writes it.
 - `scripts/merge.py` — rebases a branch whose checks are all green, merges it and
   deletes it; a pull request whose fixups it folded gets a comment naming the landed
@@ -93,7 +95,7 @@ Written to read the same in every repository that works this way.
   checks. Never: tests.
 - `.githooks/commit-msg` — refuses a title outside the commit format or an attribution
   line. Never: rewrites the message.
-- `.githooks/pre-push` — the full checks of the tree being pushed: tests, build, lint;
+- `.githooks/pre-push` — the reviews of a branch's first push, then the full checks of the tree being pushed: tests, build, lint;
   the format checks when the push changes Markdown only. Never: skipped for a push that
   carries commits.
 - `.githooks/pre-merge-commit` — refuses a merge commit, so history stays linear.

@@ -44,7 +44,8 @@ Deliberately light: this is an early game. A check is added when a failure has s
 need for it, not before.
 
 - **Git hooks** — `commit-msg` (conventional title), `pre-commit` (lint and format),
-  `pre-push` (the full suite: tests, build, lint, types).
+  `pre-push` (the reviews of a branch's first push have run, then the full suite: tests,
+  build, lint, types).
 - **CI on every pull request** (`.github/workflows/quality.yml`) — commit hygiene, then
   the shared Quality workflow of `phileggel/tauri-ci` (frontend, backend with coverage,
   E2E, the Linux build), which runs the justfile's `ci-*` recipes. A pull request that

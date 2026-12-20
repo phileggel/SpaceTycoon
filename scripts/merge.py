@@ -26,6 +26,7 @@ from __future__ import annotations
 import argparse
 import json
 import os
+import re
 import subprocess
 import sys
 from pathlib import Path
@@ -84,11 +85,34 @@ def _started(check: dict) -> str:
     return "9999" if not started or started.startswith("0001-") else started
 
 
+def _run_id(check: dict) -> str | None:
+    """The workflow run a check belongs to, read from its link; None for a status."""
+    found = re.search(r"/actions/runs/(\d+)", check.get("detailsUrl") or "")
+    return found[1] if found else None
+
+
+def _in_cancelled_run(check: dict, checks: list[dict]) -> bool:
+    """Cancelled itself, or failed in a run that was: a job that sums up the others runs
+    even then, and reads their cancellation as a failure (#100)."""
+    if check.get("conclusion") == "CANCELLED":
+        return True
+    run = _run_id(check)
+    return (
+        check.get("conclusion") == "FAILURE"
+        and run is not None
+        and any(
+            other.get("conclusion") == "CANCELLED" and _run_id(other) == run
+            for other in checks
+        )
+    )
+
+
 def _superseded(check: dict, checks: list[dict]) -> bool:
-    """A cancelled run with a newer run of the same check: a pull request run again on
-    the same commit (its body edited) cancels the run already going, and the newer run
-    is the one that counts (DEBT-055). A failure is never superseded."""
-    return check.get("conclusion") == "CANCELLED" and any(
+    """A check of a cancelled run with a newer run of the same check: a pull request run
+    again on the same commit (its body edited) cancels the run already going, and the
+    newer run is the one that counts (DEBT-055). A failure in a run that went to its end
+    is never superseded."""
+    return _in_cancelled_run(check, checks) and any(
         other is not check
         and _check_key(other) == _check_key(check)
         and _started(other) > _started(check)
@@ -97,7 +121,7 @@ def _superseded(check: dict, checks: list[dict]) -> bool:
 
 
 def failing_checks(checks: list[dict]) -> list[str]:
-    """The names of the checks that did not pass, superseded cancelled runs aside."""
+    """The names of the checks that did not pass, superseded runs aside."""
     return sorted(
         c.get("name") or c.get("context") or "?"
         for c in checks

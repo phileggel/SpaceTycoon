@@ -31,16 +31,9 @@ V0 has no orbital mechanics — bodies are static.
 
 ## Palette tokens
 
-Visual fields use palette tokens, never hex codes. Locked palette:
-
-| Token      | Hex       | Use                       |
-| ---------- | --------- | ------------------------- |
-| `"deep"`   | `#0A1628` | Background, planets       |
-| `"accent"` | `#FF8C42` | Highlight, moon, UI focus |
-
-Source of truth for the hex values: `src/ui/theme.ts`. Adding a token
-means adding it in three places: `theme.ts`, this table, and any
-JSON schema that accepts the new token.
+Visual fields use palette tokens, never hex codes. The tokens, their hex values
+and their roles: `docs/asset-pipeline.md` § Palette. A new token is added there,
+in `styles/index.css` and `theme.ts`, and in any JSON schema that accepts it.
 
 ---
 

@@ -313,9 +313,8 @@ src/
   real runtime (locale switch, Tauri plugin) lands later.
 - **`infra/logger.ts`** — `logger.info` etc. with `console.*` sink
   (replaces direct `console.log` per F15).
-- **`ui/theme.ts`** — exports `palette.deep` / `palette.accent` hex
-  constants; mirrors the `@theme` tokens in `styles/index.css` for
-  any code that can't read CSS vars (future PixiJS shaders).
+- **`ui/theme.ts`** — exports `palette`, one hex constant per role; mirrors the `@theme` tokens in `styles/index.css` for
+  any code that can't read CSS vars (the PixiJS map).
 
 ### FE dependencies
 
@@ -445,7 +444,8 @@ integration tests cover the commands.
 ### Art — vector-first duotone
 
 Lucide and game-icons for icons, one procedural shader for every celestial body, the
-palette `deep #0A1628` + `accent #FF8C42`. The what and the how are in
+one role per colour: orange `#FF8C42` on navy `#0A1628` for the main action and the
+selection, and a colour each for gains, losses and the states of a ship. The what and the how are in
 [`docs/asset-pipeline.md`](docs/asset-pipeline.md).
 
 ---

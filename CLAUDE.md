@@ -85,8 +85,9 @@ gained. What is still owed is filed as a `task` issue.
   sourcing.
 - **Persistence** — `serde_json` snapshots for save state, JSON files in `assets/data/`
   for static reference data. **No SQLite.**
-- **Art** — vector-first duotone (Lucide + game-icons + procedural shaders). Palette:
-  `deep #0A1628` + `accent #FF8C42`. Operating manual in `docs/asset-pipeline.md`.
+- **Art** — vector-first duotone (Lucide + game-icons + procedural shaders). One
+  role per colour (`docs/asset-pipeline.md` § Palette): orange is the main action and
+  the selection, nothing else. Operating manual in `docs/asset-pipeline.md`.
 - **All game logic lives in Rust, and only there** — the interface renders what the
   backend sends and forwards the player's intents; it decides nothing, derives no game
   figure and holds no game state (`docs/frontend-rules.md` F29). **Non-negotiable.**

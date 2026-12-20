@@ -167,6 +167,8 @@ pub struct LineCard {
 pub struct WorldSnapshot {
     pub tick: u64,
     pub credits: Credits,
+    /// Whether the player is in debt (SHB-036).
+    pub in_debt: bool,
     pub bodies: Vec<Body>,
     pub routes: Vec<Route>,
     pub ships: Vec<FleetShip>,
@@ -613,6 +615,7 @@ impl World {
         WorldSnapshot {
             tick: self.tick,
             credits: self.credits,
+            in_debt: self.credits.is_debt(),
             bodies: self.bodies.clone(),
             routes: self.routes.clone(),
             ships: self
@@ -1454,6 +1457,16 @@ mod lin_tests {
         world.advance_tick();
         // engine 20 + payload 5 = 25/tick at age 0.
         assert_eq!(world.credits.value(), -25);
+    }
+
+    // SHB-036: the world says when the player is in debt; zero is not a debt.
+    #[test]
+    fn test_shb_036_the_world_reports_a_debt_below_zero_only() {
+        let mut world = World::from_seed_json(SEED_WITH_LINE).expect("seed must load");
+        for (balance, in_debt) in [(1, false), (0, false), (-1, true)] {
+            world.credits = Credits::new(balance);
+            assert_eq!(world.snapshot().in_debt, in_debt, "balance {balance}");
+        }
     }
 
     // SHB-035: both blocks age one tick per tick.

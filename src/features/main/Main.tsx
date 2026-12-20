@@ -1,6 +1,6 @@
 import { BuildView } from "@/features/shipyard";
 import { SpaceCanvas } from "@/features/space_view";
-import type { MarketView } from "@/infra/gateway/world";
+import type { FleetShip, MarketView } from "@/infra/gateway/world";
 import { t } from "@/infra/i18n";
 import { capabilityNames } from "@/infra/i18n/capabilities";
 import { logger } from "@/infra/logger";
@@ -21,6 +21,16 @@ import {
   shipStatus,
   useMainState,
 } from "./useMainState";
+
+/**
+ * How each ship state is marked: its colour (docs/asset-pipeline.md § Palette),
+ * and a sign so that the colour never says it alone.
+ */
+const STATE_MARK: Record<FleetShip["activity"]["kind"], { sign: string; colour: string }> = {
+  idle: { sign: "■", colour: "text-idle" },
+  loading: { sign: "◆", colour: "text-loading" },
+  "in-transit": { sign: "▶", colour: "text-transit" },
+};
 
 export function Main() {
   const {
@@ -73,21 +83,24 @@ export function Main() {
     <section className="mx-auto flex w-full max-w-5xl flex-col gap-6 px-6 py-8">
       <header className="flex flex-wrap items-end justify-between gap-4 border-b border-white/10 pb-5">
         <div>
-          <p className="text-sm font-semibold uppercase tracking-wide text-accent">
+          <p className="text-sm font-semibold uppercase tracking-wide text-slate-400">
             {t("shell.app.subtitle")}
           </p>
           <h1 className="mt-1 text-3xl font-bold">{t("shell.app.title")}</h1>
         </div>
         <div className="flex items-stretch gap-3">
-          <div className="rounded border border-accent/40 px-4 py-2 text-right">
+          <div className="rounded border border-white/20 px-4 py-2 text-right">
             <p className="text-xs uppercase text-slate-400">{t("main.credits.label")}</p>
-            <p id="main-credits" className="text-2xl font-bold text-accent">
+            <p
+              id="main-credits"
+              className={`text-2xl font-bold ${world?.in_debt ? "text-loss" : "text-slate-100"}`}
+            >
               {world ? formatCredits(world.credits) : "-"}
             </p>
           </div>
-          <div className="rounded border border-accent/40 px-4 py-2 text-right">
+          <div className="rounded border border-white/20 px-4 py-2 text-right">
             <p className="text-xs uppercase text-slate-400">{t("main.tick.label")}</p>
-            <p id="main-tick" className="text-2xl font-bold text-accent">
+            <p id="main-tick" className="text-2xl font-bold text-slate-100">
               {world?.tick ?? "-"}
             </p>
           </div>
@@ -140,10 +153,7 @@ export function Main() {
       )}
 
       {failure && (
-        <p
-          role="alert"
-          className="border border-red-400/60 bg-red-950/40 px-4 py-3 text-sm text-red-100"
-        >
+        <p role="alert" className="border border-loss/60 bg-loss/10 px-4 py-3 text-sm text-loss">
           {t(failure.key, failure.params)}
         </p>
       )}
@@ -174,7 +184,7 @@ export function Main() {
                               key={capability}
                               id={`main-ship-capability-${ship.id}-${capability}`}
                               data-testid={`main-ship-capability-${ship.id}-${capability}`}
-                              className="ml-2 border border-accent/40 px-2 py-0.5 text-xs font-mono uppercase text-accent"
+                              className="ml-2 border border-white/20 px-2 py-0.5 text-xs font-mono uppercase text-slate-300"
                             >
                               {capabilityNames([capability])}
                             </span>
@@ -182,19 +192,19 @@ export function Main() {
                         </h3>
                         <dl className="mt-2 grid gap-x-6 gap-y-1 text-sm text-slate-300 sm:grid-cols-3">
                           <div>
-                            <dt className="text-xs uppercase text-slate-500">
+                            <dt className="text-xs uppercase text-slate-400">
                               {t("main.ship.engine")}
                             </dt>
                             <dd>{shipEngineLabel(ship)}</dd>
                           </div>
                           <div>
-                            <dt className="text-xs uppercase text-slate-500">
+                            <dt className="text-xs uppercase text-slate-400">
                               {t("main.ship.payload")}
                             </dt>
                             <dd>{shipPayloadLabel(ship)}</dd>
                           </div>
                           <div>
-                            <dt className="text-xs uppercase text-slate-500">
+                            <dt className="text-xs uppercase text-slate-400">
                               {t("main.ship.age", { age: ship.engine.age })}
                             </dt>
                             <dd
@@ -202,9 +212,16 @@ export function Main() {
                               className="text-slate-300"
                             >
                               {ship.line_name && (
-                                <span className="text-accent">{ship.line_name} — </span>
+                                <span className="text-slate-100">{ship.line_name} — </span>
                               )}
-                              {shipStatus(ship)}
+                              <span
+                                className={`font-semibold ${STATE_MARK[ship.activity.kind].colour}`}
+                              >
+                                <span aria-hidden="true">
+                                  {STATE_MARK[ship.activity.kind].sign}
+                                </span>{" "}
+                                {shipStatus(ship)}
+                              </span>
                               {ship.cargo_units !== null && (
                                 <span
                                   data-testid={`main-ship-cargo-${ship.id}`}
@@ -226,7 +243,7 @@ export function Main() {
                           <button
                             id={`main-unassign-${ship.id}`}
                             data-testid={`main-unassign-${ship.id}`}
-                            className="border border-white/20 px-4 py-2 font-semibold text-slate-100 disabled:cursor-not-allowed disabled:opacity-50"
+                            className="border border-white/20 px-4 py-2 font-semibold text-slate-100 disabled:cursor-not-allowed disabled:border-white/20 disabled:bg-transparent disabled:text-slate-400"
                             disabled={isBusy}
                             onClick={() => unassign(ship.id)}
                             type="button"
@@ -257,7 +274,7 @@ export function Main() {
                       >
                         <p
                           id={`main-assign-label-${ship.id}`}
-                          className="text-xs uppercase text-slate-500"
+                          className="text-xs uppercase text-slate-400"
                         >
                           {t("main.ship.assign-to")}
                         </p>
@@ -270,7 +287,7 @@ export function Main() {
                               <button
                                 id={`main-assign-${ship.id}-${option.line_id}`}
                                 data-testid={`main-assign-${ship.id}-${option.line_id}`}
-                                className="border border-accent bg-accent px-3 py-1.5 text-sm font-semibold text-deep disabled:cursor-not-allowed disabled:border-white/20 disabled:bg-transparent disabled:text-slate-500"
+                                className="border border-accent bg-accent px-3 py-1.5 text-sm font-semibold text-deep disabled:cursor-not-allowed disabled:border-white/20 disabled:bg-transparent disabled:text-slate-400"
                                 aria-label={t("main.ship.assign-label", {
                                   shipName: ship.name,
                                   lineName: option.line_name,
@@ -290,7 +307,7 @@ export function Main() {
                                 <p
                                   id={`main-blocker-reason-${ship.id}-${option.line_id}`}
                                   data-testid={`main-blocker-reason-${ship.id}-${option.line_id}`}
-                                  className="mt-1 text-xs text-slate-500"
+                                  className="mt-1 text-xs text-slate-400"
                                 >
                                   {t(blockerReason(option.blocker), blockerParams(option.blocker))}
                                 </p>
@@ -313,7 +330,7 @@ export function Main() {
                           <div
                             id={`main-ship-progress-${ship.id}`}
                             data-testid={`main-ship-progress-${ship.id}`}
-                            className="h-full bg-accent"
+                            className="h-full bg-transit"
                             style={{ width: `${ship.leg_progress_percent}%` }}
                           />
                         </div>
@@ -378,6 +395,7 @@ export function Main() {
               engineCatalog={world.engine_catalog}
               payloadCatalog={world.payload_catalog}
               credits={world.credits}
+              inDebt={world.in_debt}
               onClose={closeBuild}
             />
           )}
@@ -402,7 +420,7 @@ function MarketPanel({ market }: { market: MarketView }) {
         {t("main.market.label", { resource: market.resource_name })}
       </p>
       <table className="mt-3 w-full text-left text-sm" aria-labelledby="main-market-label">
-        <thead className="text-xs uppercase text-slate-500">
+        <thead className="text-xs uppercase text-slate-400">
           <tr>
             <th scope="col" className="pb-2 font-normal">
               {t("main.market.body")}
@@ -428,7 +446,7 @@ function MarketPanel({ market }: { market: MarketView }) {
                 data-testid={`main-market-row-${row.body_id}`}
                 className="border-t border-white/10"
               >
-                <th scope="row" className="py-2 font-semibold text-accent">
+                <th scope="row" className="py-2 font-semibold text-slate-100">
                   {row.body_name}
                 </th>
                 <td className="py-2 text-slate-400">{t(flow.key, flow.params)}</td>
@@ -438,7 +456,7 @@ function MarketPanel({ market }: { market: MarketView }) {
                   {trend && (
                     <span
                       data-testid={`main-market-trend-${row.body_id}`}
-                      className="ml-1 text-accent"
+                      className="ml-1 text-slate-400"
                       role="img"
                       aria-label={t(trend.labelKey)}
                     >
@@ -453,7 +471,10 @@ function MarketPanel({ market }: { market: MarketView }) {
       </table>
       {delivery && (
         <p data-testid="main-market-delivery" className="mt-3 text-xs text-slate-400">
-          {t(delivery.key, delivery.params)}
+          {t(delivery.key, delivery.params)}{" "}
+          <span className="font-semibold text-gain">
+            {t("main.market.delivery-earned", delivery.params)}
+          </span>
         </p>
       )}
     </section>
@@ -481,7 +502,7 @@ function SaveControl({
   onLoad: () => void;
 }) {
   const button =
-    "px-3 py-2 text-sm font-semibold text-slate-300 hover:bg-white/10 disabled:cursor-not-allowed disabled:text-slate-600";
+    "px-3 py-2 text-sm font-semibold text-slate-300 hover:bg-white/10 disabled:cursor-not-allowed disabled:text-slate-400";
   // Keyboard focus follows the swap between Load and its confirmation: the
   // button that had it is unmounted each time.
   const loadButton = useRef<HTMLButtonElement>(null);
@@ -524,7 +545,7 @@ function SaveControl({
             ref={confirmButton}
             id="main-load-confirm"
             data-testid="main-load-confirm"
-            className="bg-accent px-3 py-2 text-sm font-semibold text-deep disabled:cursor-not-allowed disabled:opacity-50"
+            className="bg-accent px-3 py-2 text-sm font-semibold text-deep disabled:cursor-not-allowed disabled:border-white/20 disabled:bg-transparent disabled:text-slate-400"
             aria-describedby="main-save-status"
             disabled={isBusy}
             onClick={() => {
@@ -582,7 +603,7 @@ function ScrapControl({
       <button
         id={`main-scrap-${shipId}`}
         data-testid={`main-scrap-${shipId}`}
-        className="border border-white/20 px-4 py-2 font-semibold text-slate-300 disabled:cursor-not-allowed disabled:opacity-50"
+        className="border border-white/20 px-4 py-2 font-semibold text-slate-300 disabled:cursor-not-allowed disabled:border-white/20 disabled:bg-transparent disabled:text-slate-400"
         disabled={isBusy}
         onClick={() => setConfirming(true)}
         type="button"
@@ -597,7 +618,7 @@ function ScrapControl({
       <button
         id={`main-scrap-confirm-${shipId}`}
         data-testid={`main-scrap-confirm-${shipId}`}
-        className="border border-red-400/60 bg-red-950/40 px-4 py-2 font-semibold text-red-100 disabled:cursor-not-allowed disabled:opacity-50"
+        className="border border-loss/60 bg-loss/10 px-4 py-2 font-semibold text-loss disabled:cursor-not-allowed disabled:border-white/20 disabled:bg-transparent disabled:text-slate-400"
         disabled={isBusy}
         onClick={() => {
           onScrap(shipId);

@@ -149,6 +149,7 @@ struct Delivery {
 struct WorldSnapshot {
     tick: Tick,
     credits: Credits,
+    in_debt: bool,                         // SHB-036
     bodies: Vec<Body>,
     routes: Vec<Route>,
     ships: Vec<FleetShip>,
@@ -184,3 +185,4 @@ struct WorldSnapshot {
 - 2026-10-11 — `TierTooLow` carries `ship_class` and `required_tier` as `Tier`, in the blocker and in the `assign_ship_to_line` error; the wire strings are unchanged (`"ferry"`, `"lunar"`, …).
 - 2026-10-11 — `FleetShip` gains `parks_on_arrival` (LIN-047): the view says a ship unassigned in transit is to park, where its unassign control was (LIN-064). No command changes.
 - 2026-10-11 — Capabilities replace tiers (TODO-007): the `TierTooLow` blocker and error become `MissingCapabilities { missing }` (LIN-012); `LineCard` gains `requires` (LIN-056); a route carries `requires` in place of `min_tier` (LIN-057). `assign_ship_to_line` keeps its arguments.
+- 2026-12-20 — `WorldSnapshot` gains `in_debt` (SHB-036): the view marks a debt without judging the balance (SHB-071). No command changes.

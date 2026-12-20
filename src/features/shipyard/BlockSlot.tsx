@@ -58,7 +58,7 @@ export function BlockSlot({
         <span className="text-xs font-semibold uppercase tracking-wide text-slate-400">
           {title}
         </span>
-        <span className={selected ? "text-lg font-semibold text-accent" : "text-slate-500"}>
+        <span className={selected ? "text-lg font-semibold text-slate-100" : "text-slate-400"}>
           {selected ? selected.label : emptyLabel}
         </span>
       </button>

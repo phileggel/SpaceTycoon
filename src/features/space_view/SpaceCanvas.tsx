@@ -1,6 +1,7 @@
-import type { Body, Route, WorldSnapshot } from "@/infra/gateway/world";
+import type { Body, FleetShip, Route, WorldSnapshot } from "@/infra/gateway/world";
 import { t } from "@/infra/i18n";
 import { logger } from "@/infra/logger";
+import { palette } from "@/ui/theme";
 import { Application, extend, useApplication, useTick } from "@pixi/react";
 import { Container, Graphics, Text, type Ticker } from "pixi.js";
 import { useCallback, useEffect, useLayoutEffect, useReducer, useRef, useState } from "react";
@@ -10,10 +11,14 @@ import { type Camera, type Point, bodyLayout, viewport } from "./layout";
 // Register the Pixi classes used as JSX elements (`<pixiContainer>`, …).
 extend({ Container, Graphics, Text });
 
-const DEEP = 0x0a1628;
-const ACCENT = 0xff8c42;
+// Bodies and their names carry no role, so no colour of the palette.
+const NEUTRAL = "#cbd5e1";
 const ROUTE = 0x1e3a5f;
-const LABEL = "#cbd5e1";
+const STATE_COLOUR: Record<FleetShip["activity"]["kind"], string> = {
+  idle: palette.idle,
+  loading: palette.loading,
+  "in-transit": palette.transit,
+};
 
 /**
  * The space map (ENG-025): bodies, routes, and ships drawn on a PixiJS canvas.
@@ -41,7 +46,7 @@ export function SpaceCanvas({
       aria-label={t("space_view.canvas.label")}
       className="h-[420px] w-full overflow-hidden border border-white/10 bg-deep"
     >
-      <Application resizeTo={host} background={DEEP} antialias>
+      <Application resizeTo={host} background={palette.deep} antialias>
         <Scene world={world} tickPeriodMs={tickPeriodMs} />
       </Application>
     </div>
@@ -83,6 +88,7 @@ function Scene({ world, tickPeriodMs }: { world: WorldSnapshot; tickPeriodMs: nu
         <ShipMarker
           key={ship.id}
           place={ship.position}
+          colour={STATE_COLOUR[ship.activity.kind]}
           periodMs={tickPeriodMs ?? knownPeriodMs}
           toView={toView}
         />
@@ -113,8 +119,8 @@ function BodyNode({ body, pos }: { body: Body; pos: Point }) {
       <pixiGraphics
         draw={(g) => {
           g.clear();
-          g.circle(cx, cy, 18).fill({ color: DEEP });
-          g.circle(cx, cy, 18).stroke({ width: 3, color: ACCENT });
+          g.circle(cx, cy, 18).fill({ color: palette.deep });
+          g.circle(cx, cy, 18).stroke({ width: 3, color: NEUTRAL });
         }}
       />
       <pixiText
@@ -122,7 +128,7 @@ function BodyNode({ body, pos }: { body: Body; pos: Point }) {
         x={cx}
         y={cy + 32}
         anchor={0.5}
-        style={{ fill: LABEL, fontSize: 13, fontFamily: "system-ui" }}
+        style={{ fill: NEUTRAL, fontSize: 13, fontFamily: "system-ui" }}
       />
     </pixiContainer>
   );
@@ -131,10 +137,12 @@ function BodyNode({ body, pos }: { body: Body; pos: Point }) {
 /** A ship's marker, gliding from one reported place to the next (ENG-026). */
 function ShipMarker({
   place,
+  colour,
   periodMs,
   toView,
 }: {
   place: Body["position"];
+  colour: string;
   periodMs: number | null;
   toView: Camera;
 }) {
@@ -170,7 +178,7 @@ function ShipMarker({
       <pixiGraphics
         draw={(g) => {
           g.clear();
-          g.circle(0, 0, 7).fill({ color: ACCENT });
+          g.circle(0, 0, 7).fill({ color: colour });
           g.circle(0, 0, 7).stroke({ width: 2, color: 0xffffff });
         }}
       />

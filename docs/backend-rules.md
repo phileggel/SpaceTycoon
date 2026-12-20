@@ -214,6 +214,7 @@ tracing::info!(target: BACKEND, field = value, "message");
 
 - Tests for services and orchestrators (inline #[cfg(test)] in src/) SHOULD mock external dependencies using mockall-generated mocks.
 - Exception: tests for concrete repository implementations MUST use a real database (in-memory or isolated test instance) instead of mocks.
+- A Tauri command MUST be tested through `tauri::test::mock_app()`, which hands it its `State`; a pass-through wrapper is not exempt.
 
 **B35** — Integration tests (tests/ folder) MUST use real database repos. They test cross-layer behavior end-to-end and MUST NOT use mocks.
 

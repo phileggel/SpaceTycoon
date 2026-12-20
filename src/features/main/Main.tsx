@@ -243,7 +243,7 @@ export function Main() {
                           <button
                             id={`main-unassign-${ship.id}`}
                             data-testid={`main-unassign-${ship.id}`}
-                            className="border border-white/20 px-4 py-2 font-semibold text-slate-100 disabled:cursor-not-allowed disabled:opacity-50"
+                            className="border border-white/20 px-4 py-2 font-semibold text-slate-100 disabled:cursor-not-allowed disabled:border-white/20 disabled:bg-transparent disabled:text-slate-400"
                             disabled={isBusy}
                             onClick={() => unassign(ship.id)}
                             type="button"
@@ -395,6 +395,7 @@ export function Main() {
               engineCatalog={world.engine_catalog}
               payloadCatalog={world.payload_catalog}
               credits={world.credits}
+              inDebt={world.in_debt}
               onClose={closeBuild}
             />
           )}
@@ -544,7 +545,7 @@ function SaveControl({
             ref={confirmButton}
             id="main-load-confirm"
             data-testid="main-load-confirm"
-            className="bg-accent px-3 py-2 text-sm font-semibold text-deep disabled:cursor-not-allowed disabled:opacity-50"
+            className="bg-accent px-3 py-2 text-sm font-semibold text-deep disabled:cursor-not-allowed disabled:border-white/20 disabled:bg-transparent disabled:text-slate-400"
             aria-describedby="main-save-status"
             disabled={isBusy}
             onClick={() => {
@@ -602,7 +603,7 @@ function ScrapControl({
       <button
         id={`main-scrap-${shipId}`}
         data-testid={`main-scrap-${shipId}`}
-        className="border border-white/20 px-4 py-2 font-semibold text-slate-300 disabled:cursor-not-allowed disabled:opacity-50"
+        className="border border-white/20 px-4 py-2 font-semibold text-slate-300 disabled:cursor-not-allowed disabled:border-white/20 disabled:bg-transparent disabled:text-slate-400"
         disabled={isBusy}
         onClick={() => setConfirming(true)}
         type="button"
@@ -617,7 +618,7 @@ function ScrapControl({
       <button
         id={`main-scrap-confirm-${shipId}`}
         data-testid={`main-scrap-confirm-${shipId}`}
-        className="border border-loss/60 bg-loss/10 px-4 py-2 font-semibold text-loss disabled:cursor-not-allowed disabled:opacity-50"
+        className="border border-loss/60 bg-loss/10 px-4 py-2 font-semibold text-loss disabled:cursor-not-allowed disabled:border-white/20 disabled:bg-transparent disabled:text-slate-400"
         disabled={isBusy}
         onClick={() => {
           onScrap(shipId);

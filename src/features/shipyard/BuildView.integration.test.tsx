@@ -47,11 +47,31 @@ function renderView(credits: number, onClose = vi.fn()) {
       engineCatalog={[ENGINE]}
       payloadCatalog={[PAYLOAD]}
       credits={credits}
+      inDebt={false}
       onClose={onClose}
     />,
   );
   return onClose;
 }
+
+describe("the builder's balance", () => {
+  it.each([
+    [false, -1, "text-slate-100"],
+    [true, 1, "text-loss"],
+  ])("SHB-071: reported in debt %s, the balance of %i is in %s", (inDebt, credits, colour) => {
+    const { container } = render(
+      <BuildView
+        engineCatalog={[ENGINE]}
+        payloadCatalog={[PAYLOAD]}
+        credits={credits}
+        inDebt={inDebt}
+        onClose={vi.fn()}
+      />,
+    );
+
+    expect(container.querySelector("#build-credits")).toHaveClass(colour);
+  });
+});
 
 // SHB-070: an engine is offered with what it gives, or without any.
 describe("the builder's engine list", () => {
@@ -61,6 +81,7 @@ describe("the builder's engine list", () => {
         engineCatalog={[ENGINE, { ...ENGINE, id: "inert", capabilities: [] }]}
         payloadCatalog={[PAYLOAD]}
         credits={0}
+        inDebt={false}
         onClose={vi.fn()}
       />,
     );

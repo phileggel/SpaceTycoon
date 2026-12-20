@@ -11,9 +11,9 @@ import { type Camera, type Point, bodyLayout, viewport } from "./layout";
 // Register the Pixi classes used as JSX elements (`<pixiContainer>`, …).
 extend({ Container, Graphics, Text });
 
-const BODY = "#cbd5e1";
+// Bodies and their names carry no role, so no colour of the palette.
+const NEUTRAL = "#cbd5e1";
 const ROUTE = 0x1e3a5f;
-const LABEL = "#cbd5e1";
 const STATE_COLOUR: Record<FleetShip["activity"]["kind"], string> = {
   idle: palette.idle,
   loading: palette.loading,
@@ -120,7 +120,7 @@ function BodyNode({ body, pos }: { body: Body; pos: Point }) {
         draw={(g) => {
           g.clear();
           g.circle(cx, cy, 18).fill({ color: palette.deep });
-          g.circle(cx, cy, 18).stroke({ width: 3, color: BODY });
+          g.circle(cx, cy, 18).stroke({ width: 3, color: NEUTRAL });
         }}
       />
       <pixiText
@@ -128,7 +128,7 @@ function BodyNode({ body, pos }: { body: Body; pos: Point }) {
         x={cx}
         y={cy + 32}
         anchor={0.5}
-        style={{ fill: LABEL, fontSize: 13, fontFamily: "system-ui" }}
+        style={{ fill: NEUTRAL, fontSize: 13, fontFamily: "system-ui" }}
       />
     </pixiContainer>
   );

@@ -10,6 +10,8 @@ interface BuildViewProps {
   engineCatalog: EngineSpec[];
   payloadCatalog: PayloadSpec[];
   credits: number;
+  /** Whether the world reports the player in debt (SHB-071). */
+  inDebt: boolean;
   /** Return to the standard view and resume the prior speed (cancel or built). */
   onClose: () => void;
 }
@@ -42,7 +44,13 @@ function payloadOption(payload: PayloadSpec): BlockOption {
  * backend-derived characteristics (SHB-017) fill in, then Build when affordable
  * (SHB-061) or Cancel. Both exits report the build was left (SHB-066) via `onClose`.
  */
-export function BuildView({ engineCatalog, payloadCatalog, credits, onClose }: BuildViewProps) {
+export function BuildView({
+  engineCatalog,
+  payloadCatalog,
+  credits,
+  inDebt,
+  onClose,
+}: BuildViewProps) {
   const {
     engineId,
     payloadId,
@@ -84,7 +92,12 @@ export function BuildView({ engineCatalog, payloadCatalog, credits, onClose }: B
         <h1 className="text-3xl font-bold">{t("shipyard.builder.title")}</h1>
         <div className="rounded border border-white/20 px-4 py-2 text-right">
           <p className="text-xs uppercase text-slate-400">{t("main.credits.label")}</p>
-          <p className="text-2xl font-bold text-slate-100">{formatCredits(credits)}</p>
+          <p
+            id="build-credits"
+            className={`text-2xl font-bold ${inDebt ? "text-loss" : "text-slate-100"}`}
+          >
+            {formatCredits(credits)}
+          </p>
         </div>
       </header>
 

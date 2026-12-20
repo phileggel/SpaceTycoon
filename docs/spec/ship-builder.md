@@ -188,7 +188,7 @@ freight.
 
 **SHB-070 — The builder says what each engine gives (frontend)**: In the build view each engine is offered with the capabilities it reports giving (SHB-019), named from the interface's translations; an engine that gives none is offered without any.
 
-**SHB-071 — A debt is marked (frontend)**: While the world reports the player in debt (SHB-036), the balance in the main view is shown in the colour of a loss. The frontend shows that verdict and does not judge it from the amount.
+**SHB-071 — A debt is marked (frontend)**: While the world reports the player in debt (SHB-036), the balance is shown in the colour of a loss (`docs/asset-pipeline.md` § Palette) in the main view and in the build view. The frontend shows that verdict and does not judge it from the amount.
 
 ---
 

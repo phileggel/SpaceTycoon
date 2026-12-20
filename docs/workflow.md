@@ -17,6 +17,11 @@ The board is [SpaceTycoon](https://github.com/users/phileggel/projects/8).
 
 - **Filing** — `/flow:backlog`, then the issue from its form, as the method's § 2 says.
   No local skill does it.
+- **Priority** — one label on every `bug`, `feature` and `task`, set when it is filed; a
+  `flow` issue has none (the method says when it enters). `P1` an important bug: it spoils
+  the game or loses progress; `P2` a feature, or any other bug; `P3` a task where something
+  can go wrong (security, data, robustness, decided tooling); `P4` refactoring, drift and
+  cleanup. It decides what enters a batch, not the order inside it.
 - **In progress** — GitHub does not set it: the agent does, when the issue's branch exists.
 - **The end of a batch** — no script runs it here: the agent tags `batch/<date>` on `main`,
   pushes the tag, opens the batch's `batch-audit` issue, then runs `/flow:flow-audit`.

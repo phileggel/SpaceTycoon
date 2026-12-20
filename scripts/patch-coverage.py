@@ -5,7 +5,8 @@
 
 Reads the commits of the branch (`origin/main...HEAD`) against the lcov reports of
 `just coverage-fe` and `just coverage-be`, lists the changed lines not hit, and prints
-the share that is hit beside the project's. Only the report of a side the branch
+the share that is hit beside the project's. As for Codecov, a line run by a test that
+leaves one of its branches untaken is not hit. Only the report of a side the branch
 changes is required; the project's figure is that of the reports there are.
 
 Exit 0 when the branch covers at least the project's share, or changes no line a report
@@ -55,18 +56,31 @@ def changed_lines(diff: str) -> Lines:
 
 
 def read_lcov(text: str, root: Path) -> Hits:
-    """The hits of each measured line, by path from the root of the repository."""
+    """The hits of each measured line, by path from the root of the repository: none for
+    a line with a branch no test takes."""
     hits: Hits = {}
     current: dict[int, int] = {}
+    # The times each branch was taken, by file then by line, block and branch.
+    taken: dict[str, dict[tuple[str, ...], int]] = {}
+    branches: dict[tuple[str, ...], int] = {}
     for line in text.splitlines():
         if line.startswith("SF:"):
             path = Path(line[3:])
             if path.is_absolute() and path.is_relative_to(root):
                 path = path.relative_to(root)
             current = hits.setdefault(path.as_posix(), {})
+            branches = taken.setdefault(path.as_posix(), {})
         elif line.startswith("DA:"):
             number, count = line[3:].split(",")[:2]
             current[int(number)] = max(current.get(int(number), 0), int(count))
+        elif line.startswith("BRDA:"):
+            *branch, count = line[5:].split(",")
+            times = 0 if count == "-" else int(count)
+            branches[tuple(branch)] = max(branches.get(tuple(branch), 0), times)
+    for path, in_file in taken.items():
+        for (number, *_), times in in_file.items():
+            if times == 0 and int(number) in hits[path]:
+                hits[path][int(number)] = 0
     return hits
 
 

@@ -66,7 +66,8 @@ empty or every remaining issue waits on the owner.
    test that proves it, findings that changed something, issues filed, screenshots.
 9. **Merge:** `just merge` once every check is green — it refuses otherwise. A fix after
    the first push is a `git commit --fixup <sha>`; `just merge` folds it, so the issue
-   lands on `main` as one commit.
+   lands on `main` as one commit. The next issue may be built locally on a branch not yet
+   merged; it is pushed only once that branch has merged.
 10. **Closure**, in the same pull request: `ARCHITECTURE.md` if a module appeared; the
     spec if a rule changed; what is still owed filed as issues. After the merge, the
     issue is closed: when `just merge` folded or rebased the branch, GitHub does not see

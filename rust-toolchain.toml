@@ -1,5 +1,6 @@
 # The toolchain the CI installs (tauri-ci's setup-rust) and rustup uses here. The
-# coverage (cargo llvm-cov) needs llvm-tools-preview.
+# coverage (cargo llvm-cov) needs llvm-tools-preview. One version, never `stable`: a new
+# Rust then arrives in a pull request of its own, not in an unrelated one.
 [toolchain]
-channel = "stable"
+channel = "1.100.1"
 components = ["rustfmt", "clippy", "llvm-tools-preview"]

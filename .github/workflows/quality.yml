@@ -145,9 +145,8 @@ jobs:
       - name: Install dependencies
         run: npm ci
       - name: Setup Rust
-        uses: dtolnay/rust-toolchain@stable
-        with:
-          components: rustfmt
+        # No argument: the version and the components of rust-toolchain.toml.
+        run: rustup toolchain install
       - name: Format and repository invariants
         # On a code change the shared Frontend job owns these checks (`just
         # ci-frontend`); a Markdown-only change skips it, so they run here.

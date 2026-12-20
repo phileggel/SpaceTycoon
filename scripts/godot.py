@@ -145,14 +145,24 @@ def headless(godot: Path, args: list[str], env: dict[str, str]) -> tuple[int, st
     return done.returncode, done.stdout
 
 
+def import_project(godot: Path, env: dict[str, str]) -> tuple[int, str]:
+    """Import the project's files. On a fresh checkout Godot loads the project font
+    before importing it and aborts: the first import has done the rest, the second
+    one is the one that counts."""
+    code, output = headless(godot, ["--import"], env)
+    if code != 0:
+        code, output = headless(godot, ["--import"], env)
+    return code, output
+
+
 def check(godot: Path, with_tests: bool) -> int:
     """Import the project, then load its scripts and, if asked, run its tests."""
     with tempfile.TemporaryDirectory() as home:
         env = {**os.environ, "XDG_DATA_HOME": home}
         # The import also registers the bridge's classes, which the scripts name. Its
-        # complaints do not count: a first one asks for files it has yet to import, and
-        # a script that does not load is reported again by the run.
-        code, output = headless(godot, ["--import"], env)
+        # complaints do not count: a script that does not load is reported again by
+        # the run.
+        code, output = import_project(godot, env)
         if code == 0:
             asked = [] if with_tests else ["--", "types"]
             code, output = headless(godot, ["--script", "res://tests/run.gd", *asked], env)
@@ -170,7 +180,7 @@ def package(godot: Path, data: Path) -> int:
     PACKAGE.parent.mkdir(parents=True)
     env = {**os.environ, "XDG_DATA_HOME": str(data)}
     # Unlike the checks', this import counts: what it could not import, nothing ships.
-    code, output = headless(godot, ["--import"], env)
+    code, output = import_project(godot, env)
     if code == 0:
         code, exported = headless(godot, ["--export-release", "Linux", str(PACKAGE)], env)
         output += exported

@@ -133,6 +133,26 @@ class Headless(unittest.TestCase):
         self.assertIn("did not end", output)
 
 
+class Import(unittest.TestCase):
+    def godot(self, script: str) -> Path:
+        folder = Path(tempfile.mkdtemp())
+        self.addCleanup(lambda: shutil.rmtree(folder))
+        binary = folder / "godot"
+        binary.write_text(f"#!/bin/sh\n{script}\n")
+        binary.chmod(0o755)
+        return binary
+
+    def test_a_first_import_that_aborts_is_run_again(self):
+        mark = Path(tempfile.mkdtemp()) / "imported"
+        self.addCleanup(lambda: shutil.rmtree(mark.parent))
+        aborts_once = f'[ -e {mark} ] && echo second && exit 0; touch {mark}; echo "ERROR: font"; exit 134'
+        self.assertEqual(godot.import_project(self.godot(aborts_once), {}), (0, "second\n"))
+
+    def test_an_import_that_always_fails_is_a_failure(self):
+        code, _ = godot.import_project(self.godot("exit 1"), {})
+        self.assertEqual(code, 1)
+
+
 class Output(unittest.TestCase):
     def test_what_broke_is_seen_though_godot_exits_0(self):
         output = "ok   test_a\nSCRIPT ERROR: Parse Error: x\n   ERROR: y\nno ERROR: here\n"

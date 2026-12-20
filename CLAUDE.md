@@ -111,7 +111,7 @@ recorded there.
 | Where does this code live (target)? | `docs/repo-layout.md`                 |
 | What is each entity?                | `docs/codex/`                         |
 | What are the business rules?        | `docs/spec/` (+ `docs/spec-index.md`) |
-| What is the story, and its world?   | `docs/story/`                         |
+| What is the story, and its world?   | `SpaceTycoon-story` (private)         |
 | What is on the wire?                | `docs/contracts/`                     |
 | What is each skill and script for?  | `docs/agentic-setup.md`               |
 | How do I make a sprite?             | `docs/asset-pipeline.md`              |
@@ -162,3 +162,5 @@ recorded there.
 - **Lints** — Oxlint + Biome (frontend), Clippy + rustfmt (backend), `tsc --noEmit`. All
   must pass.
 - **Documentation language** — English.
+- **No spoilers** — this repository is public: issues, commits, pull requests, documents and
+  sample data speak of the story's mechanics only, never of what happens in it.

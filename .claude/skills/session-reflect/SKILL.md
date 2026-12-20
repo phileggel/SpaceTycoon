@@ -1,6 +1,6 @@
 ---
 name: session-reflect
-description: End-of-session maintenance — audits recent work (git log, memory-file mtimes, CLAUDE.md diff) for rules earned, contradicted, or now surplus, then proposes promote / remember / trim / skip decisions for CLAUDE.md. Output-only — the user confirms each and the main agent applies. Trigger when wrapping up a session ("done for today", "/exit") or after a notable stretch of changes; not for start-of-session triage — use /plan-queue for that.
+description: End-of-session maintenance — audits recent work (git log, memory-file mtimes, CLAUDE.md diff) for rules earned, contradicted, or now surplus, then proposes promote / remember / trim / skip decisions for CLAUDE.md. Output-only — the user confirms each and the main agent applies. Trigger when wrapping up a session ("done for today", "/exit") or after a notable stretch of changes; not for start-of-session triage — use /flow:plan-batch for that.
 tools: Bash, Read, Grep
 ---
 
@@ -35,7 +35,7 @@ This skill is designed to survive an in-session `/compact`. After a compact, Cla
 1. `git log --since="1 day ago"` and `git log main..HEAD` — commits authored this session (never lost).
 2. `ls -lt {memory_dir}/feedback_*.md` — memory entries added/updated (file mtimes reveal session activity). Skip if the project has no auto-memory directory.
 3. `git diff main..HEAD CLAUDE.md` — rules already added/changed this session.
-4. `docs/work/debt/` entries dated today — tech-debt filed (if the project tracks tech debt there).
+4. The `task` issues filed today.
 5. Conversation context (verbatim quotes, reviewer texture) — **supplement only**, not required.
 
 Throughout, `main` stands for your repo's default branch — substitute if it differs (`master`, `trunk`, …).
@@ -67,7 +67,7 @@ ls -lt {memory_dir}/ 2>/dev/null | head -10
 ```
 
 ```bash
-grep -l "^# {today}" docs/work/debt/
+gh issue list --label task --state all --search "created:{today}"
 ```
 
 From the conversation (supplement only): user preferences expressed verbatim ("I will NEVER…", "from now on…", "always…", "stop doing…"), reviewer findings applied vs rejected, repeated decisions across multiple tasks.
@@ -130,6 +130,6 @@ Close with: `Confirm Promote/Trim entries to apply.`
 
 ## Notes
 
-This skill complements `/plan-queue` (start-of-session: triage pending work). Together they bracket a day: pick task → execute → reflect.
+This skill complements `/flow:plan-batch` (start-of-session: triage pending work). Together they bracket a day: pick task → execute → reflect.
 
 The four memory categories (user / feedback / project / reference) are unchanged — `Remember` outputs typically land as `feedback` entries. The auto-memory system's normal write criteria apply.

@@ -432,7 +432,7 @@ decides nothing, derives no game figure, mirrors no rule and holds no game state
 Godot, a headless test, a replay — gets the whole game from the Rust core and has
 nothing to re-implement. It also keeps every rule testable in one place. When a screen
 needs something the snapshot does not carry, the snapshot grows. The places where the
-interface still decides today are entries in `docs/work/debt/`; `scripts/arch-check.py`
+interface still decides today are open `task` issues; `scripts/arch-check.py`
 freezes them in `arch-allowlist.json` and fails when a new one appears.
 
 ### Front/back transport — intents, not CRUD
@@ -452,7 +452,7 @@ palette `deep #0A1628` + `accent #FF8C42`. The what and the how are in
 
 ## What lives where (one-liner index)
 
-- **V0 scope and what is left of it** → `docs/v0-scope.md`, `docs/work/todo/`
+- **V0 scope and what is left of it** → `docs/v0-scope.md`, the `feature` issues
 - **Locked decisions** → § Locked decisions above
 - **How work moves** → `docs/workflow.md`
 - **Code layout target** → `docs/repo-layout.md`

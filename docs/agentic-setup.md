@@ -2,11 +2,12 @@
 
 What each piece of the setup is for, in one line, and what it must never do. The
 content of a piece differs from one repository to another; its responsibility does not.
-This document is complete on its own: no command reads a second repository.
+The batch planning, the backlog check, the flow audit and the guard hook are not listed:
+they come from daneel's `flow` plugin, pinned in `.claude/settings.json`.
 
 `scripts/rule-homes.py` fails when a script, a skill, an agent prompt or a git hook
 exists without a line here, or when a line names a path that is gone. The audit written
-after a release (`docs/work/audits.md`) reads each generic piece against its line. A piece is a
+after a batch (`/flow:flow-audit`) reads each generic piece against its line. A piece is a
 list item opened by its path.
 
 ## Generic
@@ -17,16 +18,14 @@ Written to read the same in every repository that works this way.
 
 - `CLAUDE.md` — the index the agent reads every turn: authority, forbidden actions,
   pointers. Never: states a rule that has a home elsewhere.
-- `docs/workflow.md` — how work moves from an entry to the main branch, and who decides
+- `docs/workflow.md` — how work moves from an issue to the main branch, and who decides
   what. Never: says how code is written.
 - `docs/commit-rules.md` — the commit format and what each type means. Never: restated
   in a hook's message beyond the line that failed.
 - `docs/codex/` — what the domain words and concepts mean. Never: a business rule,
   which a spec holds.
-- `docs/work/queue.md` — the batch, in the order the owner validated. Never: edited by
-  a pull request that ships an entry.
-- `docs/work/audits.md` — the measured section of each batch. Never: a figure nothing
-  counted.
+- `.claude/daneel.json` — what daneel's plugin reads of this project: its board, its
+  guides. Never: a rule.
 - `ARCHITECTURE.md` — where code lives, and the locked decisions with their reasons.
   Never: a rule on how code is written, which a rules document holds.
 - `justfile` — the one entry point to every command. Never: holds logic a script
@@ -35,8 +34,6 @@ Written to read the same in every repository that works this way.
 
 ### Skills
 
-- `.claude/skills/plan-queue/` — shows the state of the entries and proposes the next
-  queue. Never: queues anything the owner has not validated.
 - `.claude/skills/design-proposal/` — renders the target state before anything a user
   sees changes. Never: builds what it shows.
 - `.claude/skills/visual-proof/` — captures the states a change shows in, from the
@@ -67,15 +64,13 @@ Written to read the same in every repository that works this way.
 
 ### Scripts
 
-- `scripts/work-queue.py` — classifies the entries, the queue and the open pull
-  requests; files and closes an entry. Never: ranks or recommends.
 - `scripts/branch.sh` — where the branch left the main branch, and its diff, log and
   files. Never: changes the tree.
 - `scripts/check.py` — the quality checks of each layer, fast or full. Never: fixes
   what it reports unless asked to format.
 - `scripts/arch-check.py` — enforces the architecture rules a machine can check.
   Never: lets the allowlist grow.
-- `scripts/rule-homes.py` — one home per rule, one file per entry, one line here per
+- `scripts/rule-homes.py` — one home per rule, one line here per
   piece. Never: judges what a document says.
 - `scripts/docs-only.py` — says whether a range of commits changes Markdown only, for
   the push hook and CI. Never: calls a range it cannot read docs-only.
@@ -112,8 +107,8 @@ The pieces only this repository has: the reviewers of its stack, the tools of it
   Never: runs when no E2E file changed.
 - `.claude/skills/review-triage/` — grades every reviewer finding before one is
   applied. Never: applies a fix, nor waits for the owner.
-- `.claude/skills/techdebt/` — writes one debt entry in the format, with the next free
-  id. Never: saves it itself.
+- `.claude/skills/techdebt/` — files one observation as a `task` issue, or folds it into an
+  open one. Never: prescribes the fix.
 - `.claude/skills/prune/` — reports code that could be removed or simplified, from a
   coverage report. Never: edits code, nor touches the architecture.
 - `.claude/skills/session-reflect/` — proposes what a session earned or contradicted in

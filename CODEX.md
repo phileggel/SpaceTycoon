@@ -12,7 +12,7 @@ canonical.
 
 - Read `CLAUDE.md` first for authority, locked decisions and where each
   rule lives.
-- Read `docs/workflow.md` for how work moves (the queue, the loop, the
+- Read `docs/workflow.md` for how work moves (the batch, the loop, the
   reviewers); the skills and agents themselves live in `.claude/`.
 - Treat the convention docs in `docs/` as active unless
   `docs/repo-layout.md` explicitly tightens them.
@@ -32,10 +32,12 @@ For Codex, a skill means:
    - `TaskCreate`, `TaskUpdate` -> Codex task plan
    - `AskUserQuestion` -> ask the user directly
 
-Codex cannot invoke Claude slash commands such as `/plan-queue`,
+Codex cannot invoke Claude slash commands such as `/techdebt`,
 `/spec-writer`, `/contract` or `/review-triage` directly.
 Instead, read the matching skill file and execute the described workflow
-manually.
+manually. The `/flow:*` skills are not in this repository: they are in
+`plugins/flow/skills/` of phileggel/daneel, at the `ref` of
+`.claude/settings.json`.
 
 ## Agents
 
@@ -69,7 +71,7 @@ role boundaries and output formats, but isolation is not preserved.
 
 ## Workflow
 
-Follow the loop in `docs/workflow.md` § 3 — one entry, one commit, one
+Follow the loop in `docs/workflow.md` § 3 — one issue, one commit, one
 pull request:
 
 ```text

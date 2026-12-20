@@ -1,6 +1,6 @@
 # V0 — the loop runs and you can save it
 
-What V0 is and what stays out of it. The entries still owed are in `work/todo/`
+What V0 is and what stays out of it. What is still owed is the open `feature` issues
 (`docs/workflow.md` § 2).
 
 2D interplanetary transport tycoon — _"Transport Tycoon light, in space"_. V0 proves one
@@ -27,10 +27,10 @@ needs; progression = ships that can do more.
 
 Already past the table: ships are built and scrapped, run cyclic lines, and the clock has
 four speeds; the game saves and loads; water ice trades on a closed loop. V0's own
-entries are done: what remains below waits until V0 has shipped and been judged. The owner
+work is done: what remains below waits until V0 has shipped and been judged. The owner
 let the first work past V0 go ahead on 2026-10-11: capabilities in place of tiers
 (TODO-007), then the Moon and two engines (TODO-004).
 
-The Out column is not a list of entries: the owner turns one into an entry once V0 has
+The Out column is not a list of issues: the owner turns one into an issue once V0 has
 shipped and been judged. Also waiting until then: worker offload for heavy mutations
 (ENG-050), which lands with the first mutation that needs it.

@@ -16,7 +16,7 @@ The policy is `docs/workflow.md` § 7; this skill applies it row by row. It only
    - **Q2 — pre-existing but boyscout-eligible?** In a file the PR already touches, about 10 lines of fix at most, mechanical. All three → (a); otherwise (b).
    - **Q3 — needs design judgement, or fans out beyond the PR's files?** Yes → (b). Mechanical fan-out inside the PR stays (a).
    - **Q4 — empirically wrong, out of scope, YAGNI, or style with no rule behind it?** Yes → (c), overriding (a) or (b). Recurring across files, or binding future runs → (c) pattern; otherwise (c) one-off, the default when unsure.
-   - A `[DECISION]` critical is graded but never fixed unilaterally: it becomes an open question on the entry.
+   - A `[DECISION]` critical is graded but never fixed unilaterally: it becomes a question on the issue (`needs-owner`).
 4. **Table.** One row per finding (identical findings may share a row with `Affects:`), each with the question that settled it.
 5. **Save** the table to `REPORT_PATH` and reply `Triage report saved to {REPORT_PATH}. Main agent: apply each row's Follow-up.`
 

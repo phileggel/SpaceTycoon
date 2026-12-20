@@ -1,95 +1,55 @@
 ---
 name: techdebt
-description: Produces a normalized tech-debt entry in chat — date-stamped, with the next free `DEBT-NNN` id and auto-filled git context (branch + short commit). The entry is text-only output; the main agent writes it as `docs/work/debt/DEBT-NNN.md` (agent-owned, `docs/workflow.md` § 2). Use when a reviewer surfaces a `[DECISION]` critical or pre-existing tech-debt observation worth recording, or when the main agent notices a non-actionable smell during work.
-tools: Bash
+description: Files one tech-debt observation as a `task` issue on the board, or folds it into an open issue that already holds it (`docs/workflow.md` § 2). Use when a reviewer surfaces a pre-existing observation worth recording, when `/review-triage` grades a finding (b), or when the main agent notices a smell it will not fix now.
+argument-hint: 'where=<path> obs="<one line>" found-by=<source> [severity=<emoji>]'
 ---
 
 # Skill — `techdebt`
 
-Produces a normalized tech-debt entry. Output-only — the skill never writes to disk.
+One observation, one issue.
 
-This skill owns the **format**; the main agent (governed by `CLAUDE.md`) owns the **destination**. Convention: one file per entry, `docs/work/debt/DEBT-NNN.md`.
+## Step 1 — Inputs
 
----
+- `where` — a path with an optional line (`src/foo.ts:42`), or a scope (`across the IPC layer`).
+- `obs` — what is wrong, with its evidence. **Not** the fix.
+- `found-by` — a reviewer's name or `manual`, and the branch.
+- `severity` — 🔴 / 🟡 / 🔵, only when given.
 
-## Execution Steps
+A missing input is asked for, never invented. An `obs` that reads like an instruction
+("refactor X") is rewritten as what is wrong.
 
-### Step 1 — Collect inputs
+## Step 2 — Fold or file
 
-**Required:**
+Run `/flow:backlog` with the paths, rule ids and symbols of `where`:
 
-- `where` — file path with optional line/range (`src/foo.ts:42`, `src-tauri/capabilities/`), or a non-file scope (`across the IPC layer`)
-- `obs` — one-line observation: the smell, the surprise, the inconsistency. **Not** the fix
-- `found-by` — source: a reviewer name (`reviewer-arch`, `reviewer-security`) or `manual`
+- an open issue holds the same observation → add the evidence to it, stop;
+- it does not fit under the ceiling → do what the skill says, never file anyway;
+- it fits → Step 3.
 
-**Optional:**
+## Step 3 — File
 
-- `title` — short title (≤60 chars). Defaults to `obs` truncated at the nearest word boundary
-- `severity` — one of 🔴 / 🟡 / 🔵, or a label (`low` / `medium` / `high`). Omit if unknown — do not manufacture
+Write the body to a temporary file, the fields of `.github/ISSUE_TEMPLATE/task.yml` as
+sections:
 
-If a required input is missing or empty → ask the user to supply it before proceeding. Do not invent values.
+```
+### Found by
+### Where
+### Observation
+### Size
+### Waits on the owner
+```
 
-### Step 2 — Auto-fill date and git context
-
-Run each as a separate Bash call:
+Then create it and put it on the board:
 
 ```bash
-date +%Y-%m-%d
+gh issue create --title "<the observation, one plain sentence>" --label task --label size:<S|M|L|XL> --label agent-filed --body-file <file>
 ```
 
 ```bash
-git rev-parse --abbrev-ref HEAD 2>/dev/null
+gh project item-add 8 --owner phileggel --url <the issue's url>
 ```
 
-```bash
-git rev-parse --short HEAD 2>/dev/null
-```
+The severity, when given, opens the Observation. The size is set by the method's § 2. An observation that is the owner's call
+also gets `needs-owner`. What a player would see go wrong is a `bug`, from `bug.yml`.
 
-```bash
-python3 scripts/work-queue.py next-id DEBT
-```
-
-That is the next id: it counts every entry ever filed, even one since resolved and
-deleted. Ids are permanent and never reused.
-
-If not a git repo → the context line reads `(no git context)`. If detached HEAD → use the commit hash only.
-
-### Step 3 — Validate the observation isn't a fix
-
-If `obs` reads like an instruction (`refactor X`, `replace Y with Z`, `extract`, `move`, `delete`, `add`, `fix`, etc.) → ask the user to rephrase as a description of _what's wrong_, not _what to do_. Tech-debt entries lose their value when they prescribe a fix that may turn out to be wrong on closer look — and overlap with the todo entries.
-
-### Step 4 — Emit the normalized block
-
-Output **as plain markdown text in the chat** (the main agent should be able to copy it verbatim into a file or paste into an issue tracker). Schema:
-
-```
-# {YYYY-MM-DD} — DEBT-{NNN} — {title}
-
-**Found by:** {found-by} (branch `{branch}` @ `{short-commit}`)
-
-**Where:** {where}
-
-**Severity:** {severity}
-
-**Observation:** {obs}
-```
-
-Omit the `Severity:` line entirely when no severity was provided. Replace the Context value with `(no git context)` when not in a git repo.
-
-After the block, append one short follow-up line:
-
-> Convention: save as `docs/work/debt/DEBT-{NNN}.md`.
-
-Do not write to any file. Do not ask the user where to put it — the main agent saves it as `docs/work/debt/DEBT-NNN.md` (`docs/workflow.md` § 2).
-
----
-
-## Critical Rules
-
-1. **Output-only** — never write, edit, or append to any file. The skill's job is normalization, not persistence. Persistence is the main agent's call.
-2. **Observations, not fixes** — the `Observation` field describes what's wrong; it must not say what to do. If the user's `obs` reads like an instruction, ask them to rephrase.
-3. **No fabricated context** — if git or any required input is unavailable, say so explicitly (`(no git context)`, prompt for missing input). Never invent values.
-4. **No severity by default** — only include the `Severity:` line when the user provides one. Don't invent severity to make the entry look richer.
-5. **One entry per invocation** — the skill produces one normalized block. Batches go through repeated invocations or a main-agent loop; this skill stays single-purpose.
-
----
+Reply with the issue's number.

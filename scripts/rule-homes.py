@@ -1,17 +1,13 @@
 #!/usr/bin/env python3
 """Every rule has one home, every piece of the agentic setup one line (`just rule-homes`).
 
-Three checks against drift:
+Two checks against drift:
 
-1. Rule homes. A rule or an entry is defined where its ID opens a line followed
-   by an em dash — `**B24** —`, `## E11 —`, `**LIN-010 (R1) —`, `# TODO-003 —`,
-   `# 2026-10-04 — DEBT-008 —`, `# FLOW-001 —`. Anywhere else an ID is a
+1. Rule homes. A rule is defined where its ID opens a line followed by an em
+   dash — `**B24** —`, `## E11 —`, `**LIN-010 (R1) —`. Anywhere else an ID is a
    mention. One ID defined in two places fails: the copy is removed and the
    other document links to the home.
-2. Entry files. A todo, debt or flow entry is one file under `docs/work/`, named
-   by the one ID it defines (`docs/work/debt/DEBT-008.md`), in the folder of its
-   kind. Each carries the lines of its kind.
-3. The agentic setup. `docs/agentic-setup.md` gives one list item to each piece,
+2. The agentic setup. `docs/agentic-setup.md` gives one list item to each piece,
    opened by its backticked path. Every script, skill, agent prompt and git hook
    that exists is listed once, and everything listed exists.
 
@@ -29,17 +25,8 @@ ROOT = Path(__file__).resolve().parents[1]
 DEFINITION = re.compile(
     r"^(?:\*\*([A-Z]{1,3}\d+)\*\* —"
     r"|#{2,3} ([A-Z]{1,3}\d+) —"
-    r"|\*\*([A-Z]{3}-\d{3}[A-Z]?)(?: \([^)]*\))? —"
-    r"|#{1,3} ((?:TODO|FLOW)-\d{3}) —"
-    r"|#{1,2} \d{4}-\d{2}-\d{2} — (DEBT-\d{3}) —)"
+    r"|\*\*([A-Z]{3}-\d{3}[A-Z]?)(?: \([^)]*\))? —)"
 )
-ENTRY_FILE = re.compile(r"docs/work/(todo|debt|flow)/(.+)\.md")
-# The lines an entry of each kind carries when it is filed (docs/workflow.md § 2).
-REQUIRED = {
-    "todo": ("**User value:**", "**Done when:**", "**Design:**", "**Open questions:**"),
-    "debt": ("**Found by:**", "**Where:**", "**Observation:**"),
-    "flow": ("- Kind:", "- Observed"),
-}
 SETUP = "docs/agentic-setup.md"
 PIECE = re.compile(r"^- `([^`\s]+)`")
 SKILL = re.compile(r"(\.claude/skills/[^/]+/).+")
@@ -62,37 +49,6 @@ def duplicates(found: dict[str, list[str]]) -> dict[str, list[str]]:
         for rule_id in ids:
             homes.setdefault(rule_id, []).append(path)
     return {rule_id: sorted(paths) for rule_id, paths in homes.items() if len(paths) > 1}
-
-
-def misnamed(found: dict[str, list[str]]) -> list[str]:
-    """Entry files whose name, folder and heading do not say the same ID."""
-    problems = []
-    for path, ids in sorted(found.items()):
-        entry = ENTRY_FILE.fullmatch(path)
-        if not entry:
-            continue
-        folder, name = entry.groups()
-        if not re.fullmatch(rf"{folder.upper()}-\d{{3}}", name):
-            problems.append(f"{path}: an entry of {folder}/ is named {folder.upper()}-NNN.md")
-        elif ids != [name]:
-            problems.append(f"{path}: defines {', '.join(ids) or 'no ID'}, not the one ID {name} it is named after")
-    return problems
-
-
-def incomplete(texts: dict[str, str]) -> list[str]:
-    """Entry files that lack a line of their kind."""
-    problems = []
-    for path, text in sorted(texts.items()):
-        entry = ENTRY_FILE.fullmatch(path)
-        if not entry:
-            continue
-        lines = text.splitlines()
-        problems += [
-            f"{path}: lacks `{line}`"
-            for line in REQUIRED[entry.group(1)]
-            if not any(candidate.startswith(line) for candidate in lines)
-        ]
-    return problems
 
 
 def listed_pieces(setup_text: str) -> list[str]:
@@ -130,11 +86,8 @@ def tracked(*patterns: str) -> list[str]:
 def main() -> int:
     files = tracked("*.md")
     documents = [f for f in files if f in ("CLAUDE.md", "ARCHITECTURE.md") or f.startswith(("docs/", ".claude/"))]
-    texts = {f: (ROOT / f).read_text(encoding="utf-8") for f in documents}
-    defined = {f: defined_ids(text) for f, text in texts.items()}
+    defined = {f: defined_ids((ROOT / f).read_text(encoding="utf-8")) for f in documents}
     problems = [f"{rule_id}: defined in {', '.join(paths)}" for rule_id, paths in sorted(duplicates(defined).items())]
-    problems += misnamed(defined)
-    problems += incomplete(texts)
 
     pieces = setup_pieces(tracked("scripts", ".claude", ".githooks"))
     if (ROOT / SETUP).is_file():

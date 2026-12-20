@@ -227,7 +227,7 @@ async fn test_a_whole_game_session_plays_through() {
     // freighter. It is delivered in orbit, cannot take the Earth shuttle, takes
     // the Moon run and reaches the Moon. Whether that trip pays depends on the
     // station holding more ice than the Moon (MKT-030), which one small
-    // freighter does not achieve (DEBT-052): the price rule on the Moon run is
+    // freighter does not achieve (#97): the price rule on the Moon run is
     // proven in the world's own tests, on a stocked station.
     let lunar_cost = preview_build(app.state(), "tide-mk1".into(), "freight-1".into())
         .await

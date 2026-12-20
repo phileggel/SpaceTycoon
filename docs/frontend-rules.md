@@ -264,7 +264,7 @@ which block is picked, busy and error flags); a presenter formats and maps a cod
 
 When a screen needs something the snapshot does not carry, the snapshot grows — a query shaped like
 the screen — rather than the interface working it out. A spec rule about what the player may do is a
-backend rule, whatever screen shows it. Today's exceptions are listed in `docs/work/debt/`
+backend rule, whatever screen shows it. Today's exceptions are open `task` issues
 and may only disappear.
 
 Architecture rule **A1** (`scripts/arch-check.py`, run by the hooks and CI) is the mechanical floor:

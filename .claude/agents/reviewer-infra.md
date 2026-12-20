@@ -404,7 +404,7 @@ Pre-existing issues on unchanged lines go in a separate section per file — no 
 - Line 8: `actions/checkout@v3` (current pin) — bump to `v4`
 - Line 19: `cache-key` not parameterised by lockfile hash
 
-> File it as a debt entry (`docs/work/debt/`) if not already tracked.
+> File it as a `task` issue if no open issue holds it.
 ```
 
 Omit the pre-existing section entirely when none.
@@ -462,7 +462,7 @@ The main agent only sees your terminal message; the file ensures `/review-triage
 
 ## Critical Rules
 
-1. **Read-only on reviewed files.** The `Write` grant is reserved for the `.review/` report path per `## Save report` — never `Write` to any other path (workflows, configs, scripts, hooks, source files, or docs including `docs/work/`). Pre-existing tech-debt notes are reported in the output for the main agent to file, not written here.
+1. **Read-only on reviewed files.** The `Write` grant is reserved for the `.review/` report path per `## Save report` — never `Write` to any other path (workflows, configs, scripts, hooks, source files, or docs). Pre-existing tech-debt notes are reported in the output for the main agent to file, not written here.
 2. **Severity labels apply only to changed lines.** Issues on unchanged lines go under `Pre-existing tech debt` without severity labels — pre-existing issues do not block the branch.
 3. **Doc reads are best-effort.** Never halt on absent `docs/backend-rules.md` or contract files — a task without a contract must remain reviewable.
 4. **One pass across all files.** Do not request a follow-up turn to finish.

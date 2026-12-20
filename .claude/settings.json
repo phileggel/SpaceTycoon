@@ -1,0 +1,14 @@
+{
+  "extraKnownMarketplaces": {
+    "daneel": {
+      "source": {
+        "source": "github",
+        "repo": "phileggel/daneel",
+        "ref": "app--v0.28.0"
+      }
+    }
+  },
+  "enabledPlugins": {
+    "flow@daneel": true
+  }
+}

@@ -1,103 +1,58 @@
-# Workflow — the owner sets the queue, the agent ships it
+# Workflow — the owner sets the batch, the agent ships it
 
-How work moves from an entry in `docs/work/` to a release, and the conventions the agents and
-skills rely on. This document is the rule set; git history records how it was built.
+How work moves from an issue to a release. The batch method is daneel's `flow` plugin
+(its `method.md`): issues, the board, batches, the backlog ceiling, the flow audit. This
+document holds what is this project's own; the differences § 2 lists win over the method.
 
 ## 1. Who owns what
 
-- **Owner** — the **queue**: validates the order `/plan-queue` proposes, or edits
-  `docs/work/queue.md` by hand.
+- **Owner** — the **batch**: approves what `/flow:plan-batch` proposes.
 - **Owner** — confirming a **screenshot** before anything the player sees changes (§ 4).
-- **Owner** — cutting a **release**; several merged entries may wait for one.
+- **Owner** — cutting a **release**; several merged issues may wait for one.
 - **Agent** — everything else, end to end: branch, tests, code, review, commit, pull
   request, merge on green. **No pull request waits for a human.**
-- **Agent** — the debt and flow entries: every observation, smell and proposal.
+- **Agent** — the `task` and `flow` issues: every observation, smell and proposal.
 - **Checks** — the git hooks and CI prove the code mechanically (§ 5). Nothing merges
   that is not green.
 
 Three owner touchpoints, plus answering open questions. Everything else is the agent's
 job or a machine gate.
 
-## 2. Ids, entries and the queue
+## 2. Issues and the board
 
-| Id         | Names                    |
-| ---------- | ------------------------ |
-| `TODO-NNN` | an entry in `work/todo/` |
-| `DEBT-NNN` | an entry in `work/debt/` |
-| `FLOW-NNN` | an entry in `work/flow/` |
-| `gh#NN`    | a GitHub issue or PR     |
-| `TRI-NNN`  | a spec rule (below)      |
+The backlog is this repository's GitHub issues on the
+[SpaceTycoon board](https://github.com/users/phileggel/projects/8), never files in git.
+The method's § 2 and § 3 say how an issue is filed, sized, made ready and queued.
 
-`#NNN` is never used for an entry: GitHub turns it into a link to PR NNN.
+- **Commands** — `/flow:plan-batch` shows the board and proposes a batch;
+  `/flow:backlog` runs before the agent files an issue; `/flow:flow-audit` audits a batch
+  once it has ended.
+- **Where this project differs from the method** — the agent never cuts a release, not
+  even a draft; it never force-pushes, not even its own branch; the design and the rules
+  are settled issue by issue (§ 3), not for the whole batch at its start.
+- **Status** — the agent moves an issue to In progress when its branch exists. GitHub
+  sets In review when a pull request is linked and Done when the issue closes.
+- **The end of a batch** — the agent tags `batch/<date>` on `main` and pushes the tag,
+  opens the batch's issue labelled `batch-audit`, then runs `/flow:flow-audit`. What it
+  did not ship goes back to Ready.
+- **Old ids** — an issue that opens with "Migrated from `DEBT-NNN`" was a file until
+  2026-12-20. A `TODO-NNN`, `DEBT-NNN` or `FLOW-NNN` still cited in the code names work
+  that shipped before that day; git history holds its text.
+- **`TRI-NNN`** is a spec rule (Conventions), never an issue.
 
-### Entries — one file each
+## 3. The loop — one issue, one commit, one pull request
 
-- An entry is one file named by its id, in the folder of its kind:
-  `docs/work/todo/TODO-NNN.md`, `docs/work/debt/DEBT-NNN.md`,
-  `docs/work/flow/FLOW-NNN.md`. Its first line is its heading; `just rule-homes` fails
-  when the name, the folder and the heading do not say the same id, or when an entry
-  lacks a line of its kind.
-- An entry that ships is deleted (`just queue close <id>`) in the pull request that
-  ships it, so two pull requests never meet in a file.
-- Ids are permanent and never reused: `just queue next-id <TODO|DEBT|FLOW>` prints the
-  next free one, counting the entries already deleted.
-- `just queue new <todo|debt|flow> "<title>"` creates an entry with its id, the date and
-  the lines of its kind. The overview is `just queue`.
-
-### The queue — `docs/work/queue.md`, the owner's
-
-- The references of one batch (`TODO-NNN`, `DEBT-NNN`, `FLOW-NNN`) in the order to work
-  them, one per line. Written once per batch, in `/plan-queue`, as the owner validated
-  it; the owner may also edit it by hand.
-- No pull request that ships an entry touches it: a queued reference whose file is gone
-  has shipped, and `just queue remaining` lists what is left. The agent takes the first
-  **ready** one.
-
-### Todo entries — the owner's
-
-- An entry is `# TODO-NNN — (domain) — title` and ends with `**User value:**`,
-  `**Done when:**`, `**Design:**` and `**Open questions:**`. What V0 is, and what stays
-  out of it, is in `docs/v0-scope.md`.
-- **Ready** means: queued, a User value and a Done when are written,
-  `Open questions: none`, and `Design` is `none` or `validated`.
-- The agent writes to a todo entry in three places only: it sets `Design` to
-  `proposed (…)` or `validated`, it adds open questions, and in `/plan-queue` it writes
-  the User value and Done when the owner validated. It deletes the entry in the pull
-  request that ships it. A new entry is the owner's: dictated in chat or written by hand.
-
-### Flow entries and the audits — the agent's
-
-- `docs/work/audits.md` holds what each batch measured: the checks, the reviewers, the
-  waits and the owner's part, each with its figure. Written after a release.
-- A hard point the audit finds is a flow entry, `# FLOW-NNN — title`: what was observed,
-  what is proposed (or the verdict to keep things as they are), what it costs and what
-  it protects.
-- The same audit reads each generic piece of `docs/agentic-setup.md` against its line
-  and reports any that no longer does what the line says.
-- The owner promotes a flow entry by queuing its reference, like any other.
-
-### Debt entries — the agent's
-
-- An entry is `# YYYY-MM-DD — DEBT-NNN — title` with `**Found by:**`, `**Where:**` and
-  `**Observation:**`.
-- The agent files here: reviewer findings it did not fix, smells met on the way,
-  proposals for new work, coverage holes.
-- Entries are observations, not commitments. The owner promotes one by queuing its
-  `DEBT-NNN`; `/plan-queue` proposes debt entries beside todo entries.
-
-## 3. The loop — one entry, one commit, one pull request
-
-A task is a queued entry or a request typed in chat ("do X"). A chat request leaves no
-todo entry: the pull request body is its record. Once a queue is validated, the agent
-works it in order without asking again, until it is empty or every remaining entry
+A task is a queued issue or a request typed in chat ("do X"). A chat request needs no
+issue, except a bug: the pull request body is its record. Once a batch is approved, the
+agent works it in order without asking again, until it is empty or every remaining issue
 waits on the owner.
 
-1. **Pick and brief.** The open questions of an entry are asked together, once, before
-   anything starts. The opening brief states Task, Scope, Design, Touching (`CLAUDE.md`).
-   Branch `<type>/todo-NNN-slug`, `<type>/debt-NNN-slug` or `<type>/slug` off a fresh
-   `main`, where `<type>` is the commit type the change will carry.
+1. **Pick and brief.** The open questions of an issue are asked before anything
+   starts. The opening brief states Task, Scope, Design, Touching (`CLAUDE.md`).
+   Branch `<type>/123-slug`, or `<type>/slug` without an issue, off a fresh `main`,
+   where `<type>` is the commit type the change will carry.
 2. **Screenshot first** (§ 4) for anything the player sees.
-3. **Rules first, then acceptance.** An entry that needs business rules gets them
+3. **Rules first, then acceptance.** An issue that needs business rules gets them
    before any test, in `docs/spec/<feature>.md` (`/spec-writer` for a new feature):
    - one behaviour per rule;
    - a backend rule behind every figure a frontend rule shows;
@@ -107,8 +62,8 @@ waits on the owner.
    - the entity table lists every persisted field.
 
    `spec-reviewer` runs once on that draft. Then each Done-when clause becomes a
-   failing test: Rust for logic, Vitest for rendering. Test names carry the entry id or
-   the spec rule. A new or changed command updates
+   failing test: Rust for logic, Vitest for rendering. Test names carry the spec rule
+   or the issue's number. A new or changed command updates
    `docs/contracts/<domain>-contract.md` (`/contract`). Confirm red.
 
 4. **Implement** to green, the right way (§ 6).
@@ -117,14 +72,16 @@ waits on the owner.
    fixes until no 🔴 remains.
 7. **Evidence:** `/visual-proof` for every changed component.
 8. **One commit, one pull request.** The title is the outcome (`docs/commit-rules.md`).
-   The body is under 20 lines: the task, each Done-when clause with the test that proves
-   it, findings that changed something, techdebt filed, screenshots.
+   The body is under 20 lines: `Closes #123`, the task, each Done-when clause with the
+   test that proves it, findings that changed something, issues filed, screenshots.
 9. **Merge:** `just merge` once every check is green — it refuses otherwise. A fix after
-   the first push is a `git commit --fixup <sha>`; `just merge` folds it, so the entry
+   the first push is a `git commit --fixup <sha>`; `just merge` folds it, so the issue
    lands on `main` as one commit.
-10. **Closure**, in the same pull request: the entry's file deleted
-    (`just queue close <id>`); techdebt filed; `ARCHITECTURE.md`
-    if a module appeared; the spec if a rule changed. The closing brief says what
+10. **Closure**, in the same pull request: `ARCHITECTURE.md` if a module appeared; the
+    spec if a rule changed; what is still owed filed as issues. After the merge, the
+    issue is closed: when `just merge` folded or rebased the branch, GitHub does not see
+    the pull request as merged and leaves its issue open, so the agent closes it:
+    `gh issue close 123 --comment "Landed as <sha>"`. The closing brief says what
     changed for the player and what the project gained.
 
 **Release** — the owner runs `just release` when they choose. It computes the version
@@ -137,9 +94,9 @@ Before **any** change to what the player sees — a new screen, a moved or added
 a changed layout or wording — the agent renders the target state with the real
 components and tokens (`/design-proposal`): `screenshots/design/{id}-{scheme}-{state}.png` plus a
 five-line note (what moves, is added, is removed, stays). The screenshots are shown in
-chat; nothing is built until the owner says yes. The yes sets the entry's `Design` line
-to `validated`. On a no, what the owner wants becomes an open question on the entry and
-the agent moves to the next ready one.
+chat; nothing is built until the owner says yes. The yes sets the issue's Design
+to `validated`. On a no, what the owner wants becomes a question on the issue
+(`needs-owner`) and the agent moves to the next ready one.
 
 Once the work ships, the proposal images are deleted in the closure; the visual proofs
 are the record.
@@ -167,7 +124,7 @@ need for it, not before.
 - **Architecture rule A1** (`scripts/arch-check.py`, in the hooks and CI) — the interface
   gains no game decision; today's sites are frozen in `arch-allowlist.json` and may only
   shrink. The scripts' own unit tests (`just test-scripts`) run in CI.
-- **Rule homes** (`scripts/rule-homes.py`, in the hooks and CI) — a rule or entry id is
+- **Rule homes** (`scripts/rule-homes.py`, in the hooks and CI) — a rule id is
   defined in one document only, and every script, skill, agent prompt and git hook has
   its line in `docs/agentic-setup.md`.
 - **`just merge`** — refuses unless the pull request is open and every check is green.
@@ -210,25 +167,25 @@ remains. The lanes follow the paths the branch touches:
 
 Also: `spec-reviewer` on the draft of the rules, before the code (§ 3);
 `contract-reviewer` / `adr-reviewer` when those documents change; `spec-checker` before
-closing an entry that carries spec rules.
+closing an issue that carries spec rules.
 
 Every finding is graded with `/review-triage` and the outcome recorded in the pull
 request body:
 
 - **(a)** in scope → fix in the pull request.
-- **(b)** bigger, or outside the file set → `DEBT-NNN` entry, linked from the body.
+- **(b)** bigger, or outside the file set → a `task` issue (`/techdebt`), linked from the body.
 - **(c) one-off** false positive → inline comment `<reviewer> FP: <reason> — see PR #NN`.
 - **(c) pattern** → a "not a finding" rule in the reviewer's prompt, same pull request.
 - **`[DECISION]`** → see Conventions below.
 
 ## 8. Stop rules
 
-- The same check failing three times on one entry → an open question on the entry, the
-  pull request left open, on to the next ready entry.
-- An entry that turns out larger than one pull request (§ 10) → open question "larger
-  than estimated: split?", stop that entry.
+- The same check failing three times on one issue → a question on it (`needs-owner`), the
+  pull request left open, on to the next ready issue.
+- An issue that turns out larger than one pull request (§ 10) → question "larger than
+  estimated: split?", stop that issue.
 - **Never:** commit or push to `main` directly, force-push, bypass a hook
-  (`--no-verify`), cut a release, edit a released changelog line, change `docs/work/queue.md`
+  (`--no-verify`), cut a release, edit a released changelog line, change the batch
   without the owner's yes, raise a count in `arch-allowlist.json`, put AI attribution in a commit or a pull request.
 
 ## 9. Gold for new code, bit by bit for existing
@@ -243,14 +200,14 @@ made conformant in the same pull request only when all three hold:
 
 Otherwise the touched code keeps its current standard; a mixed codebase is fine, a
 half-migrated file is not. The deciding test is **two stories**: if a reader would see
-the pull request as the task plus a migration, the migration is a `DEBT-NNN` entry.
+the pull request as the task plus a migration, the migration is a `task` issue.
 
 ## 10. Size
 
-One entry is one pull request of at most about 1000 lines of churn (insertions plus
-deletions). An entry that cannot fit is split into entries before work starts — backend
+One issue is one pull request of at most about 1000 lines of churn (insertions plus
+deletions). An issue that cannot fit is split into sub-issues before work starts — backend
 and bindings first, then the frontend — each mergeable on its own; the split is the
-owner's to validate, like any change to the queue.
+owner's to validate, like any change to the batch.
 
 ## Conventions
 
@@ -264,7 +221,7 @@ number never changes; a removed rule leaves its number vacant.
 ### `[DECISION]` criticals
 
 A reviewer critical tagged `[DECISION]` needs an architectural choice, not a mechanical
-fix. It is never fixed unilaterally: it becomes an open question on the entry, or goes
+fix. It is never fixed unilaterally: it becomes a question on the issue, or goes
 to the owner in chat, and the pull request stays open. Once the choice is made, record
 it in `ARCHITECTURE.md` § Locked decisions (or with `/adr-writer` → `adr-reviewer` when
 it is costly to reverse) before applying the fix.

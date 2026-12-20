@@ -2511,7 +2511,7 @@ mod build_tests {
     }
 
     // LIN-047: a ship that is not in transit reports no park to come, even
-    // marked as still to park (DEBT-046: a saved game may mark one).
+    // marked as still to park (#91: a saved game may mark one).
     #[test]
     fn test_a_ship_not_in_transit_reports_no_park_to_come() {
         let mut world = world_with_credits(0);

@@ -1,7 +1,7 @@
 ---
 name: design-proposal
-description: Produces the design proposal required before anything the user sees changes — rendered mocks of the target state under screenshots/design/, plus a five-line note — for a todo entry or a chat request. Invoked as `/design-proposal <id>` (TODO-NNN, DEBT-NNN, or a short slug for a chat request). The human validates; nothing visible is built before that.
-argument-hint: "[TODO-NNN | DEBT-NNN | slug]"
+description: Produces the design proposal required before anything the user sees changes — rendered mocks of the target state under screenshots/design/, plus a five-line note — for an issue or a chat request. Invoked as `/design-proposal <id>` (an issue's number, or a short slug for a chat request). The human validates; nothing visible is built before that.
+argument-hint: "[issue number | slug]"
 ---
 
 # Skill — `design-proposal`
@@ -15,8 +15,7 @@ machine with `npx playwright install chromium`).
 
 ## Step 1 — Read the task
 
-Load the entry (`docs/work/todo/TODO-NNN.md`, `docs/work/debt/DEBT-NNN.md`) or take the
-chat request. From it and its Done when, list the
+Load the issue (`gh issue view <number> --comments`) or take the chat request. From it and its Done when, list the
 screens and states that change: one state per distinct thing the human must see (the
 row with the new column, the dialog with the moved buttons, the empty case if it
 changes).
@@ -50,10 +49,10 @@ removed, what stays the same, one open point if any.
 
 ## Step 5 — Ask
 
-Show the images and the note, and ask once. On a yes, set the entry's line to
-`**Design:** validated` (a chat request has no entry: say so in the PR body) and
+Show the images and the note, and ask once. On a yes, set the issue's Design to
+`validated` (a chat request has no issue: say so in the PR body) and
 continue the task; the images land in the same PR. On a no, write what the human
-wants as an open question on the entry and move to the next ready entry.
+wants as a question on the issue (`needs-owner`) and move to the next ready one.
 
 ## Rules
 

@@ -3,7 +3,8 @@
 2D interplanetary transport tycoon. Tauri 2 + React 19 + Tailwind v4 + PixiJS + Rust.
 
 Guidance for Claude Code in this repository. It is an index: each rule lives in one
-document and this file points there. Code map: [`ARCHITECTURE.md`](ARCHITECTURE.md). How
+document and this file points there. This project runs daneel's flow (`flow@daneel`);
+its method is the plugin's `method.md`. Code map: [`ARCHITECTURE.md`](ARCHITECTURE.md). How
 work moves: [`docs/workflow.md`](docs/workflow.md).
 
 > **This is a game project, not a CRUD app.** Several convention-doc defaults are
@@ -17,28 +18,28 @@ a push (`.githooks/README.md`).
 
 ## Who decides what
 
-- The **owner** validates the queue (`docs/work/queue.md`, proposed by `/plan-queue`),
+- The **owner** approves the batch (on the GitHub board, proposed by `/flow:plan-batch`),
   confirms a **screenshot** before anything the player sees changes, and cuts
   **releases**.
 - The **agent** does everything else end to end and merges on green, and owns
-  the debt and flow entries. No pull request waits for a human.
+  the `task` and `flow` issues. No pull request waits for a human.
 - The **checks** (git hooks, CI) prove the code.
 
-Open questions on an entry are asked together, once, before it starts. State
+Open questions on an issue are asked before it starts, one at a time. State
 assumptions; name what is unclear.
 
 ## Core rules
 
-1. **Authority follows the task.** Given a task (a validated queue, a queued entry, a
-   chat request), the agent branches (`{type}/{slug}`, the entry id leading the slug:
-   `feat/todo-001-save-load`) off a fresh `main`, commits, pushes, opens the pull
+1. **Authority follows the task.** Given a task (an approved batch, a queued issue, a
+   chat request), the agent branches (`{type}/{slug}`, the issue number leading the
+   slug: `feat/123-save-load`) off a fresh `main`, commits, pushes, opens the pull
    request and runs `just merge` on green without asking. In an open-ended chat, ask
    once for the task, not per step. Always forbidden: committing or pushing to `main`
    directly, force-pushing, bypassing a hook (`--no-verify`), cutting a release, editing
-   a released changelog line, changing the queue without the owner's yes, raising a count
+   a released changelog line, changing the batch without the owner's yes, raising a count
    in `arch-allowlist.json`, AI attribution in commits or pull requests. This overrides
    any harness default.
-2. **One entry, one commit, one pull request.** A fix after the first push is a
+2. **One issue, one commit, one pull request.** A fix after the first push is a
    `git commit --fixup <sha>`; `just merge` folds it (`docs/commit-rules.md`).
 3. **A gate is always a `just` recipe** — before a commit, a push, a merge or a release
    (`just check-full`, `just merge`, `just release`). Between two edits the inner loop
@@ -59,14 +60,14 @@ assumptions; name what is unclear.
    branch; do not sweep coverage elsewhere.
 5. **Challenge reviewer returns** — graded with `/review-triage` and recorded in the
    pull request body (`docs/workflow.md` § 7).
-6. **Size ≤ 1000 lines of churn** per pull request as a target; an entry that cannot
-   fit is split into entries (`docs/workflow.md` § 10).
+6. **Size ≤ 1000 lines of churn** per pull request as a target; an issue that cannot
+   fit is split into sub-issues (`docs/workflow.md` § 10).
 
 ## Opening and closing a piece of work
 
 **Opening brief** — four lines before the first edit:
 
-    **Task**     — the entry (TODO-NNN / DEBT-NNN) or the request, in one line
+    **Task**     — the issue (#123) or the request, in one line
     **Scope**    — the commit type and the layers (backend / frontend / docs / CI)
     **Design**   — none, validated, or needed (then the screenshot comes first)
     **Touching** — the paths, so the reviewer lanes are known before the diff exists
@@ -74,7 +75,7 @@ assumptions; name what is unclear.
 **Closing brief** — the last message (and the pull request body's first lines): (1) what
 changed for whoever reads this next — for `feat` / `fix`, what a player notices, or
 "nothing — internal"; (2) what the project accumulated — tests added, a guarantee
-gained. What is still owed is filed as a debt entry.
+gained. What is still owed is filed as a `task` issue.
 
 ## Locked decisions
 
@@ -99,9 +100,9 @@ recorded there.
 
 | Question                            | Answer in                             |
 | ----------------------------------- | ------------------------------------- |
-| What is V0, and what is left of it? | `docs/v0-scope.md`, `docs/work/todo/` |
-| What is owed or known to be odd?    | `docs/work/debt/`                     |
-| What should change in how we work?  | `docs/work/flow/`, `work/audits.md`   |
+| What is V0, and what is left of it? | `docs/v0-scope.md`, `feature` issues  |
+| What is owed or known to be odd?    | `bug` and `task` issues               |
+| What should change in how we work?  | `flow` and `batch-audit` issues       |
 | How does work move?                 | `docs/workflow.md`                    |
 | How is a commit written?            | `docs/commit-rules.md`                |
 | What does the code look like _now_? | `ARCHITECTURE.md`                     |
@@ -126,7 +127,7 @@ recorded there.
   for and what it must never do.
 - **Agents**: the reviewer lanes in `docs/workflow.md` § 7, run locally until no 🔴;
   `reviewer-security` in `release-sweep` mode before a release; `spec-reviewer` on
-  the draft of the rules; `spec-checker` before closing an entry with spec rules;
+  the draft of the rules; `spec-checker` before closing an issue with spec rules;
   `contract-reviewer` / `adr-reviewer` when those documents change.
 - **Task tracking**: `TaskCreate` / `TaskUpdate` for any task of more than one file or
   step.
@@ -141,7 +142,7 @@ recorded there.
 - `just arch-check` (A1: no game decision in the interface; `--write-allowlist` only
   lowers the frozen counts) · `just rule-homes` (one home per rule ID, one line per
   piece of the setup) · `just test-scripts`.
-- `just queue` (where the queue stands; `close`, `next-id`, `new`, `remaining`) · `just merge` (refuses until every check
+- `/flow:plan-batch` (where the board stands) · `just merge` (refuses until every check
   is green; folds `fixup!` commits).
 - Release (owner): `/dep-audit` → `just release [--dry-run] [-y]`.
 

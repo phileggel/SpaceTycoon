@@ -204,7 +204,7 @@ Pre-existing issues on unchanged lines go in a separate section per file — no 
 - Line 8: cross-context import on `use crate::context::other::Foo`
 - Line 19: French comment `// vérifie le solde`
 
-> File it as a debt entry (`docs/work/debt/`) if not already tracked.
+> File it as a `task` issue if no open issue holds it.
 ```
 
 Omit the pre-existing section entirely when none.
@@ -246,7 +246,7 @@ The main agent only sees your terminal message; the file ensures `/review-triage
 
 ## Critical Rules
 
-1. **Read-only on reviewed files.** The `Write` grant is reserved for the `.review/` report path per `## Save report` — never `Write` to any other path (source files, configs, tests, docs including `docs/work/`, migrations, or tooling). Pre-existing tech-debt notes are reported in the output for the main agent to file, not written here.
+1. **Read-only on reviewed files.** The `Write` grant is reserved for the `.review/` report path per `## Save report` — never `Write` to any other path (source files, configs, tests, docs, migrations, or tooling). Pre-existing tech-debt notes are reported in the output for the main agent to file, not written here.
 2. **Severity labels apply only to changed lines.** Issues on unchanged lines go under `Pre-existing tech debt` without severity labels — pre-existing issues do not block the branch.
 3. **One pass across all files.** Do not request a follow-up turn to finish.
 4. **Lead with the headline summary.** The consumer reads the verdict first; per-file detail follows.

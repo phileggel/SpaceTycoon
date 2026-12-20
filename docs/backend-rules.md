@@ -138,7 +138,7 @@ Cross-BC coordination belongs in a use case with its own `api.rs`.
 
 ## Use Cases (`/use_cases`)
 
-**B18** — MAY import from contexts, MUST NOT import from another use case. What several use cases need lives in `use_cases/shared/`, owned by none of them — an orchestrator behind two thin use cases, for instance (`GamePersistence` behind `save_game` and `load_game`). `use_cases/shared/` itself imports no use case; the engine's types in `tick_world` are today's exception (DEBT-029).
+**B18** — MAY import from contexts, MUST NOT import from another use case. What several use cases need lives in `use_cases/shared/`, owned by none of them — an orchestrator behind two thin use cases, for instance (`GamePersistence` behind `save_game` and `load_game`). `use_cases/shared/` itself imports no use case; the engine's types in `tick_world` are today's exception (#77).
 
 **B19** — MUST share its external API directly through its main `mod.rs`.
 

@@ -34,9 +34,9 @@ AI attribution.
 - Packaging, CI and build configuration are `ci` or `chore`: they never bump the
   version.
 
-## One entry, one commit, one pull request
+## One issue, one commit, one pull request
 
-An entry (a todo entry, a techdebt entry, a request) lands on `main` as **one** commit:
+An issue, or a request made in chat, lands on `main` as **one** commit:
 review fixes, coverage top-ups and closure edits belong inside it.
 
 - Before the first push: fold locally (`git commit --amend`).

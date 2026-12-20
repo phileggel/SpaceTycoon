@@ -14,7 +14,7 @@ SPEC.loader.exec_module(docs_only)
 
 class Classification(unittest.TestCase):
     def test_markdown_alone_is_docs_only(self):
-        self.assertTrue(docs_only.is_docs_only(["docs/work/queue.md", "CLAUDE.md"]))
+        self.assertTrue(docs_only.is_docs_only(["docs/workflow.md", "CLAUDE.md"]))
 
     def test_one_other_file_makes_it_code(self):
         self.assertFalse(docs_only.is_docs_only(["docs/workflow.md", "justfile"]))

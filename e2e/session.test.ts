@@ -9,7 +9,7 @@ import { $, browser, expect } from "@wdio/globals";
  * Elements are found by id and states by the controls they offer, never by
  * wording (E4). The clock is the real one, so every wait is on a state that
  * lasts seconds: the ship runs on Slow, one tick a second. A freighter is out
- * of reach here: it takes half an hour of play (DEBT-048).
+ * of reach here: it takes half an hour of play (#93).
  */
 
 const SHIP = "ship1";

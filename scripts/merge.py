@@ -10,7 +10,7 @@ The merge guard: the branch must be the head of an open pull request whose
 checks have all run and passed on the very commit that is checked out — an
 unpushed commit is refused.
 
-One entry lands as one commit: a fix pushed after the first push is a
+One issue lands as one commit: a fix pushed after the first push is a
 `fixup!` commit (`git commit --fixup <sha>`), and the rebase folds it into the
 commit it names. Only `fixup!` is supported: `squash!` / `amend!` commits are
 refused, and so is a `fixup!` that names no commit of the branch. A folded branch

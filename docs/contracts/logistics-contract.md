@@ -162,7 +162,7 @@ struct WorldSnapshot {
 > `MissingCapabilities.missing` is measured against what the **line** needs —
 > every capability any of its legs needs (LIN-055) — not a single route. The
 > `MissingCapabilities` error of `assign_ship_to_line` carries the same field
-> as the blocker. A `Route` (declared in no contract yet, DEBT-031) carries
+> as the blocker. A `Route` (declared in no contract yet, #79) carries
 > `requires: Vec<Capability>`, what a ship needs to fly it (LIN-057).
 
 ## Events

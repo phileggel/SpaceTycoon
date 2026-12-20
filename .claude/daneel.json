@@ -1,0 +1,30 @@
+{
+  "plan-batch": {
+    "owner": "phileggel",
+    "number": 8,
+    "workflow": "docs/workflow.md"
+  },
+  "flow-audit": {
+    "commit_types": ["feat", "fix", "refactor", "chore", "ci", "docs", "test"],
+    "guides": [
+      "CLAUDE.md",
+      "docs/workflow.md",
+      "docs/agentic-setup.md",
+      "docs/*-rules.md",
+      ".claude/skills/*/SKILL.md",
+      ".claude/agents/*.md"
+    ],
+    "records": ["CHANGELOG.md"],
+    "path_roots": [
+      "src/",
+      "src-tauri/",
+      "docs/",
+      "scripts/",
+      "e2e/",
+      "assets/",
+      ".github/",
+      ".claude/",
+      ".githooks/"
+    ]
+  }
+}

@@ -11,6 +11,9 @@ tmp/
 # Python bytecode from scripts/ (check.py runs in git hooks)
 __pycache__/
 
+# Figures of /flow:flow-audit
+logs/
+
 # Coverage reports (cargo llvm-cov + vitest --coverage)
 coverage/
 

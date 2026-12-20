@@ -61,7 +61,7 @@ export function BuildView({ engineCatalog, payloadCatalog, credits, onClose }: B
   };
 
   // Move focus into the overlay on open, and let Escape cancel — a full focus
-  // trap is deferred (DEBT-016).
+  // trap is deferred (#73).
   const dialogRef = useRef<HTMLDivElement>(null);
   useEffect(() => {
     dialogRef.current?.focus();

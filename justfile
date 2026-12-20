@@ -70,12 +70,6 @@ coverage-be:
 # Generate both coverage reports (run before /prune)
 coverage: coverage-fe coverage-be
 
-# Where the queue stands: queued, ready, blocked, debt, flow, open pull requests (/plan-queue proposes the order);
-# `just queue close TODO-NNN` deletes a shipped entry's file; `just queue next-id DEBT` prints the next free id;
-# `just queue remaining` the queued references not shipped yet; `just queue new debt "<title>"` files an entry
-queue *ARGS:
-    python3 scripts/work-queue.py {{ARGS}}
-
 # The ci-* recipes are what the shared Quality workflow of phileggel/tauri-ci runs, one per job.
 
 # Frontend job (Node, npm ci done): build, lint, format, types, A1, rule homes, then the tests with coverage

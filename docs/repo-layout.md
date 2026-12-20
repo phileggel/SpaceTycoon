@@ -21,7 +21,7 @@ SpaceTycoon/
 │   ├── shaders/
 │   ├── data/              # JSON reference data (Godot-native)
 │   └── CREDITS.md
-├── docs/                  # project docs (todo, techdebt, workflow, repo-layout, codex, conventions)
+├── docs/                  # project docs (workflow, repo-layout, codex, conventions)
 │   └── codex/             # cross-linked entity reference — see docs/codex/README.md
 ├── scripts/               # quality, release and review helpers
 ├── .claude/               # agents + skills

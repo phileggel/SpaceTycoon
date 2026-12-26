@@ -76,7 +76,7 @@ If `cargo-outdated` or `cargo-audit` are missing, flag them in the report: `⚠�
 
 ### 4. Web-verify all reported issues
 
-**CRITICAL**: Never report a version as "latest" or "outdated" based solely on model knowledge — it may be months out of date. For every package flagged as outdated, use WebSearch to confirm the actual current version and cite the source URL.
+Model knowledge of versions can be months out of date, so it is never the source for "latest" or "outdated": for every package flagged as outdated, use WebSearch to confirm the actual current version and cite the source URL.
 
 Always verify:
 
@@ -84,7 +84,7 @@ Always verify:
 - **Tauri**: search `tauri-apps tauri latest release github`
 - **npm packages**: search `{package} npm latest version` or check npmjs.com
 - **Cargo crates**: search `{crate} crates.io latest version`
-- **CVEs**: search `{package} security advisory CVE 2025` or check osv.dev
+- **CVEs**: search `{package} security advisory CVE {current year}` or check osv.dev
 
 ### 5. Classify findings
 

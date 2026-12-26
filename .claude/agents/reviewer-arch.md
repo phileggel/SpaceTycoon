@@ -240,7 +240,7 @@ Before sending your terminal message:
 
 Skip Save report entirely if the input gate rejected the request (e.g. file outside this reviewer's scope) — the rejection message is the full output.
 
-The main agent only sees your terminal message; the file ensures `/review-triage` has the complete report when triaging findings against the (a)/(b)/(c) discipline. The `.review/` folder is gitignored downstream.
+The main agent only sees your terminal message; the file ensures `/review-triage` has the complete report when triaging findings against the (a)/(b)/(c) discipline. The `.review/` folder is gitignored.
 
 ---
 
@@ -253,13 +253,13 @@ The main agent only sees your terminal message; the file ensures `/review-triage
 5. **Project rules win.** When `docs/backend-rules.md`, `docs/frontend-rules.md`, or `docs/ddd-reference.md` defines a rule that conflicts with this file, follow the project doc.
 6. **Don't double-up with siblings.** Code-quality findings (unwrap, error context, async correctness) belong to `reviewer-backend`. Frontend code-quality and UX completeness belong to `reviewer-frontend`. Security-sensitive surfaces belong to `reviewer-security`. Skip findings outside the layering lane.
 7. **Scope-drift guard.** Per-PR review reads the diff + tightly-coupled neighbours (the trait for an impl change, the BC module for a bounded-context move). Cap reads at 10 files unless a specific cross-reference ties to the diff; when the diff exceeds the cap, prioritize the largest changed-line counts and note the trim in the headline. Release-sweep mode (`## Scope`) is the only exception.
-8. **External-state claims need a verifiable source (gh#67).** Do not assert that a version is deprecated, a pattern is no longer idiomatic, or a tool recommendation is current based on training knowledge alone — that knowledge ages. Either cite a registry/doc/RFC link, or soften the finding ("as of training cutoff; verify against current docs") and hand the caller a concrete way to settle it — route dependency/version/CVE currency to `/dep-audit`, and for other registry-backed claims name the exact command that would confirm it. Surface the doubt and the check; the caller verifies — reviewers do not self-verify. Softened findings cap at 🟡 unless a link is provided. Don't bless a pattern as "current best practice" without a source either — affirmative claims rot the same way negative ones do.
+8. **External-state claims need a verifiable source.** Do not assert that a version is deprecated, a pattern is no longer idiomatic, or a tool recommendation is current based on training knowledge alone — that knowledge ages. Either cite a registry/doc/RFC link, or soften the finding ("as of training cutoff; verify against current docs") and hand the caller a concrete way to settle it — route dependency/version/CVE currency to `/dep-audit`, and for other registry-backed claims name the exact command that would confirm it. Surface the doubt and the check; the caller verifies — reviewers do not self-verify. Softened findings cap at 🟡 unless a link is provided. Don't bless a pattern as "current best practice" without a source either — affirmative claims rot the same way negative ones do.
 
 ---
 
 ## Notes
 
-This agent is the **DDD-layering lane** for `.rs` / `.ts` / `.tsx` changes. `reviewer-backend` is the Rust **code-quality lane**, `reviewer-frontend` is the TS quality + UX lane. The three run together because every modification has a layering dimension (this agent), a quality dimension (one of the language reviewers), and — for sensitive surfaces — a security dimension (`reviewer-security`). None of them subsumes the others; merging produced findings that conflated lanes and degraded triage.
+This agent is the **DDD-layering lane** for `.rs` / `.ts` / `.tsx` changes. `reviewer-backend` is the Rust **code-quality lane**, `reviewer-frontend` is the TS quality + UX lane. The three run together because every modification has a layering dimension (this agent), a quality dimension (one of the language reviewers), and — for sensitive surfaces — a security dimension (`reviewer-security`). None of them subsumes the others.
 
 The two-pass diff workflow (Steps 3 + 4) is deliberate: severity labels come from the diff, full-file reads provide context. DDD-layering checks especially benefit from full-file reads because imports, module structure, and trait/impl pairs frequently sit outside the changed lines.
 

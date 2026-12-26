@@ -83,7 +83,7 @@ After round 3 (or earlier if all blocking uncertainties are resolved), draft the
 
 After Round 1, immediately:
 
-1. **Read or create** `docs/spec-index.md` in the downstream project:
+1. **Read or create** `docs/spec-index.md`:
    - If it exists, read all current registrations
    - If it does NOT exist, create it with a template (see "Spec Registry" section at end of this skill)
 2. **Register the trigram**: Add the assigned trigram, spec name, and description to the registry table
@@ -353,7 +353,7 @@ Specs are written in English. Code identifiers (function names, file paths) rema
 
 ## Spec Registry (Mandatory per-project artifact)
 
-Every downstream project **MUST** maintain a `docs/spec-index.md` file to track all active trigrams and prevent collisions. This is created automatically by spec-writer during the first spec creation:
+The project maintains a `docs/spec-index.md` file to track all active trigrams and prevent collisions. spec-writer creates it when it is missing:
 
 ```markdown
 # Trigram Registry
@@ -367,7 +367,7 @@ Every downstream project **MUST** maintain a `docs/spec-index.md` file to track 
 
 This registry:
 
-- **Created and maintained locally** — Lives in `docs/spec-index.md` in your project
+- **Created and maintained locally** — Lives in `docs/spec-index.md`
 - **Prevents trigram collisions** across all specs
 - **Mandatory** — spec-writer creates it automatically if missing (see step 3)
 - **Project-managed** — Updated when you write or archive specs

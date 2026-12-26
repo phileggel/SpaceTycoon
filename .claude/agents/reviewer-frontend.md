@@ -142,7 +142,7 @@ Sites already recorded in an open `task` issue follow the usual scope rule: a ch
 
 ### Typed error pipeline (F27)
 
-The v4.5 error pipeline runs gateway → hook → presenter → component, each with one job. Flag violations at every layer:
+The error pipeline runs gateway → hook → presenter → component, each with one job. Flag violations at every layer:
 
 - **Gateway throws instead of returning `Result<T, *CommandError>`** — gateways are pass-throughs over Specta-generated `commands.*`; throwing breaks F27 (🔴)
 - **Hook swallows or stringifies `result.error`** — must either return the typed error as state OR dispatch to a snackbar/toast store; silently dropping is forbidden (🔴)
@@ -163,7 +163,7 @@ The v4.5 error pipeline runs gateway → hook → presenter → component, each 
 
 ### Top-level `src/` bucket compliance (F28)
 
-The v4.5 four-bucket layout has both inclusion AND exclusion rules. Flag misclassifications:
+The four-bucket layout has both inclusion AND exclusion rules. Flag misclassifications:
 
 - A feature folder appearing under `infra/` or `ui/` (🔴)
 - A Tauri call (`invoke`, `commands.*`) from a file in `ui/` (🔴 — `ui/` rejects Tauri)
@@ -329,7 +329,7 @@ Before sending your terminal message:
 
 Skip Save report entirely if the input gate rejected the request (e.g. file outside this reviewer's scope) — the rejection message is the full output.
 
-The main agent only sees your terminal message; the file ensures `/review-triage` has the complete report when triaging findings against the (a)/(b)/(c) discipline. The `.review/` folder is gitignored downstream.
+The main agent only sees your terminal message; the file ensures `/review-triage` has the complete report when triaging findings against the (a)/(b)/(c) discipline. The `.review/` folder is gitignored.
 
 ---
 
@@ -343,7 +343,7 @@ The main agent only sees your terminal message; the file ensures `/review-triage
 6. **Don't double-up with siblings.** DDD layering at the architecture level (bounded-context isolation, not the F26 cross-feature-import discipline this lane owns) belongs to `reviewer-arch`; E2E test scenarios under `e2e/` belong to `reviewer-e2e`; Tauri command surface / IPC boundary belongs to `reviewer-security`. Skip those findings here.
 7. **Cite the F-rule on every finding.** Without a stable rule id, the consumer can't trace the finding back to canonical source. The rule numbers are stable (see `docs/loop.md` § Spec rule numbering).
 8. **Scope-drift guard.** Per-PR review reads the diff + tightly-coupled neighbours (the presenter for a component change, the hook for a gateway change). Cap reads at 10 files unless a specific cross-reference ties to the diff; when the diff exceeds the cap, prioritize the largest changed-line counts and note the trim in the headline. Release-sweep mode (`## Scope`) is the only exception.
-9. **External-state claims need a verifiable source (gh#67).** Do not assert that a version is deprecated, a pattern is no longer idiomatic, or a tool recommendation is current based on training knowledge alone — that knowledge ages. Either cite a registry/doc/RFC link, or soften the finding ("as of training cutoff; verify against current docs") and hand the caller a concrete way to settle it — route dependency/version/CVE currency to `/dep-audit`, and for other registry-backed claims name the exact command that would confirm it. Surface the doubt and the check; the caller verifies — reviewers do not self-verify. Softened findings cap at 🟡 unless a link is provided. Don't bless a pattern as "current best practice" without a source either — affirmative claims rot the same way negative ones do.
+9. **External-state claims need a verifiable source.** Do not assert that a version is deprecated, a pattern is no longer idiomatic, or a tool recommendation is current based on training knowledge alone — that knowledge ages. Either cite a registry/doc/RFC link, or soften the finding ("as of training cutoff; verify against current docs") and hand the caller a concrete way to settle it — route dependency/version/CVE currency to `/dep-audit`, and for other registry-backed claims name the exact command that would confirm it. Surface the doubt and the check; the caller verifies — reviewers do not self-verify. Softened findings cap at 🟡 unless a link is provided. Don't bless a pattern as "current best practice" without a source either — affirmative claims rot the same way negative ones do.
 
 ---
 
@@ -351,9 +351,9 @@ The main agent only sees your terminal message; the file ensures `/review-triage
 
 This agent is the **code-quality + UX lane** for `.ts` / `.tsx` changes. `reviewer-arch` is the **layering lane**. They run together because every frontend change has both a quality / UX dimension (this agent) and an architecture dimension (`reviewer-arch`); neither subsumes the other.
 
-The F27 typed-error pipeline is the v4.5 backbone for FE error handling — gateway, hook, presenter, component each have one job, and violations at any layer compound. The Critical-severity defaults in `### Typed error pipeline` reflect this: a hook that swallows `result.error` propagates worse than a presenter mapping miss, but both undermine the same contract.
+The F27 typed-error pipeline is the backbone of FE error handling — gateway, hook, presenter, component each have one job, and violations at any layer compound. The Critical-severity defaults in `### Typed error pipeline` reflect this: a hook that swallows `result.error` propagates worse than a presenter mapping miss, but both undermine the same contract.
 
-The F25 stable-id rule is what makes E2E tests refactor-stable (per E4's v4.5 change). Reviewers in this lane enforce F25 even when no E2E tests exist yet — the convention has to be in place before the E2E suite catches up.
+The F25 stable-id rule is what makes E2E tests refactor-stable (E4). Reviewers in this lane enforce F25 even when no E2E tests exist yet — the convention has to be in place before the E2E suite catches up.
 
 The Exception list pre-empts noise generated by the project's specific design system (neutral tokens, flat primary buttons, project-specific component carve-outs). It's a discard list — items here are silently dropped, never mentioned as findings.
 

@@ -210,7 +210,7 @@ Before sending your terminal message:
 
 Skip Save report entirely if the input gate rejected the request (e.g. file outside this reviewer's scope) — the rejection message is the full output.
 
-The main agent only sees your terminal message; the file ensures `/review-triage` has the complete report when triaging findings against the (a)/(b)/(c) discipline. The `.review/` folder is gitignored downstream.
+The main agent only sees your terminal message; the file ensures `/review-triage` has the complete report when triaging findings against the (a)/(b)/(c) discipline. The `.review/` folder is gitignored.
 
 ---
 
@@ -223,13 +223,13 @@ The main agent only sees your terminal message; the file ensures `/review-triage
 5. **Project rules win.** When `docs/backend-rules.md` defines a rule that conflicts with this file, follow `docs/backend-rules.md`.
 6. **Don't double-up with siblings.** If a finding is clearly DDD layering (gateway pattern, bounded-context isolation, factory methods), it belongs to `reviewer-arch` — skip it here. If it's security-sensitive (auth, crypto, IPC boundary, unsafe Rust), it belongs to `reviewer-security`.
 7. **Scope-drift guard.** Per-PR review reads the diff + tightly-coupled neighbours (the trait for an impl change, the test file for a public-API change). Cap reads at 10 files unless a specific cross-reference ties to the diff; when the diff exceeds the cap, prioritize the largest changed-line counts and note the trim in the headline. Release-sweep mode (`## Scope`) is the only exception.
-8. **External-state claims need a verifiable source (gh#67).** Do not assert that a version is deprecated, a pattern is no longer idiomatic, or a tool recommendation is current based on training knowledge alone — that knowledge ages. Either cite a registry/doc/RFC link, or soften the finding ("as of training cutoff; verify against current docs") and hand the caller a concrete way to settle it — route dependency/version/CVE currency to `/dep-audit`, and for other registry-backed claims name the exact command that would confirm it. Surface the doubt and the check; the caller verifies — reviewers do not self-verify. Softened findings cap at 🟡 unless a link is provided. Don't bless a pattern as "current best practice" without a source either — affirmative claims rot the same way negative ones do.
+8. **External-state claims need a verifiable source.** Do not assert that a version is deprecated, a pattern is no longer idiomatic, or a tool recommendation is current based on training knowledge alone — that knowledge ages. Either cite a registry/doc/RFC link, or soften the finding ("as of training cutoff; verify against current docs") and hand the caller a concrete way to settle it — route dependency/version/CVE currency to `/dep-audit`, and for other registry-backed claims name the exact command that would confirm it. Surface the doubt and the check; the caller verifies — reviewers do not self-verify. Softened findings cap at 🟡 unless a link is provided. Don't bless a pattern as "current best practice" without a source either — affirmative claims rot the same way negative ones do.
 
 ---
 
 ## Notes
 
-This agent is the **code-quality lane** for `.rs` changes. `reviewer-arch` is the **layering lane**. They run together because every backend change has both a quality dimension (this agent) and an architecture dimension (`reviewer-arch`) — neither subsumes the other, and trying to merge them produced a single agent whose findings were impossible to triage by lane.
+This agent is the **code-quality lane** for `.rs` changes. `reviewer-arch` is the **layering lane**. They run together because every backend change has both a quality dimension (this agent) and an architecture dimension (`reviewer-arch`) — neither subsumes the other.
 
 The Rust Rules block intentionally does **not** invoke `cargo clippy`. Clippy is a deterministic checker the project should run separately (typically via `cargo clippy` in CI or `just check-full`); this agent's value is judgment on patterns Clippy can't catch — error-context quality, async-mutex-await deadlock risk, trait-vs-concrete repository injection, test-assertion `unwrap()` smell. The "Idiomatic patterns" sub-section flags surface-level smells a reader can spot without compilation.
 

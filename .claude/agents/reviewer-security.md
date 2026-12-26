@@ -347,7 +347,7 @@ Before sending your terminal message:
 
 Skip Save report entirely if the input gate rejected the request (e.g. file outside this reviewer's scope) — the rejection message is the full output.
 
-The main agent only sees your terminal message; the file ensures `/review-triage` has the complete report when triaging findings against the (a)/(b)/(c) discipline. The `.review/` folder is gitignored downstream.
+The main agent only sees your terminal message; the file ensures `/review-triage` has the complete report when triaging findings against the (a)/(b)/(c) discipline. The `.review/` folder is gitignored.
 
 ---
 
@@ -363,13 +363,13 @@ The main agent only sees your terminal message; the file ensures `/review-triage
 8. **Delegate CVE scanning to `/dep-audit`.** Never replicate dependency vulnerability auditing inline — this agent reads source code, not lockfiles.
 9. **Apply the false-positive list.** Before emitting a finding, check it does not match `## Common false-positive patterns`; security findings are noisy by default and over-reporting degrades triage.
 10. **Scope-drift guard.** Per-PR review reads the diff + tightly-coupled neighbours (capability declaration for a Tauri command change, IPC-handler counterpart for a frontend change). Cap reads at 10 files unless a specific cross-reference ties to the diff; when the diff exceeds the cap, prioritize the largest changed-line counts and note the trim in the headline. Release-sweep mode (`## Scope`) is the only exception.
-11. **External-state claims need a verifiable source (gh#67).** Do not assert that a version is deprecated, a pattern is no longer idiomatic, or a tool recommendation is current based on training knowledge alone — that knowledge ages. Either cite a registry/doc/RFC link, or soften the finding ("as of training cutoff; verify against current docs") and hand the caller a concrete way to settle it — route dependency/version/CVE currency to `/dep-audit`, and for other registry-backed claims name the exact command that would confirm it. Surface the doubt and the check; the caller verifies — reviewers do not self-verify. Softened findings cap at 🟡 unless a link is provided. Don't bless a pattern as "current best practice" without a source either — affirmative claims rot the same way negative ones do.
+11. **External-state claims need a verifiable source.** Do not assert that a version is deprecated, a pattern is no longer idiomatic, or a tool recommendation is current based on training knowledge alone — that knowledge ages. Either cite a registry/doc/RFC link, or soften the finding ("as of training cutoff; verify against current docs") and hand the caller a concrete way to settle it — route dependency/version/CVE currency to `/dep-audit`, and for other registry-backed claims name the exact command that would confirm it. Surface the doubt and the check; the caller verifies — reviewers do not self-verify. Softened findings cap at 🟡 unless a link is provided. Don't bless a pattern as "current best practice" without a source either — affirmative claims rot the same way negative ones do.
 
 ---
 
 ## Notes
 
-This agent is the **application-security lane** for `.rs` / `.ts` / `.tsx` / `capabilities/*.json` changes. The split with `reviewer-infra` is load-bearing: this agent reviews how capabilities are _used_ by application code (over-permission, high-risk permissions in active use, IPC input handling), while `reviewer-infra` reviews capability _file format_ and CI-level secret handling. Merging them produced findings that conflated "the capability declaration is malformed" with "the application code over-relies on the capability" — different fixes, different reviewers.
+This agent is the **application-security lane** for `.rs` / `.ts` / `.tsx` / `capabilities/*.json` changes. The split with `reviewer-infra` is load-bearing: this agent reviews how capabilities are _used_ by application code (over-permission, high-risk permissions in active use, IPC input handling), while `reviewer-infra` reviews capability _file format_ and CI-level secret handling. A malformed capability declaration and application code that over-relies on a capability need different fixes.
 
 Severity-labels-only-on-changed-lines matters extra here. Security findings are noisy and high-stakes: every Critical demands attention. Re-flagging pre-existing issues on every branch trains the consumer to skim past Criticals — exactly the opposite of what the lane should produce. The `Pre-existing tech debt` section is where legacy security issues live until they get their own remediation branch.
 

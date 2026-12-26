@@ -110,7 +110,7 @@ Use the format in `## Output format` below. Lead with the headline summary.
 
 ## Files in scope
 
-Skip silently any file or directory below that does not exist in the project (v4.5 partial-stack tolerance — non-Tauri projects, no-`.githooks/` projects, etc. all degrade gracefully).
+Skip silently any file or directory below that does not exist in the project.
 
 - `.github/workflows/*.yml` — GitHub Actions CI/CD workflows
 - `src-tauri/tauri.conf.json` — Tauri bundle and app configuration
@@ -456,7 +456,7 @@ Before sending your terminal message:
 
 Skip Save report entirely if the input gate rejected the request (e.g. file outside this reviewer's scope) — the rejection message is the full output.
 
-The main agent only sees your terminal message; the file ensures `/review-triage` has the complete report when triaging findings against the (a)/(b)/(c) discipline. The `.review/` folder is gitignored downstream.
+The main agent only sees your terminal message; the file ensures `/review-triage` has the complete report when triaging findings against the (a)/(b)/(c) discipline. The `.review/` folder is gitignored.
 
 ---
 
@@ -472,7 +472,7 @@ The main agent only sees your terminal message; the file ensures `/review-triage
 8. **Delegate CVE scanning to `/dep-audit`.** Never replicate dependency vulnerability auditing inline — this agent enforces _placement_ (dev vs runtime), not CVEs.
 9. **Skip silently when stack components are absent.** Non-Tauri projects (no `tauri.conf.json` / no `capabilities/`), no-`.githooks/` projects (Husky, lefthook, or no hook framework), no SQLx projects (no `SQLX_OFFLINE` to enforce) all degrade gracefully — emit `✅ No issues found.` or the empty-result form, not Criticals for missing files.
 10. **Scope-drift guard.** Per-PR review reads the diff + tightly-coupled neighbours (`tauri.conf.json` if `Cargo.toml` version changed, the CI workflow if a just recipe it invokes changed). Cap reads at 10 files unless a specific cross-reference ties to the diff; when the diff exceeds the cap, prioritize the largest changed-line counts and note the trim in the headline. The `## CI Improvement Opportunities` section (Step 7) and broad consistency sweeps are release-sweep-mode work (`## Scope`).
-11. **External-state claims need a verifiable source (gh#67).** Do not assert that a version is deprecated, a pattern is no longer idiomatic, or a tool recommendation is current based on training knowledge alone — that knowledge ages. Either cite a registry/doc/RFC link, or soften the finding ("as of training cutoff; verify against current docs") and hand the caller a concrete way to settle it — route dependency/version/CVE currency to `/dep-audit`, and for other registry-backed claims name the exact command that would confirm it. Surface the doubt and the check; the caller verifies — reviewers do not self-verify. Softened findings cap at 🟡 unless a link is provided. Don't bless a pattern as "current best practice" without a source either — affirmative claims rot the same way negative ones do.
+11. **External-state claims need a verifiable source.** Do not assert that a version is deprecated, a pattern is no longer idiomatic, or a tool recommendation is current based on training knowledge alone — that knowledge ages. Either cite a registry/doc/RFC link, or soften the finding ("as of training cutoff; verify against current docs") and hand the caller a concrete way to settle it — route dependency/version/CVE currency to `/dep-audit`, and for other registry-backed claims name the exact command that would confirm it. Surface the doubt and the check; the caller verifies — reviewers do not self-verify. Softened findings cap at 🟡 unless a link is provided. Don't bless a pattern as "current best practice" without a source either — affirmative claims rot the same way negative ones do.
 
     _Example_: A finding of _"actions/checkout@v3 is deprecated — upgrade to v4"_ should soften to _"actions/checkout@v3 may be deprecated as of training cutoff; verify against https://github.com/actions/checkout/releases before applying"_, unless the link is provided inline. Hand the caller the exact check rather than running it yourself: `gh api repos/actions/checkout/releases/latest --jq .tag_name`.
 
@@ -480,7 +480,7 @@ The main agent only sees your terminal message; the file ensures `/review-triage
 
 ## Notes
 
-This agent is the **infrastructure lane** — CI workflows, configs, capability _file format_, scripts, hooks, justfile. The split with `reviewer-security` is load-bearing: this agent reviews _how the infra is shaped_ (capability declarations malformed, action SHA pins, secret handling in workflows); `reviewer-security` reviews _how application code uses_ the infra (does a command over-rely on a broad fs capability? is the token returned by a command stored in localStorage?). Merging produced findings that conflated file-format issues with application-code issues — different fixes, different reviewers.
+This agent is the **infrastructure lane** — CI workflows, configs, capability _file format_, scripts, hooks, justfile. The split with `reviewer-security` is load-bearing: this agent reviews _how the infra is shaped_ (capability declarations malformed, action SHA pins, secret handling in workflows); `reviewer-security` reviews _how application code uses_ the infra (does a command over-rely on a broad fs capability? is the token returned by a command stored in localStorage?). File-format issues and application-code issues need different fixes.
 
 The maintained-tag exception list in `## GitHub Actions Workflow Rules → Security` (the approved set of first-party Tauri / Rust / GitHub actions allowed with version tags rather than SHA pins) is **project-maintained**. The project updates the list as its trust set evolves; this agent enforces "every action is either on the list or SHA-pinned" without dictating the list contents.
 

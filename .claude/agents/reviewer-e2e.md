@@ -213,7 +213,7 @@ Before sending your terminal message:
 
 Skip Save report entirely if the input gate rejected the request (e.g. file outside this reviewer's scope) — the rejection message is the full output.
 
-The main agent only sees your terminal message; the file ensures `/review-triage` has the complete report when triaging findings against the (a)/(b)/(c) discipline. The `.review/` folder is gitignored downstream.
+The main agent only sees your terminal message; the file ensures `/review-triage` has the complete report when triaging findings against the (a)/(b)/(c) discipline. The `.review/` folder is gitignored.
 
 ---
 
@@ -234,7 +234,7 @@ The main agent only sees your terminal message; the file ensures `/review-triage
 
 This agent is the **scenario-quality lane** for E2E tests. The main agent writes the scenarios; this agent audits them.
 
-The split from `reviewer-frontend` happened because the two agents had distinct concerns and distinct trigger surfaces. `reviewer-frontend` audits `.ts` / `.tsx` under `src/` (component code, gateway, presenter). This agent audits `.test.ts` under `e2e/` (scenarios, helpers, selector strategy). They never run on the same file.
+`reviewer-frontend` audits `.ts` / `.tsx` under `src/` (component code, gateway, presenter). This agent audits `.test.ts` under `e2e/` (scenarios, helpers, selector strategy). They never run on the same file.
 
 The E4 stable-`id` rule is load-bearing: scenarios that select by `aria-label` are locale-coupled and break the moment the app runs in a non-English locale (or the i18n key is renamed). The id-selector convention makes E2E scenarios refactor-stable. Flagging `aria-label`-as-selector at 🔴 reflects this — every miss is a future flaky-test bug.
 

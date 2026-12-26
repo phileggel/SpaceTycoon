@@ -57,6 +57,6 @@ wants as a question on the issue (`needs-owner`) and move to the next ready one.
 ## Rules
 
 1. Real components and tokens only; no drawing tools, no hand-made images.
-2. Every state the human must judge, in each theme the app ships (dark only today).
+2. Every state the human must judge, in each theme the app ships (the `schemes` of `.claude/visual-proof.json`).
 3. The proposal never touches production code.
 4. The proposal images are deleted in the closure commit of the work that ships them.

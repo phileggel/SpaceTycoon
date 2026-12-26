@@ -50,13 +50,13 @@ Look at each image before staging it: a capture that ran is not a capture that s
 
 ## Step 4 — Stage and report
 
+Read `screenshots/.console-errors.json` first: the block below removes it. A console error is expected for a state the app logs on purpose (`error`, `load-refused`); any other one is a finding.
+
 ```bash
 rm -f screenshots/.console-errors.json
 git add screenshots/ src/__preview__/
 git status --short -- screenshots/
 ```
-
-Read `screenshots/.console-errors.json` before removing it. A console error is expected for a state the app logs on purpose (`error`, `load-refused`); any other one is a finding.
 
 ---
 

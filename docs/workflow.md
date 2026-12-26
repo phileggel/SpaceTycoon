@@ -12,6 +12,9 @@ order without asking again, until it is empty or every remaining issue waits on 
 ## 1. Where this project differs from the method
 
 - **Force-push** — never, not even by the landing script on the task's own branch.
+- **`.claude/settings.json`** — the agent changes it through a committed script, never
+  by hand: `just flow-pin <tag>` moves the pin of daneel's plugins and installs them.
+  The change still lands through a pull request.
 - **What waits on the owner enters the proposal** — `/flow:plan-batch` takes the issues by
   priority, `needs-owner` and Inbox ones included, marks those with an open question, then
   asks only what is missing, one question at a time. An issue is queued once answered; a

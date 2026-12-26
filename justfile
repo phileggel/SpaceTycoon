@@ -33,6 +33,10 @@ rule-homes:
 test-scripts:
     python3 -m unittest discover -s scripts/tests -p "test_*.py"
 
+# Move the pin of daneel's flow to TAG (a tag of its repository) and install it; the settings file is never edited by hand
+flow-pin TAG:
+    python3 scripts/flow-pin.py {{quote(TAG)}}
+
 # Inner loop: the backend tests, or only those whose name contains FILTER (the gate is check-full)
 test-rust FILTER="":
     cd src-tauri && cargo test --workspace --lib --tests {{FILTER}}

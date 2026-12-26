@@ -148,7 +148,8 @@ recorded there.
   real window).
 - `just arch-check` (A1: no game decision in the interface; `--write-allowlist` only
   lowers the frozen counts) · `just rule-homes` (one home per rule ID, one line per
-  piece of the setup) · `just test-scripts`.
+  piece of the setup) · `just test-scripts` · `just flow-pin <tag>` (moves the pin of
+  daneel's flow and installs it).
 - `/flow:plan-batch` (where the board stands) · `/run-batch` (the approved batch, on the
   owner's launch) · `/run-entry [#123]` (one ticket, to its merge) · `just merge` (refuses until every check
   is green; folds `fixup!` commits).

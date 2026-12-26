@@ -85,6 +85,9 @@ Written to read the same in every repository that works this way.
 - `scripts/reviews-ran.py` — refuses a branch's first push while a reviewer its changes
   owe has no report made on it. Never: runs a reviewer, nor reads what one found.
 - `scripts/review-path.sh` — where a reviewer writes its report. Never: writes it.
+- `scripts/flow-pin.py` — moves the pin of daneel's plugins in `.claude/settings.json`
+  to a tag their repository holds, installs them at it and prints what their changelogs
+  ask since (`just flow-pin`). Never: changes another value of that file, nor commits.
 - `scripts/merge.py` — rebases a branch whose checks are all green, merges it and
   deletes it; a pull request whose fixups it folded gets a comment naming the landed
   commit. Never: merges on a red or missing check, nor force-pushes.

@@ -27,7 +27,7 @@ Written to read the same in every repository that works this way.
 - `docs/codex/` — what the domain words and concepts mean. Never: a business rule,
   which a spec holds.
 - `.claude/daneel.json` — what daneel's plugin reads of this project: its board, its
-  guides. Never: a rule.
+  backlog's healthy size, its guides. Never: a rule.
 - `ARCHITECTURE.md` — where code lives, and the locked decisions with their reasons.
   Never: a rule on how code is written, which a rules document holds.
 - `justfile` — the one entry point to every command. Never: holds logic a script

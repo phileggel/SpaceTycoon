@@ -4,6 +4,9 @@
     "number": 8,
     "workflow": "docs/workflow.md"
   },
+  "backlog": {
+    "target": 100
+  },
   "flow-audit": {
     "commit_types": ["feat", "fix", "refactor", "chore", "ci", "docs", "test"],
     "guides": [

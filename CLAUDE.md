@@ -22,7 +22,7 @@ a push (`.githooks/README.md`).
   confirms a **screenshot** before anything the player sees changes, says when a
   **release** is cut, and publishes its draft (`just publish-release`).
 - The **agent** does everything else end to end and merges on green, and owns
-  the `task` and `flow` issues. No pull request waits for a human.
+  the `task` issues. No pull request waits for a human.
 - The **checks** (git hooks, CI) prove the code.
 
 Open questions on an issue are asked before it starts, one at a time. State
@@ -104,7 +104,7 @@ recorded there.
 | ----------------------------------- | ------------------------------------- |
 | What is V0, and what is left of it? | `docs/v0-scope.md`, `feature` issues  |
 | What is owed or known to be odd?    | `bug` and `task` issues               |
-| What should change in how we work?  | `flow` and `batch-audit` issues       |
+| What should change in how we work?  | `batch-audit` issues, `flow` tasks    |
 | How does work move?                 | `docs/workflow.md`, `docs/loop.md`    |
 | How is a commit written?            | `docs/commit-rules.md`                |
 | What does the code look like _now_? | `ARCHITECTURE.md`                     |

@@ -23,7 +23,7 @@ The policy is `docs/loop.md` § 4; this skill applies it row by row. It only pro
 ## Follow-ups
 
 - **(a)** — fix it in the PR; the commit is the record.
-- **(b)** — `/flow:backlog` with the finding's paths, rule ids and symbols, then fold it into the issue it names or file a `task` issue from its form, linked from the PR body.
+- **(b)** — `/flow:backlog` with the finding's paths, rule ids and symbols, then fold it into the open issue naming the same problem, else file a `task` issue from its form, linked from the PR body.
 - **(c) one-off** — inline comment at the line: `// <reviewer> FP: <reason> — see PR #NN`.
 - **(c) pattern** — a "Not a finding" entry in that reviewer's prompt, same PR.
 
